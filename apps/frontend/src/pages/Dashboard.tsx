@@ -1176,7 +1176,6 @@ function ServerDetail({
   const hasAgent = dto.agent.installed;
 
   const certsCount = snap?.certs.length ?? 0;
-  const dnsCount = snap?.dnsZones.length ?? 0;
 
   const tabs: TabSpec[] = [
     { id: 'overview', label: 'Visão geral' },
@@ -1188,7 +1187,9 @@ function ServerDetail({
     { id: 'ips', label: 'IPs', count: ipsCount },
     { id: 'php', label: 'PHP', count: phpCount },
     { id: 'ssl', label: 'SSL', count: certsCount },
-    { id: 'dns', label: 'DNS', count: dnsCount },
+    // Aba DNS escondida no MVP — dados continuam coletados (snap.dnsZones)
+    // mas duplicam o painel nativo (cPanel/Plesk) sem agregar valor. Pra
+    // reativar, basta voltar a entrada aqui.
   ];
 
   const handleRefresh = async () => {
@@ -1436,6 +1437,9 @@ function ServerDetail({
                   >
                     <I.External size={13} />{' '}
                     {pleskLoading ? 'Gerando link…' : 'Plesk Login'}
+                    <span className="ml-1 inline-block px-1 py-0.5 rounded text-[9px] uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      beta
+                    </span>
                   </Btn>
                 );
               }
@@ -1803,6 +1807,22 @@ function ServerOverviewReal({ dto }: { dto: ServerDTO }) {
         </Card>
       )}
 
+      {/* Detalhes técnicos — colapsados por default. São úteis em troubleshoot
+          mas poluem o overview de uso diário. */}
+      {(snap.processes.length > 0 ||
+        snap.interfaces.length > 0 ||
+        snap.diskstats.length > 0 ||
+        snap.mdadm.length > 0) && (
+        <details className="group">
+          <summary className="cursor-pointer select-none text-[12.5px] text-zinc-400 hover:text-zinc-200 inline-flex items-center gap-1.5 font-mono">
+            <span className="inline-block transition-transform group-open:rotate-90">▸</span>
+            detalhes técnicos
+            <span className="text-zinc-600">
+              · {snap.processes.length} processos · {snap.interfaces.length} ifaces · {snap.diskstats.length} disks
+              {snap.mdadm.length > 0 && ` · ${snap.mdadm.length} RAID`}
+            </span>
+          </summary>
+          <div className="mt-3 space-y-4">
       {snap.processes.length > 0 && (
         <Card className="overflow-hidden">
           <div className="px-4 h-11 flex items-center border-b hairline">
@@ -1933,6 +1953,9 @@ function ServerOverviewReal({ dto }: { dto: ServerDTO }) {
             </tbody>
           </table>
         </Card>
+      )}
+          </div>
+        </details>
       )}
     </div>
   );
@@ -4119,7 +4142,10 @@ function AISettingsScreen() {
         )}
       </Card>
 
-      <AIChatPanel settings={settings} />
+      {/* Chat de teste escondido no MVP — ferramenta de debug útil mas não
+          é a feature pela qual cliente paga. Reativar trocando false → true
+          quando IA virar feature visível (ex.: "Explicar este alerta"). */}
+      {false && <AIChatPanel settings={settings} />}
     </div>
   );
 }
