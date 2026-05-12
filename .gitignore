@@ -1,0 +1,20 @@
+node_modules/
+dist/
+build/
+.turbo/
+.vite/
+coverage/
+.env
+.env.local
+*.log
+*.db
+*.db-journal
+.DS_Store
+.idea/
+.vscode/
+
+# sCenter local state
+apps/backend/prisma/dev.db*
+apps/backend/uploads/
+*.tsbuildinfo
+.next/

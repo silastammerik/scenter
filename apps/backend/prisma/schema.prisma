@@ -1,0 +1,170 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Singleton: there's always exactly one row, id=1. PoC scope — when the
+// product grows multi-tenant the AI config moves into Workspace or User.
+model AISettings {
+  id        Int      @id @default(1)
+  provider  String   @default("ollama")
+  apiKey    String?
+  baseUrl   String?
+  model     String?
+  active    Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}
+
+model User {
+  id              Int      @id @default(autoincrement())
+  email           String   @unique
+  passwordHash    String
+  name            String
+  // 'admin' has full access; 'user' is read-only over server data (PoC scope).
+  // Whitelisted server-side; the column is just a string for portability.
+  role            String   @default("user")
+  // Per-user UI preferences (theme, accent, displayFont). Free-form JSON to
+  // avoid a migration every time we add a new tweak.
+  preferencesJson String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model Server {
+  id            Int        @id @default(autoincrement())
+  label         String
+  hostname      String
+  // Agent-first: a Server can exist with just hostname + agent (no panel).
+  // WHM-specific fields become optional and only get populated when the user
+  // (or auto-detection) supplies a panel API token.
+  port          Int?
+  username      String?
+  apiToken      String?
+  insecureTLS   Boolean    @default(false)
+  group         String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  lastCheckedAt DateTime?
+  lastError     String?
+
+  // Agent fields. agentToken is generated on Server creation; presence in
+  // /etc/scenter/agent.token on a remote box is what authenticates POSTs to
+  // /api/agent/heartbeat and pulls from /api/agent/tasks.
+  agentToken    String?    @unique
+  agentLastSeen DateTime?
+  agentVersion  String?
+
+  snapshots     Snapshot[]
+  tasks         AgentTask[]
+
+  @@unique([hostname, port])
+}
+
+model Snapshot {
+  id            Int      @id @default(autoincrement())
+  server        Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId      Int
+  collectedAt   DateTime @default(now())
+
+  // OS / system
+  hostname      String?
+  osRelease     String?
+  kernel        String?
+  loadAvg1      Float?
+  loadAvg5      Float?
+  loadAvg15     Float?
+
+  // cPanel / WHM
+  cpanelVersion String?
+
+  // Aggregates
+  accountsTotal Int?
+  diskUsedMB    Int?
+  bandwidthMB   Int?
+
+  // Per-account snapshot, encoded as JSON. Sufficient for PoC; if account data
+  // grows beyond display needs, normalize into its own table.
+  accountsJson         String?
+  servicesJson         String?
+  ipsJson              String?
+  phpVersionsJson      String?
+  cpanelFeaturesCount  Int?
+  errorsJson           String?
+
+  // OS-level fields populated by the agent. WHM-only snapshots leave these null.
+  ramTotalKB           Int?
+  ramUsedKB            Int?
+  ramCachedKB          Int?
+  swapTotalKB          Int?
+  swapUsedKB           Int?
+  cpuModel             String?
+  cpuCores             Int?
+  cpuMHz               Float?
+  cpuPct               Float?
+  uptimeSec            Int?
+  fdUsed               Int?
+  fdMax                Int?
+  pingLatencyMs        Float?
+  connCount            Int?
+  sshSessions          Int?
+  filesystemsJson      String?
+  interfacesJson       String?
+  processesJson        String?
+  diskstatsJson        String?
+  mdadmJson            String?
+  // Panels the agent detected on disk (cPanel, Plesk, DirectAdmin). Drives
+  // the "do you want to add credentials?" prompt in the UI.
+  panelsJson           String?
+  // Resultado do checklist de segurança (JSON-encoded SecurityAuditReport).
+  // Só preenchido a cada ~10min — heartbeats intermediários ficam null.
+  securityJson         String?
+  // Lista de pacotes pendentes (JSON-encoded PackageUpdatesReport). Cache
+  // leve cada ~1h, refresh 1x/24h.
+  packageUpdatesJson   String?
+
+  // WHM-API extra fields (populated by the cPanel collector)
+  backupsJson          String?
+  certsJson            String?
+  autosslProblemsJson  String?
+  resellersJson        String?
+  mailQueueSize        Int?
+  dnsZonesJson         String?
+
+  // 'whm' = collected via WHM API · 'agent' = sent by the agent. We keep the
+  // most recent of each side and merge in the read API.
+  source               String   @default("whm")
+
+  // Raw responses for debugging — stored for the most recent snapshot only
+  // would be enough, but for PoC we just keep them all and prune later.
+  rawJson       String?
+
+  @@index([serverId, collectedAt])
+  @@index([serverId, source, collectedAt])
+}
+
+model AgentTask {
+  id          Int       @id @default(autoincrement())
+  server      Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId    Int
+  tool        String
+  paramsJson  String?
+  // pending → claimed (agent picked it up) → done | failed | expired
+  status      String    @default("pending")
+  createdAt   DateTime  @default(now())
+  claimedAt   DateTime?
+  completedAt DateTime?
+  ok          Boolean?
+  outputJson  String?
+  // Log streaming append-only — agent pode postar chunks durante execução
+  // pra dar feedback ao vivo (tipo apt upgrade). Atualizado em tempo real.
+  outputLog   String?
+  error       String?
+  durationMs  Int?
+
+  @@index([serverId, status, createdAt])
+}
