@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ServerDTO } from '@repo/types';
+import type { AlertDTO, ServerDTO } from '@repo/types';
 import { api } from '@/lib/api';
 import { getStoredToken } from '@/lib/auth';
 
@@ -115,6 +115,60 @@ export function useServers(fallbackPollMs: number = 30_000): UseServersResult {
   }, [reload, fallbackPollMs]);
 
   return { servers, loading, error, lastUpdated, liveConnected, reload };
+}
+
+/**
+ * Lista de alertas ativos (todos os servidores). Se inscreve em
+ * `alerts:changed` via SSE pra atualizar quando heartbeat dispara reconcile.
+ */
+export function useAlerts(): {
+  alerts: AlertDTO[];
+  loading: boolean;
+  reload: () => Promise<void>;
+} {
+  const [alerts, setAlerts] = useState<AlertDTO[]>([]);
+  const [loading, setLoading] = useState(true);
+  const inFlight = useRef(false);
+
+  const reload = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    try {
+      const data = await api.listAlerts(false);
+      setAlerts(data);
+    } catch {
+      // silencioso — alertas são complementares, não bloqueantes
+    } finally {
+      setLoading(false);
+      inFlight.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    void reload();
+    const token = getStoredToken();
+    if (!token) return;
+    const es = new EventSource(eventsUrl(token));
+    const debounceTimer = { current: null as number | null };
+    const schedule = () => {
+      if (debounceTimer.current != null) return;
+      debounceTimer.current = window.setTimeout(() => {
+        debounceTimer.current = null;
+        void reload();
+      }, 300);
+    };
+    es.addEventListener('alerts:changed', schedule);
+    // Snapshot novo também pode mudar alertas (regra disco/ram/load reavalia
+    // em todo heartbeat). Recarrega com debounce maior pra coalescer N
+    // servidores tickando juntos.
+    es.addEventListener('snapshot:created', schedule);
+    return () => {
+      es.close();
+      if (debounceTimer.current != null) clearTimeout(debounceTimer.current);
+    };
+  }, [reload]);
+
+  return { alerts, loading, reload };
 }
 
 export function useNowTick(tickMs: number = 1_000): number {

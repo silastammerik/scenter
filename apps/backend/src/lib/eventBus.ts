@@ -21,7 +21,13 @@ export interface ServerCreatedEvent {
   at: string;
 }
 
-export type SCenterEvent = SnapshotCreatedEvent | ServerCreatedEvent;
+export interface AlertsChangedEvent {
+  type: 'alerts:changed';
+  serverId: number;
+  at: string;
+}
+
+export type SCenterEvent = SnapshotCreatedEvent | ServerCreatedEvent | AlertsChangedEvent;
 
 class EventBus extends EventEmitter {
   emitEvent(ev: SCenterEvent): void {

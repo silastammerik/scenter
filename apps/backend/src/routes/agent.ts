@@ -11,6 +11,8 @@ import { invalidate } from '@/lib/cache';
 import { eventBus } from '@/lib/eventBus';
 import { parseWhmRaw, type WhmRawBag } from '@/lib/whmParsers';
 import { parsePleskRaw, type PleskRawBag } from '@/lib/pleskParsers';
+import { evaluateAllRules, type RuleContext } from '@/lib/alertRules';
+import { reconcileAlerts } from '@/lib/alerts';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 
 const router = Router();
@@ -312,6 +314,55 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
         lastCheckedAt: now,
       },
     });
+
+    // ── Threshold engine: avalia regras e reconcile alertas ───────────────
+    //
+    // Dados que precisam do "último válido" (security/packageUpdates) são
+    // lidos do banco — o heartbeat atual pode trazer null nesses campos
+    // (cadência de 10min/1h respectivamente). Se ler null e passar pra
+    // engine, a regra "resolveria" os alertas incorretamente.
+    try {
+      const latestSec = await prisma.snapshot.findFirst({
+        where: { serverId: server.id, source: 'agent', securityJson: { not: null } },
+        orderBy: { collectedAt: 'desc' },
+        select: { securityJson: true },
+      });
+      const latestPkg = await prisma.snapshot.findFirst({
+        where: { serverId: server.id, source: 'agent', packageUpdatesJson: { not: null } },
+        orderBy: { collectedAt: 'desc' },
+        select: { packageUpdatesJson: true },
+      });
+      const ruleCtx: RuleContext = {
+        // Snapshot mínimo necessário pras regras — só os campos lidos por
+        // `alertRules.ts`. Cast porque construímos apenas o subset.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        snapshot: {
+          filesystems: h.filesystems,
+          ramTotalKB: h.ramTotalKB ?? null,
+          ramUsedKB: h.ramUsedKB ?? null,
+          loadAvg1: h.loadAvg1 ?? whm?.loadAvg.one ?? null,
+          cpuCores: h.cpuCores ?? null,
+        } as never,
+        agentLastSeen: now,
+        agentInstalled: true,
+        securityReport: latestSec?.securityJson ? JSON.parse(latestSec.securityJson) : null,
+        packageUpdates: latestPkg?.packageUpdatesJson ? JSON.parse(latestPkg.packageUpdatesJson) : null,
+        now,
+      };
+      const violations = evaluateAllRules(ruleCtx);
+      const recon = await reconcileAlerts(server.id, violations);
+      if (recon.opened > 0 || recon.resolved > 0) {
+        eventBus.emitEvent({
+          type: 'alerts:changed',
+          serverId: server.id,
+          at: now.toISOString(),
+        });
+      }
+    } catch (alertErr) {
+      // Reconciliation não pode quebrar o heartbeat — log e segue.
+      // eslint-disable-next-line no-console
+      console.error('[alerts] reconcile falhou:', alertErr);
+    }
 
     await invalidate('servers:list', `server:${server.id}`);
     eventBus.emitEvent({

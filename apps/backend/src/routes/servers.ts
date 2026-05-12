@@ -858,6 +858,26 @@ router.get('/:id/security', async (req: Request, res: Response, next: NextFuncti
   }
 });
 
+// Alertas ativos de um servidor específico. `includeResolved=1` traz
+// histórico recente (últimos 100).
+router.get('/:id/alerts', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = Number.parseInt(req.params.id ?? '', 10);
+    if (!Number.isFinite(id)) throw new ValidationError('id inválido');
+    const includeResolved = req.query.includeResolved === '1';
+    const rows = await prisma.alert.findMany({
+      where: { serverId: id, ...(includeResolved ? {} : { resolvedAt: null }) },
+      orderBy: [{ resolvedAt: 'asc' }, { triggeredAt: 'desc' }],
+      take: includeResolved ? 100 : 50,
+      include: { server: { select: { label: true } } },
+    });
+    const { toAlertDTO } = await import('@/lib/alerts');
+    res.json(rows.map(toAlertDTO));
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = Number.parseInt(req.params.id ?? '', 10);

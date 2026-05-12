@@ -61,6 +61,7 @@ model Server {
 
   snapshots     Snapshot[]
   tasks         AgentTask[]
+  alerts        Alert[]
 
   @@unique([hostname, port])
 }
@@ -167,4 +168,32 @@ model AgentTask {
   durationMs  Int?
 
   @@index([serverId, status, createdAt])
+}
+
+/**
+ * Alerta — problema detectado por uma regra do threshold engine.
+ *
+ * Modelo append-only com `resolvedAt` opcional: quando a regra para de
+ * disparar, marcamos resolvedAt e mantemos a linha (histórico). Próxima
+ * vez que a regra disparar de novo, cria nova linha. Único por
+ * (serverId, ruleId, resolvedAt=null).
+ */
+model Alert {
+  id          Int       @id @default(autoincrement())
+  server      Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId    Int
+  /** Identificador estável da regra (ex.: 'disk_critical', 'agent_offline').
+   *  Quando uma regra muda de semântica, criar novo id. */
+  ruleId      String
+  severity    String    // 'critical' | 'warning' | 'info'
+  title       String
+  message     String
+  /** Valor encontrado quando o alerta foi disparado (ex.: '99%', 'há 12min'). */
+  found       String?
+  triggeredAt DateTime  @default(now())
+  /** Quando a regra parou de disparar. null = ainda ativo. */
+  resolvedAt  DateTime?
+
+  @@index([serverId, resolvedAt])
+  @@index([resolvedAt, severity])
 }

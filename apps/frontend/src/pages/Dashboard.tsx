@@ -22,7 +22,7 @@ import {
   RECENT_ACTIVITY,
   SERVERS,
 } from '@/data/mock';
-import { formatAge, useNowTick, useServers } from '@/hooks/useServers';
+import { formatAge, useAlerts, useNowTick, useServers } from '@/hooks/useServers';
 import { ServiceChips } from '@/components/ServiceChips';
 import { countServices } from '@/lib/serviceChips';
 import { dtoToDisplay } from '@/lib/displayServer';
@@ -30,6 +30,7 @@ import { agentInstallCommand, api } from '@/lib/api';
 import { LineChart } from '@/components/LineChart';
 import type {
   AIChatMessage,
+  AlertDTO,
   AIListModelsResult,
   AIProvider,
   AISettingsDTO,
@@ -670,6 +671,29 @@ function ServersScreen({
   reload: () => Promise<void>;
 }) {
   const now = useNowTick();
+  const { alerts } = useAlerts();
+  const [filter, setFilter] = useState<'all' | 'problems'>('all');
+
+  // Agrupa alertas por serverId pra renderizar contagem na linha + cor.
+  const alertsByServer = useMemo(() => {
+    const m = new Map<number, AlertDTO[]>();
+    for (const a of alerts) {
+      const arr = m.get(a.serverId) ?? [];
+      arr.push(a);
+      m.set(a.serverId, arr);
+    }
+    return m;
+  }, [alerts]);
+
+  // Resumo top-level: contagens por severity.
+  const counts = useMemo(() => {
+    const c = { critical: 0, warning: 0, info: 0 };
+    for (const a of alerts) c[a.severity]++;
+    return c;
+  }, [alerts]);
+
+  const visibleServers =
+    filter === 'problems' ? servers.filter((s) => (alertsByServer.get(s.id)?.length ?? 0) > 0) : servers;
   const handleDelete = async (id: number, label: string) => {
     if (!confirm(`Remover servidor "${label}"?`)) return;
     try {
@@ -689,12 +713,58 @@ function ServersScreen({
   };
   return (
     <div className="p-5 space-y-4">
-      <div className="flex items-end justify-between">
+      <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-[22px] font-medium tracking-tight">Servidores</h1>
-          <p className="text-[13px] text-zinc-500 mt-0.5">{servers.length} no inventário</p>
+          <p className="text-[13px] text-zinc-500 mt-0.5">
+            {servers.length} no inventário
+            {(counts.critical > 0 || counts.warning > 0) && (
+              <>
+                {' · '}
+                {counts.critical > 0 && (
+                  <span className="text-rose-300 font-mono">
+                    {counts.critical} crítico{counts.critical === 1 ? '' : 's'}
+                  </span>
+                )}
+                {counts.critical > 0 && counts.warning > 0 && (
+                  <span className="text-zinc-600"> · </span>
+                )}
+                {counts.warning > 0 && (
+                  <span className="text-amber-300 font-mono">
+                    {counts.warning} aviso{counts.warning === 1 ? '' : 's'}
+                  </span>
+                )}
+              </>
+            )}
+          </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-2 items-center flex-wrap">
+          {/* Filtro: só com problemas vs todos. Só renderiza o toggle se há
+              de fato alertas — evita ruído quando tudo está ok. */}
+          {alerts.length > 0 && (
+            <div className="inline-flex rounded-md border hairline bg-black/20 overflow-hidden text-[12px] font-mono">
+              <button
+                type="button"
+                onClick={() => setFilter('all')}
+                className={`px-3 py-1.5 ${
+                  filter === 'all' ? 'bg-white/[.06] text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                todos ({servers.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setFilter('problems')}
+                className={`px-3 py-1.5 ${
+                  filter === 'problems'
+                    ? 'bg-rose-500/15 text-rose-200'
+                    : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                com problemas ({alertsByServer.size})
+              </button>
+            </div>
+          )}
           <Btn variant="outline" size="md" onClick={() => void reload()}>
             <I.Refresh size={13} /> Atualizar
           </Btn>
@@ -723,6 +793,7 @@ function ServersScreen({
                     'Disco',
                     'Serviços',
                     'Última coleta',
+                    'Alertas',
                     'Status',
                     '',
                   ].map((h) => (
@@ -733,15 +804,40 @@ function ServersScreen({
                 </tr>
               </thead>
               <tbody>
-                {servers.map((dto) => {
+                {visibleServers.length === 0 ? (
+                  <tr>
+                    <td colSpan={11} className="px-3 py-10 text-center text-[12.5px] text-zinc-500">
+                      Nenhum servidor casa o filtro atual.
+                    </td>
+                  </tr>
+                ) : null}
+                {visibleServers.map((dto) => {
                   const d = dtoToDisplay(dto);
                   const snap = dto.latestSnapshot;
                   const lastMs = dto.lastCheckedAt ? new Date(dto.lastCheckedAt).getTime() : null;
+                  const serverAlerts = alertsByServer.get(dto.id) ?? [];
+                  const sevHighest = serverAlerts.find((a) => a.severity === 'critical')
+                    ? 'critical'
+                    : serverAlerts.find((a) => a.severity === 'warning')
+                      ? 'warning'
+                      : serverAlerts.length > 0
+                        ? 'info'
+                        : null;
+                  // Borda colorida na esquerda quando há alerta — sinal sutil
+                  // mas suficiente pra varrer a lista.
+                  const rowAccent =
+                    sevHighest === 'critical'
+                      ? 'border-l-2 border-l-rose-500/70'
+                      : sevHighest === 'warning'
+                        ? 'border-l-2 border-l-amber-500/70'
+                        : sevHighest === 'info'
+                          ? 'border-l-2 border-l-zinc-500/50'
+                          : '';
                   return (
                     <tr
                       key={dto.id}
                       onClick={() => onOpenServer(dto)}
-                      className="border-b hairline last:border-b-0 hover:bg-white/[.025] cursor-pointer"
+                      className={`border-b hairline last:border-b-0 hover:bg-white/[.025] cursor-pointer ${rowAccent}`}
                     >
                       <td className="px-3 py-2 font-mono">
                         <div className="flex flex-col">
@@ -816,6 +912,27 @@ function ServersScreen({
                       </td>
                       <td className="px-3 py-2 font-mono text-[12px] text-zinc-400">
                         há {formatAge(lastMs, now)}
+                      </td>
+                      <td className="px-3 py-2 font-mono text-[12px]">
+                        {serverAlerts.length === 0 ? (
+                          <span className="text-zinc-600">—</span>
+                        ) : (
+                          <span
+                            title={serverAlerts
+                              .map((a) => `${a.severity.toUpperCase()}: ${a.title}`)
+                              .join('\n')}
+                            className={
+                              sevHighest === 'critical'
+                                ? 'text-rose-300'
+                                : sevHighest === 'warning'
+                                  ? 'text-amber-300'
+                                  : 'text-zinc-400'
+                            }
+                          >
+                            {sevHighest === 'critical' ? '🔴' : sevHighest === 'warning' ? '🟡' : '🔵'}{' '}
+                            {serverAlerts.length}
+                          </span>
+                        )}
                       </td>
                       <td className="px-3 py-2">
                         {dto.lastError ? (
@@ -1513,8 +1630,105 @@ function fmtKB(kb: number | null): string {
  *  - Tabelas (cada uma só renderiza se tiver dado): Filesystems · Top
  *    processos · Interfaces · Diskstats · RAID
  */
+/**
+ * Banner de alertas ativos no topo do detalhe. Lista compacta —
+ * ícone de severity + título + valor encontrado + idade.
+ *
+ * Ordenação: critical primeiro, depois warning, depois info. Dentro de cada
+ * grupo, mais recente primeiro.
+ */
+function AlertsBanner({ alerts }: { alerts: AlertDTO[] }) {
+  const order: AlertDTO['severity'][] = ['critical', 'warning', 'info'];
+  const sorted = [...alerts].sort((a, b) => {
+    const sa = order.indexOf(a.severity);
+    const sb = order.indexOf(b.severity);
+    if (sa !== sb) return sa - sb;
+    return new Date(b.triggeredAt).getTime() - new Date(a.triggeredAt).getTime();
+  });
+  const counts = {
+    critical: alerts.filter((a) => a.severity === 'critical').length,
+    warning: alerts.filter((a) => a.severity === 'warning').length,
+    info: alerts.filter((a) => a.severity === 'info').length,
+  };
+  const now = useNowTick(60_000);
+  // Tom dominante dita borda do banner — critical > warning > info.
+  const tone =
+    counts.critical > 0 ? 'critical' : counts.warning > 0 ? 'warning' : 'info';
+  const toneClass =
+    tone === 'critical'
+      ? 'border-rose-500/30 bg-rose-500/[.07]'
+      : tone === 'warning'
+        ? 'border-amber-500/30 bg-amber-500/[.07]'
+        : 'border-zinc-500/30 bg-white/[.02]';
+  return (
+    <Card className={`p-0 overflow-hidden border ${toneClass}`}>
+      <div className="px-4 h-11 flex items-center justify-between border-b hairline">
+        <div className="flex items-center gap-3">
+          <h2 className="text-[14px] font-medium">
+            {alerts.length} alerta{alerts.length === 1 ? '' : 's'} ativo
+            {alerts.length === 1 ? '' : 's'}
+          </h2>
+          <div className="flex items-center gap-2 text-[11.5px] font-mono">
+            {counts.critical > 0 && (
+              <span className="text-rose-300">🔴 {counts.critical}</span>
+            )}
+            {counts.warning > 0 && (
+              <span className="text-amber-300">🟡 {counts.warning}</span>
+            )}
+            {counts.info > 0 && <span className="text-zinc-400">🔵 {counts.info}</span>}
+          </div>
+        </div>
+      </div>
+      <ul className="divide-y hairline">
+        {sorted.map((a) => {
+          const triggeredMs = new Date(a.triggeredAt).getTime();
+          const icon =
+            a.severity === 'critical' ? '🔴' : a.severity === 'warning' ? '🟡' : '🔵';
+          const titleTone =
+            a.severity === 'critical'
+              ? 'text-rose-200'
+              : a.severity === 'warning'
+                ? 'text-amber-200'
+                : 'text-zinc-200';
+          return (
+            <li key={a.id} className="px-4 py-2.5 flex items-start gap-3">
+              <span className="text-[14px] mt-0.5">{icon}</span>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-baseline justify-between gap-3 flex-wrap">
+                  <span className={`text-[13px] font-medium ${titleTone}`}>
+                    {a.title}
+                  </span>
+                  <span className="text-[11px] text-zinc-500 font-mono whitespace-nowrap">
+                    ativo há {formatAge(triggeredMs, now)}
+                  </span>
+                </div>
+                <p className="text-[12px] text-zinc-400 mt-0.5 leading-snug">
+                  {a.message}
+                </p>
+                {a.found && (
+                  <div className="mt-1 text-[11px] text-zinc-500 font-mono">
+                    valor: <span className="text-zinc-300">{a.found}</span>
+                  </div>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}
+
 function ServerOverviewReal({ dto }: { dto: ServerDTO }) {
   const snap = dto.latestSnapshot;
+  // Alertas ativos deste servidor — carregados do hook global (que se
+  // inscreve em SSE alerts:changed). Filtramos no client em vez de bater
+  // numa rota específica pra reusar 1 conexão SSE pra todo o app.
+  const { alerts: allAlerts } = useAlerts();
+  const myAlerts = useMemo(
+    () => allAlerts.filter((a) => a.serverId === dto.id),
+    [allAlerts, dto.id],
+  );
   if (!snap) return null;
 
   const totalDiskGB = snap.diskUsedMB != null ? (snap.diskUsedMB / 1024).toFixed(1) : '—';
@@ -1567,6 +1781,10 @@ function ServerOverviewReal({ dto }: { dto: ServerDTO }) {
 
   return (
     <div className="space-y-4">
+      {/* Alertas ativos — card no topo, fica acima dos cards de métrica.
+          Lista compacta com até 5 alertas; resto cai num "ver mais". */}
+      {myAlerts.length > 0 && <AlertsBanner alerts={myAlerts} />}
+
       {/* Aviso quando não tem agent — nada do bloco "Sistema" populará */}
       {!hasAgent && (
         <Card className="p-4 border-dashed">

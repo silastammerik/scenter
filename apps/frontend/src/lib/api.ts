@@ -1,6 +1,7 @@
 import type {
   AIChatInput,
   AIChatReply,
+  AlertDTO,
   PackageUpdatesReport,
   SecurityAuditReport,
   AIListModelsInput,
@@ -111,6 +112,9 @@ export const api = {
   },
   getSecurity: (id: number) =>
     request<{ report: SecurityAuditReport | null }>(`/api/servers/${id}/security`),
+  listAlerts: (includeResolved = false) =>
+    request<AlertDTO[]>(`/api/alerts${includeResolved ? '?includeResolved=1' : ''}`),
+  listServerAlerts: (id: number) => request<AlertDTO[]>(`/api/servers/${id}/alerts`),
   getPackageUpdates: (id: number) =>
     request<{ report: PackageUpdatesReport | null }>(`/api/servers/${id}/package-updates`),
   deleteServer: (id: number) => request<void>(`/api/servers/${id}`, { method: 'DELETE' }),

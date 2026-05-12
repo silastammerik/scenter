@@ -554,6 +554,39 @@ export interface PackageUpdatesReport {
   error: string | null;
 }
 
+// ── Alertas (threshold engine) ────────────────────────────────────────────
+
+export type AlertSeverity = 'critical' | 'warning' | 'info';
+
+/**
+ * IDs estáveis das regras. Renomear quebra histórico — adicione novos.
+ * Mapping pra `Alert.ruleId` no banco.
+ */
+export type AlertRuleId =
+  | 'disk_critical'
+  | 'disk_high'
+  | 'agent_offline'
+  | 'security_fail'
+  | 'security_warn'
+  | 'updates_security'
+  | 'updates_stale'
+  | 'ram_high'
+  | 'load_high';
+
+export interface AlertDTO {
+  id: number;
+  serverId: number;
+  /** Útil pra mostrar contexto na lista global de alertas. */
+  serverLabel: string;
+  ruleId: AlertRuleId;
+  severity: AlertSeverity;
+  title: string;
+  message: string;
+  found: string | null;
+  triggeredAt: string;
+  resolvedAt: string | null;
+}
+
 // ── Security audit ────────────────────────────────────────────────────────
 
 /**

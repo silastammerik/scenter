@@ -8,6 +8,7 @@ import agentAssetsRouter from '@/routes/agent-assets';
 import authRouter, { bootstrapAdmin } from '@/routes/auth';
 import adminRouter from '@/routes/admin';
 import eventsRouter from '@/routes/events';
+import alertsRouter from '@/routes/alerts';
 import { collectionQueue, startCollectionWorker } from '@/jobs/queues';
 import { errorHandler } from '@/middlewares/errorHandler';
 import { requireAuth } from '@/middlewares/requireAuth';
@@ -59,6 +60,7 @@ app.use('/api/agent', agentRouter);
 app.use('/agent', agentAssetsRouter);
 // Admin routes — every handler is gated by requireRole('admin') inside.
 app.use('/api/admin', adminRouter);
+app.use('/api/alerts', alertsRouter);
 // SSE: auth lives inside the handler via ?token (EventSource can't set headers)
 app.use('/api/events', eventsRouter);
 
