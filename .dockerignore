@@ -1,0 +1,28 @@
+# Raiz do monorepo — `docker compose build` usa o repo inteiro como
+# context. Ignora node_modules + build outputs pra acelerar o tar.
+**/node_modules
+**/dist
+**/.turbo
+**/.cache
+**/coverage
+**/*.log
+
+# Envs sensíveis NÃO entram na image — vão via env_file no compose.
+**/.env
+**/.env.local
+**/.env.production
+
+# DB local do prisma + backups SQLite
+apps/backend/prisma/dev.db
+apps/backend/prisma/*.sqlite*
+apps/backend/prisma/*.bak
+
+# Editor + OS
+.DS_Store
+.vscode
+.idea
+**/*.swp
+
+# Git já tem tudo isso, mas o context não respeita .gitignore.
+.git
+.github

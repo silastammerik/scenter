@@ -1,14 +1,840 @@
+// Schema do Postgres 17 com Multi-tenancy. Usado durante a migração
+// e depois vira o schema principal (renomeado pra schema.prisma).
+//
+// Modelo de tenancy: POOL — uma única database, tudo compartilhado,
+// isolamento por `workspaceId` + Row Level Security do Postgres.
+// AISettings e SystemSettings continuam globais (singleton id=1) por
+// enquanto; podem virar per-workspace depois.
+
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
-// Singleton: there's always exactly one row, id=1. PoC scope — when the
-// product grows multi-tenant the AI config moves into Workspace or User.
+// ─── Workspace (tenant) ───────────────────────────────────────────────
+//
+// Cada workspace = um cliente do sCenter (assinatura). Todo dado
+// owned-by-tenant carrega `workspaceId`. Pra começar a migração
+// criamos um workspace "default" e atribuímos todos os dados antigos.
+
+model Workspace {
+  id          Int       @id @default(autoincrement())
+  publicId    String    @unique @default(cuid())
+  name        String
+  slug        String    @unique
+  /**
+   * Plano contratado — alimenta limites + cobrança no futuro.
+   */
+  plan        String    @default("free")
+  /**
+   * Limite duro de servidores nesse workspace. null = ilimitado.
+   */
+  serverLimit Int?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  /**
+   * Soft delete: quando preenchido o workspace fica suspenso.
+   */
+  deletedAt   DateTime?
+
+  users                User[]
+  servers              Server[]
+  snapshots            Snapshot[]
+  tasks                AgentTask[]
+  alerts               Alert[]
+  alertRuleConfigs     AlertRuleConfig[]
+  serverAlertRuleConfigs ServerAlertRuleConfig[]
+  activities           Activity[]
+  scheduledShell       ScheduledShellTask[]
+  scheduledProxyProbes ScheduledProxyProbe[]
+  proxyProbeResults    ProxyProbeResult[]
+  backupRuns           BackupRun[]
+  backupDestinations   BackupDestination[]
+  subscription         WorkspaceSubscription?
+  serverAddons         ServerAddon[]
+  securityFindings     SecurityFinding[]
+  invoices             Invoice[]
+}
+
+// ─── Billing / Plans ─────────────────────────────────────────────────
+//
+// Plan = catálogo (free / pro / founder). Addon = item avulso (cPanel,
+// Plesk) que destrava features extras por-servidor. Subscription liga
+// um Workspace a um Plan com estado de trial/active/etc.
+//
+// Sem integração com gateway ainda — a Fase 3 pluga Stripe/AbacatePay.
+// Por enquanto status é controlado manualmente no banco (ou pelo
+// auto-provisioning do signup público na Fase 2).
+
+/**
+ * Catálogo de planos. `features` é a fonte de verdade pro middleware
+ * `requireFeature(code)`. Códigos seguem `dominio.acao` (ex:
+ * `alerts.read`, `cpanel.upgrade`). `maxServers` null = ilimitado
+ * (founder). `monthlyPriceCents` é referência — preço real vem do
+ * gateway quando a Fase 3 plugar.
+ */
+/**
+ * Fatura — uma row por período de cobrança por workspace.
+ *
+ * Modelo "sCenter owns the ledger": a gateway de pagamento é só um
+ * charge processor. A gente decide quando cobrar, quanto, e
+ * mantém o histórico aqui. Isso desacopla o sCenter da gateway
+ * (trocar de AbacatePay pra Stripe = trocar o adapter, não o modelo).
+ *
+ * Ciclo de vida:
+ *   draft   → criada localmente, ainda não foi enviada pra gateway
+ *   open    → checkout criado na gateway, esperando pagamento
+ *   paid    → webhook confirmou; `paidAt` setado, `gatewayChargeId` ok
+ *   void    → cancelada antes de pagar (substituída/refunded)
+ *   uncollectible → tentativas esgotadas; dunning falhou
+ */
+model Invoice {
+  id              Int       @id @default(autoincrement())
+  publicId        String    @unique @default(cuid())
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId     Int
+  subscription    WorkspaceSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  subscriptionId  Int
+  plan            Plan      @relation(fields: [planId], references: [id])
+  planId          Int
+
+  /** Período coberto — semantic: "pelo uso de [periodStart, periodEnd)". */
+  periodStart     DateTime
+  periodEnd       DateTime
+
+  status          String    @default("draft")
+  amountCents     Int
+  currency        String    @default("BRL")
+  /** Quando vence. Após dueDate sem pagamento → past_due/uncollectible. */
+  dueDate         DateTime?
+  paidAt          DateTime?
+  /** Descrição humana — "Pro · 20/05/2026–20/06/2026". */
+  description     String?
+
+  /** Adapter da gateway — preenchidos quando vira `open` ou `paid`. */
+  gatewayProvider    String?  // "abacatepay" | "stripe" | ...
+  gatewayChargeId    String?  // bill_xxx (id da cobrança na gateway)
+  gatewayCheckoutUrl String?  // URL hosted devolvida pelo gateway
+
+  /** Quantidade de retries da cobrança (cartão falhou, etc.). */
+  attempts        Int       @default(0)
+
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([workspaceId, status])
+  @@index([subscriptionId])
+  @@index([status, dueDate])
+  @@index([gatewayChargeId])
+}
+
+/**
+ * Configuração do gateway de pagamento AbacatePay. Singleton (id=1) por
+ * enquanto — multi-gateway pode vir depois (Stripe etc.).
+ *
+ *   • `apiKey` — Bearer token da conta sCenter no AbacatePay.
+ *   • `webhookSecret` — segredo HMAC usado pra verificar callbacks.
+ *   • `webhookId` — id do webhook registrado via API (pra unregister).
+ *   • `environment` — "live" ou "dev"; controla flag `devMode` em chamadas.
+ *   • `active` — quando false, checkout devolve 503 e webhook responde
+ *     com 200 OK sem efeitos colaterais (modo manutenção).
+ */
+model BillingSettings {
+  id             Int      @id @default(1)
+  provider       String   @default("abacatepay")
+  apiKey         String?
+  webhookSecret  String?
+  webhookId      String?
+  environment    String   @default("dev")
+  active         Boolean  @default(false)
+  updatedAt      DateTime @updatedAt
+  updatedBy      String?
+}
+
+/**
+ * Log de chamadas saindo pro gateway de pagamento. Serve pra audit
+ * + debug — quando algo falha (ex.: "PIX Automático not available")
+ * a gente vê o request exato, resposta e timing sem precisar
+ * reproduzir manualmente. Não persiste headers (Authorization expõe
+ * a apiKey) — só method, path, body e response.
+ */
+model BillingGatewayCall {
+  id           Int      @id @default(autoincrement())
+  publicId     String   @unique @default(cuid())
+  provider     String   @default("abacatepay")
+  method       String
+  path         String
+  requestBody  String?
+  responseBody String?
+  status       Int      // HTTP status; 0 quando timeout/DNS
+  durationMs   Int
+  error        String?
+  /**
+   * Workspace que originou a chamada (quando a chamada veio de uma
+   * rota autenticada). null pra chamadas administrativas (ex.: register
+   * webhook).
+   */
+  workspaceId  Int?
+  createdAt    DateTime @default(now())
+
+  @@index([provider, createdAt])
+  @@index([status])
+}
+
+/**
+ * Log de eventos recebidos do webhook do AbacatePay. Serve pra:
+ *   • Idempotência — se o mesmo `eventId` chegar 2× (retry), pulamos.
+ *   • Auditoria — debug de divergência entre subscription local e gateway.
+ *   • Replay manual — em incidentes a gente pode reaplicar a partir do log.
+ */
+model BillingWebhookEvent {
+  id          Int      @id @default(autoincrement())
+  publicId    String   @unique @default(cuid())
+  provider    String   @default("abacatepay")
+  eventId     String   @unique
+  eventType   String
+  payloadJson String
+  processedAt DateTime?
+  error       String?
+  receivedAt  DateTime @default(now())
+
+  @@index([eventType])
+  @@index([receivedAt])
+}
+
+model Plan {
+  id                Int      @id @default(autoincrement())
+  /**
+   * Código estável usado pelo backend ("free", "pro", "founder").
+   */
+  code              String   @unique
+  name              String
+  /**
+   * Limite duro de servidores. null = ilimitado.
+   */
+  maxServers        Int?
+  /**
+   * Lista de feature codes desbloqueados nesse plano.
+   */
+  features          String[]
+  monthlyPriceCents Int      @default(0)
+  /**
+   * Visível na página /pricing? founder não é.
+   */
+  publiclyListed    Boolean  @default(true)
+  active            Boolean  @default(true)
+  /**
+   * ID do produto correspondente no AbacatePay. Quando definido, o
+   * checkout de assinatura usa esse produto direto; quando nulo, o
+   * worker `syncBillingProducts` cria via API e preenche.
+   */
+  abacateProductId  String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  subscriptions        WorkspaceSubscription[] @relation("WorkspaceSubscriptionPlan")
+  pendingSubscriptions WorkspaceSubscription[] @relation("WorkspaceSubscriptionPendingPlan")
+  invoices             Invoice[]
+}
+
+/**
+ * Addons opt-in por workspace OU por servidor (depende de `scope`).
+ * Pra Fase 1 só usamos `per_server` (cPanel/Plesk são ativados por
+ * server). `scope=workspace` fica reservado pra addons futuros tipo
+ * "white-label", "extra-alerts-channel", etc.
+ */
+model Addon {
+  id                Int      @id @default(autoincrement())
+  code              String   @unique // "cpanel" | "plesk"
+  name              String
+  scope             String // "per_server" | "workspace"
+  features          String[] // ["cpanel.upgrade", "cpanel.backups", ...]
+  monthlyPriceCents Int      @default(0)
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  serverAddons ServerAddon[]
+}
+
+/**
+ * Assinatura ativa de um workspace (1:1). Sem ela o workspace é tratado
+ * como `free` pelo `getActiveFeatures()`. status:
+ * • trialing  — período de avaliação, features full do plano contratado
+ * • active    — pagando (ou founder/manual)
+ * • past_due  — falha de pagamento, downgrade ainda não aplicado
+ * • canceled  — cancelado; vira free no próximo ciclo
+ */
+model WorkspaceSubscription {
+  id                    Int       @id @default(autoincrement())
+  publicId              String    @unique @default(cuid())
+  workspace             Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId           Int       @unique
+  plan                  Plan      @relation("WorkspaceSubscriptionPlan", fields: [planId], references: [id])
+  planId                Int
+  status                String    @default("active")
+  trialEndsAt           DateTime?
+  currentPeriodEnd      DateTime?
+  /**
+   * Plano "alvo" de um checkout em curso — preenchido pelo
+   * /checkout/subscription, lido pelo webhook subscription.completed
+   * pra promover `planId = pendingPlanId` só após confirmação real
+   * de pagamento. NULL = sem upgrade pendente. Modelo payment-first:
+   * o plano efetivo nunca muda por clique do usuário.
+   */
+  pendingPlan           Plan?     @relation("WorkspaceSubscriptionPendingPlan", fields: [pendingPlanId], references: [id])
+  pendingPlanId         Int?
+  /** ID da subscription que o gateway acabou de criar mas ainda não confirmou. */
+  pendingAbacateSubscriptionId String?
+  invoices              Invoice[]
+  /**
+   * Lifetime/founder — ignora trial e expiração de período.
+   */
+  lifetime              Boolean   @default(false)
+  /**
+   * Refs do gateway (preenchidos só na Fase 3).
+   */
+  stripeCustomerId      String?
+  stripeSubscriptionId  String?
+  abacateCustomerId     String?
+  abacateSubscriptionId String?
+  cancelAtPeriodEnd     Boolean   @default(false)
+  canceledAt            DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([status])
+}
+
+/**
+ * Addon ativado em um servidor específico (cPanel/Plesk). Únicos por
+ * (serverId, addonId). Quando um server é deletado os ServerAddons
+ * caem junto via cascade no relation de Workspace + (futuramente)
+ * Server.
+ */
+model ServerAddon {
+  id          Int       @id @default(autoincrement())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId Int
+  serverId    Int
+  addon       Addon     @relation(fields: [addonId], references: [id])
+  addonId     Int
+  activatedAt DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([serverId, addonId])
+  @@index([workspaceId])
+  @@index([serverId])
+}
+
+/**
+ * Cadastros pendentes de verificação por email.
+ * Quando o user submete o form de /signup, a gente NÃO cria User
+ * imediatamente. A gente persiste todos os campos aqui (com o
+ * passwordHash já calculado) + gera um código numérico de 9 dígitos
+ * + manda email. Só quando o user posta o código correto em
+ * /signup/verify é que a transaction de criar Workspace+User+Subscription
+ * roda.
+ * Idempotência: email é UNIQUE — se o user submeter de novo, a row
+ * existente é sobrescrita (novo código, novo expiresAt, attempts=0).
+ * `code` também é UNIQUE entre registros ativos (não-consumidos).
+ * O gerador faz retry até achar um código não-colidente — com 10⁹
+ * espaço de chave, retries são raríssimos.
+ * `attempts` protege contra brute-force — após 5 tentativas erradas
+ * o registro vira inválido (precisa pedir resend).
+ * `consumedAt`: depois de virar User, a row fica como histórico curto
+ * (apagada pelo cron de purga depois de 1h).
+ */
+model SignupVerification {
+  id            Int       @id @default(autoincrement())
+  publicId      String    @unique @default(cuid())
+  email         String    @unique
+  /**
+   * Código numérico de 9 dígitos (zero-padded). String pra preservar
+   * leading zeros e evitar bigint surprises.
+   */
+  code          String    @unique
+  name          String
+  workspaceName String
+  passwordHash  String
+  /**
+   * Quando o código expira. Default 15min após criação. /verify recusa
+   * codes vencidos com mensagem clara pra o user pedir resend.
+   */
+  expiresAt     DateTime
+  attempts      Int       @default(0)
+  consumedAt    DateTime?
+  /**
+   * Quantos resends foram pedidos. Anti-abuse — limitamos a ~3 por
+   * email/registro.
+   */
+  resendCount   Int       @default(0)
+  /**
+   * Último IP que solicitou (sem rate-limit ainda; pra Phase 3 a gente
+   * adiciona um middleware de throttle).
+   */
+  lastIp        String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([expiresAt])
+  @@index([consumedAt])
+}
+
+/**
+ * Auditoria de emails enviados pelo sCenter — toda chamada ao
+ * `sendMail()` deixa uma linha aqui, incluindo o response (sucesso ou
+ * erro) do provider. Permite:
+ * • Debug rápido ("o email saiu?"), com response body do mail.baby.
+ * • Rastrear emails via UUID que vai impresso no footer da mensagem
+ * — se o user reportar um email suspeito, a gente confere se
+ * realmente saiu daqui.
+ * • Métrica básica (volume, taxa de falha) sem precisar de Prometheus.
+ * `uuid` é o identificador exibido no footer do email (pra correlação
+ * com o que o user recebeu). `providerMessageId` é o que o provider
+ * (mail.baby) devolveu no `text` do response de sucesso — útil pra
+ * cruzar com o log deles via `GET /mail/log?mailid=...`.
+ * `responseBody` armazena o JSON cru do response (truncado em 2KB) pra
+ * debug. Erros vão pro mesmo campo + flag `ok=false`.
+ * Sem PII no `responseBody` além do necessário — recipient + subject
+ * já são suficientes. NÃO armazenamos o body do email (HTML/texto)
+ * pra não inflar o banco e evitar dados sensíveis (códigos, links de
+ * recovery).
+ */
+model EmailLog {
+  id                 Int      @id @default(autoincrement())
+  /**
+   * UUIDv4 mostrado no footer do email.
+   */
+  uuid               String   @unique
+  /**
+   * Categoria livre — "signup-verification", "smtp-test", "alert", etc.
+   */
+  kind               String
+  recipient          String
+  subject            String
+  /**
+   * ok=true mesmo quando o provider acusa fail-soft no body.
+   */
+  ok                 Boolean
+  providerMessageId  String?
+  /**
+   * HTTP status do response do provider (200, 400, etc.). null quando exception.
+   */
+  providerHttpStatus Int?
+  /**
+   * Texto do response (sucesso OU erro) truncado em 2KB.
+   */
+  providerResponse   String?
+  /**
+   * Latência total do send em ms.
+   */
+  latencyMs          Int
+  /**
+   * Workspace contexto (quando aplicável; null em smtp-test do admin global).
+   */
+  workspaceId        Int?
+  /**
+   * IP de origem da request que disparou o email (auditoria).
+   */
+  sourceIp           String?
+  sentAt             DateTime @default(now())
+
+  @@index([sentAt])
+  @@index([kind])
+  @@index([recipient])
+}
+
+/**
+ * Configuração singleton dos feeds de CVE — controlada pelo admin
+ * global do sCenter via /admin/cve.
+ * • `nvdApiKey` — chave gratuita do NVD (https://nvd.nist.gov/developers/request-an-api-key).
+ * Sem key funciona, mas com rate limit baixo (5 req/30s vs 50 req/30s).
+ * Backfill 365d é prático só com key. Salva como string no banco (UI
+ * manda mascarado — nunca devolve o valor real, só `hasApiKey: bool`).
+ * • `syncEnabled` — kill switch global. false = loop horário pula.
+ * Útil em dev/staging pra não bater no NVD à toa.
+ * • `syncIntervalMin` — frequência do tick (default 60). Mexer só se
+ * tiver razão concreta; NVD não recompensa polling agressivo.
+ * • `initialBackfillDays` — janela usada no PRIMEIRO run (quando não
+ * há `CveIngestLog` ok prévio). Default 365.
+ * • `lastSyncAt` — preenchido pelo loop. Read-only na UI.
+ */
+model CveSettings {
+  id                  Int       @id @default(1)
+  nvdApiKey           String?
+  syncEnabled         Boolean   @default(true)
+  syncIntervalMin     Int       @default(60)
+  initialBackfillDays Int       @default(365)
+  lastSyncAt          DateTime?
+  updatedAt           DateTime  @updatedAt
+  updatedBy           String?
+}
+
+/**
+ * Distro security advisories — USN (Ubuntu), DSA (Debian), RHSA (RedHat).
+ * Por que isso é necessário (e o NVD não basta):
+ * NVD diz "OpenSSH 8.9 tem CVE-2025-X". Não diz que o pacote do
+ * Ubuntu 22.04 `openssh-server` 8.9p1-3ubuntu0.10 JÁ tem o backport
+ * do patch. Sem essa info, o matcher do Sprint 2 vai alertar em
+ * todo servidor Ubuntu pra coisa que `apt-get upgrade` já corrigiu
+ * → falso-positivo em escala.
+ * Cada advisory liga 1+ CVEs a versões fixadas em releases específicas
+ * da distro. O matcher cruza: agent.packageVersion < advisory.fixedVersion
+ * = ainda vulnerável.
+ * Estrutura:
+ * • source       — "ubuntu" | "debian" | "rhel" (extensível)
+ * • advisoryId   — USN-XXXX-Y, DSA-XXXX-Y, RHSA-YYYY:NNNN
+ * • severity     — normalizada (critical|high|medium|low|unknown)
+ * • affectedReleases — codename ou versão da distro (jammy, bookworm, rhel-9)
+ * • fixedPackagesJson — JSON: [{release, name, version}]
+ * • cveIds       — CVEs cobertos (string array p/ join no SQL)
+ */
+model DistroAdvisory {
+  id                Int       @id @default(autoincrement())
+  source            String
+  advisoryId        String
+  title             String
+  summary           String
+  severity          String?
+  publishedAt       DateTime
+  modifiedAt        DateTime?
+  affectedReleases  String[]
+  /**
+   * JSON: [{ release: "jammy", name: "openssh-server", version: "8.9p1-3ubuntu0.10" }, ...]
+   * Não criamos tabela própria pra packages — array indexável + JSON
+   * é suficiente pro matcher (Sprint 2).
+   */
+  fixedPackagesJson String
+  cveIds            String[]
+  sourceUrl         String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@unique([source, advisoryId])
+  @@index([source, publishedAt])
+  @@index([modifiedAt])
+}
+
+/**
+ * Achado de segurança — cruzamento entre o que tá instalado no servidor
+ * (agent reporta `packageUpdates`) e o catálogo de CVE/advisory.
+ * "1 finding = 1 (server, cve, pacote)". A unique key garante isso:
+ * re-scans não duplicam — só atualizam `lastSeenAt` e severidade.
+ * Status:
+ * • open      — finding ativo, ainda aparece nos updates do agent
+ * • resolved  — agent já não reporta esse pacote como pendente
+ * • ignored   — admin marcou como aceito/risco mitigado (Sprint 3)
+ * Severidade: ordem de prioridade pra cor/sort:
+ * • inCisaKev=true sempre é "critical" no display (mesmo se CVSS for menor),
+ * porque tá sendo explorada AGORA.
+ * • Senão deriva do CVSS3.
+ * Advisory ref aponta pra USN/RHSA/DSA específica que confirmou o fix —
+ * é a "prova" de que a fixed version existe e patcha o CVE. Sem advisory
+ * é possível (NVD-only match) mas o display deve sinalizar menor confiança.
+ */
+model SecurityFinding {
+  id               Int       @id @default(autoincrement())
+  publicId         String    @unique @default(cuid())
+  workspace        Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId      Int
+  server           Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId         Int
+  cveId            String
+  severity         String    @default("unknown")
+  cvss3Score       Float?
+  inCisaKev        Boolean   @default(false)
+  packageName      String
+  installedVersion String
+  fixedVersion     String?
+  advisorySource   String?
+  advisoryId       String?
+  status           String    @default("open")
+  firstSeenAt      DateTime  @default(now())
+  lastSeenAt       DateTime  @default(now())
+  resolvedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([serverId, cveId, packageName])
+  @@index([workspaceId, status])
+  @@index([serverId, status])
+  @@index([severity])
+  @@index([inCisaKev])
+}
+
+// ─── CVE catalog (vulnerability feed) ────────────────────────────────
+//
+// Espelho local dos feeds upstream (NVD + CISA KEV) que o sCenter
+// cruza com as versões de pacote reportadas pelo agent pra produzir
+// `SecurityFinding` (próximas sprints).
+//
+// Por que armazenar local em vez de consultar NVD on-demand:
+//   • Rate limit baixo (5 req/30s sem API key). Cada query do user
+//     bateria no upstream e estouraria rápido.
+//   • Latência: NVD demora 200-500ms por request — dashboards rápidos
+//     exigem SQL local.
+//   • Disponibilidade: NVD cai. Nosso painel não pode cair junto.
+//
+// Estratégia de sync (lib/cveFeeds.ts):
+//   • Initial backfill: últimos 365 dias (`lastModStartDate`) — pega
+//     CVEs novos + qualquer um antigo atualizado nesse período.
+//   • Delta horário: pega `lastModStartDate = max(modifiedAt)` →
+//     ~tudo que mudou desde a última sync.
+//   • CISA KEV: download integral do JSON único (~2MB) e marca a flag
+//     `inCisaKev` nas linhas correspondentes.
+//
+// Pacotes afetados: `cpesAffected` guarda a lista de CPE URIs cru
+// (cpe:2.3:a:vendor:product:version:...). `packagesNormalized` é a
+// projeção simples (só o `product`) usada pra join rápido com nome de
+// pacote do agent. CPE matching exato é uma sprint futura.
+model Cve {
+  id                 Int       @id @default(autoincrement())
+  /**
+   * "CVE-YYYY-NNNNN" — chave estável upstream.
+   */
+  cveId              String    @unique
+  publishedAt        DateTime
+  /**
+   * Última atualização upstream — usado pra delta sync.
+   */
+  modifiedAt         DateTime
+  description        String
+  /**
+   * CVSS v3.1 base score 0.0–10.0. null quando NVD ainda não classificou.
+   */
+  cvss3Score         Float?
+  /**
+   * Vetor CVSS v3.1 (ex: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H)
+   */
+  cvss3Vector        String?
+  /**
+   * Severity derivada do score: critical (≥9) / high (≥7) / medium (≥4) /
+   * low / none. null quando sem score.
+   */
+  severity           String?
+  /**
+   * KEV = Known Exploited Vulnerabilities. CISA mantém lista de CVEs
+   * sendo exploradas ATIVAMENTE no mundo real. Combinação `inCisaKev =
+   * true` + agent reporta versão vulnerável = alerta vermelho prioritário.
+   */
+  inCisaKev          Boolean   @default(false)
+  kevAddedAt         DateTime?
+  kevDueDate         DateTime?
+  /**
+   * CPE URIs brutos (lista do NVD). Mantemos completos pra match exato
+   * de versão no futuro.
+   */
+  cpesAffected       String[]
+  /**
+   * Projeção normalizada — só o `product` extraído de cada CPE. Permite
+   * join rápido com `packageName` do agent sem parser de CPE no SQL.
+   * Ex: ["openssh", "openssl", "php"].
+   */
+  packagesNormalized String[]
+  references         String[]
+  /**
+   * Fontes que reportaram esse CVE — útil pra debug e pra dar peso
+   * ("apareceu no NVD e no CISA KEV" > "só no NVD").
+   */
+  sources            String[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([severity])
+  @@index([inCisaKev])
+  @@index([modifiedAt])
+  @@index([publishedAt])
+}
+
+/**
+ * Log de cada ingestão (cada run de sync, por source). Permite:
+ * • Resumir delta — última `modifiedAt` ingerida vira o `startDate`
+ * do próximo run.
+ * • Auditoria — quantas linhas inseridas/atualizadas, erros, latência.
+ * • Debug — quando o CVE feed parar de funcionar, dá pra ver o último
+ * run ok vs fail.
+ */
+model CveIngestLog {
+  id             Int       @id @default(autoincrement())
+  /**
+   * "nvd" | "cisa-kev" — qual feed.
+   */
+  source         String
+  startedAt      DateTime  @default(now())
+  finishedAt     DateTime?
+  ok             Boolean   @default(false)
+  itemsFetched   Int       @default(0)
+  itemsInserted  Int       @default(0)
+  itemsUpdated   Int       @default(0)
+  /**
+   * Marca temporal da última CVE processada. O próximo run usa isso
+   * como `lastModStartDate` pro NVD (delta sync).
+   */
+  lastModEndDate DateTime?
+  error          String?
+
+  @@index([source, startedAt])
+}
+
+// ─── Globais (singletons) ─────────────────────────────────────────────
+
+model SystemSettings {
+  id                       Int @id @default(1)
+  activityRetentionDays    Int @default(90)
+  activityRetentionMaxRows Int @default(5000)
+
+  // Branding global — aplica em app.scenter.cloud + landing.
+  // O dono do sCenter (admin) controla; usuários NÃO sobrescrevem.
+  brandAccent       String @default("#f97316")
+  brandFont         String @default("Lilita One")
+  /**
+   * Default de tema (dark/light) pra novos usuários. Usuário ainda
+   * pode trocar individualmente (acessibilidade).
+   */
+  brandThemeDefault String @default("dark")
+
+  /**
+   * Cron 5-field UTC pro probe HTTP default que cada servidor recebe
+   * automaticamente. Default `* * * * *` = 1×/min. Mudanças aqui:
+   * • NÃO retroagem em probes default já criados (user pode ter
+   * customizado o cron dele).
+   * • Aplicam só nos servidores NOVOS daqui pra frente + backfill
+   * em servidores sem probe nenhum.
+   * Pra reaplicar globalmente, há o botão "Reaplicar nos defaults"
+   * na UI admin que detecta probes que ainda têm o nome "Ping (default)"
+   * e atualiza o cron pra esse valor.
+   */
+  defaultPingCronExpr String @default("* * * * *")
+
+  /**
+   * Cache do mapping major→ultima versão patch publicada pelo cPanel
+   * (httpupdate.cpanel.net/cpanelsync/). Formato JSON:
+   * {"110":"11.110.0.119","118":"11.118.0.36","130":"11.130.0.16"}
+   * Atualizado em background a cada ~6h. Usado pra avisar usuário quando
+   * o cPanel instalado tem versão patch nova disponível dentro do mesmo
+   * major (upgrade seguro / sem mudança de major).
+   */
+  latestCpanelVersionsJson      String?
+  latestCpanelVersionsCheckedAt DateTime?
+
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}
+
+/**
+ * Configuração SMTP — usado pra enviar emails do sCenter (notificações
+ * de alertas, convites, welcome). Provider-agnóstico mas iniciamos
+ * suportando mail.baby (https://www.mail.baby/apidoc.html).
+ * Singleton (id=1) por enquanto; multi-tenant pode virar per-workspace.
+ */
+model SmtpSettings {
+  id        Int      @id @default(1)
+  provider  String   @default("mailbaby")
+  apiKey    String?
+  baseUrl   String?
+  fromEmail String?
+  fromName  String?
+  /**
+   * Quando false, send() vira no-op (pra ambiente dev sem credenciais).
+   */
+  active    Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}
+
+/**
+ * Configuração de proxy outbound — usado pra probes externos (ping HTTP
+ * via webshare.io ou outro provedor). Suporta HTTP e SOCKS5 protocols.
+ * Singleton id=1 enquanto for global; pode virar per-workspace depois.
+ * Quando `active=false`, todo helper `getProxyAgent()` retorna null e o
+ * fetch sai direto (sem proxy). Quando active, host+port são obrigatórios;
+ * username/password opcional (proxies abertos existem mas é raro).
+ */
+model ProxySettings {
+  id        Int      @id @default(1)
+  /**
+   * `http` ou `socks5` — protocolo do túnel.
+   */
+  protocol  String   @default("http")
+  host      String?
+  port      Int?
+  username  String?
+  password  String?
+  /**
+   * Quando false, getProxyAgent() retorna null.
+   */
+  active    Boolean  @default(false)
+  /**
+   * Provider tag — só pra UI lembrar onde a credencial veio (webshare,
+   * brightdata, etc). Não afeta lógica.
+   */
+  provider  String   @default("webshare")
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}
+
+/**
+ * Configuração S3-compatível pra Object Storage. Padrão Magalu Cloud
+ * (br-ne1.magaluobjects.com, region br-ne1) — funciona com qualquer
+ * provedor S3-compat (AWS, Backblaze B2 c/ endpoint, MinIO, Wasabi, etc.).
+ * Uso planejado:
+ * • Hospedar destinos de backup pra clientes do sCenter.
+ * • Servir como S3 transparente quando o admin oferece "storage incluso".
+ * Singleton id=1 enquanto for global; pode virar per-workspace depois.
+ * Secret access key NUNCA volta pela API — só `hasSecret: boolean`.
+ */
+model ObjectStorageSettings {
+  id            Int      @id @default(1)
+  /**
+   * Tag livre (default "magalu-cloud"; aceita "aws", "b2", "minio", etc.).
+   */
+  provider      String   @default("magalu-cloud")
+  endpoint      String? // ex: https://br-ne1.magaluobjects.com
+  region        String? // ex: br-ne1
+  accessKey     String?
+  secretKey     String? // cleartext no banco; nunca exposto via API
+  /**
+   * Bucket "default" pra ofertas de storage incluso (opcional).
+   */
+  defaultBucket String?
+  /**
+   * Path-style URLs (bucket no path em vez de subdomain). Magalu = true.
+   */
+  pathStyle     Boolean  @default(true)
+  active        Boolean  @default(false)
+  updatedAt     DateTime @updatedAt
+  updatedBy     String?
+}
+
+/**
+ * Configuração de Sign in with Google (GIS). Singleton id=1.
+ *
+ *   • `clientId` — OAuth 2.0 Web Client ID criado no Google Cloud Console.
+ *     NÃO é segredo: vai pro HTML do front (qualquer site que use GIS
+ *     expõe). Por isso o endpoint público `/auth/google/config` devolve
+ *     o valor real.
+ *   • `active` — kill switch. Quando false, /auth/google devolve 503 e
+ *     o front esconde o botão.
+ *
+ * Não armazenamos `clientSecret` — fluxo GIS verifica ID token só com
+ * o client_id como audience. Se um dia entrar OAuth code-flow
+ * server-side, adicionar aqui.
+ */
+model GoogleOAuthSettings {
+  id        Int      @id @default(1)
+  clientId  String?
+  active    Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}
+
 model AISettings {
   id        Int      @id @default(1)
   provider  String   @default("ollama")
@@ -20,180 +846,593 @@ model AISettings {
   updatedBy String?
 }
 
+// ─── Tenant-scoped ────────────────────────────────────────────────────
+
 model User {
-  id              Int      @id @default(autoincrement())
-  email           String   @unique
-  passwordHash    String
+  id              Int       @id @default(autoincrement())
+  publicId        String    @unique @default(cuid())
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId     Int       @default(1)
+  email           String    @unique
+  /**
+   * Hash bcrypt da senha. Opcional porque contas criadas via Google OAuth
+   * podem não ter senha local (o user loga só pelo Google). Quando null,
+   * tentar /login email+senha devolve "credenciais inválidas".
+   */
+  passwordHash    String?
   name            String
-  // 'admin' has full access; 'user' is read-only over server data (PoC scope).
-  // Whitelisted server-side; the column is just a string for portability.
-  role            String   @default("user")
-  // Per-user UI preferences (theme, accent, displayFont). Free-form JSON to
-  // avoid a migration every time we add a new tweak.
+  /**
+   * Google account `sub` claim (subject) — id estável e único por conta
+   * Google. Preenchido quando o user vincula/loga via Google OAuth.
+   * Match em `POST /auth/google` é por `googleSub` primeiro, fallback
+   * email (se email_verified=true do Google).
+   */
+  googleSub       String?   @unique
+  /**
+   * Foto de perfil do Google (URL https). Atualizada a cada login Google.
+   */
+  avatarUrl       String?
+  /**
+   * 'owner' = dono do workspace; 'admin' = gerente; 'user' = read-only.
+   * 'owner' é único por workspace.
+   */
+  role            String    @default("user")
   preferencesJson String?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  /**
+   * Carimba quando o usuário confirmou o código de e-mail no /signup/verify.
+   * `null` = nunca verificado (usado pra mostrar tag na lista de admin).
+   * Default `now()` em rows novas porque o User só é criado depois do
+   * verify (ver model SignupVerification) — então rows criadas a partir
+   * desse ponto já entram marcadas.
+   */
+  emailVerifiedAt DateTime? @default(now())
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([workspaceId])
+}
+
+/**
+ * Chave de API pra integrações de terceiros. Diferente do JWT (usado pelo
+ * front), a key é longa-duração, revogável por linha, e escopada por workspace.
+ *
+ * Guardamos só o HASH SHA-256 da key — a string completa só aparece UMA vez
+ * na criação. `prefix` (primeiros 8 chars) é exibido pra usuário identificar
+ * a key na lista sem revelar o segredo.
+ */
+model ApiKey {
+  id          Int       @id @default(autoincrement())
+  publicId    String    @unique @default(cuid())
+  workspaceId Int
+  // Quem criou — pra auditoria. Não é FK porque user pode ser deletado.
+  createdByUserId Int?
+  name        String
+  prefix      String    // primeiros 8 chars da key (display only)
+  keyHash     String    @unique  // sha256(key)
+  // Role aplicado às requisições autenticadas com essa key. Default 'user'
+  // (read-only). 'admin' herda permissões de admin do workspace.
+  role        String    @default("user")
+  createdAt   DateTime  @default(now())
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  expiresAt   DateTime?
+
+  @@index([workspaceId])
+  @@index([keyHash])
 }
 
 model Server {
-  id            Int        @id @default(autoincrement())
+  id            Int       @id @default(autoincrement())
+  publicId      String    @unique @default(cuid())
+  workspace     Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId   Int       @default(1)
   label         String
   hostname      String
-  // Agent-first: a Server can exist with just hostname + agent (no panel).
-  // WHM-specific fields become optional and only get populated when the user
-  // (or auto-detection) supplies a panel API token.
   port          Int?
   username      String?
   apiToken      String?
-  insecureTLS   Boolean    @default(false)
+  insecureTLS   Boolean   @default(false)
   group         String?
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
   lastCheckedAt DateTime?
   lastError     String?
 
-  // Agent fields. agentToken is generated on Server creation; presence in
-  // /etc/scenter/agent.token on a remote box is what authenticates POSTs to
-  // /api/agent/heartbeat and pulls from /api/agent/tasks.
-  agentToken    String?    @unique
+  agentToken    String?   @unique
   agentLastSeen DateTime?
   agentVersion  String?
 
-  snapshots     Snapshot[]
-  tasks         AgentTask[]
-  alerts        Alert[]
+  snapshots            Snapshot[]
+  tasks                AgentTask[]
+  alerts               Alert[]
+  activities           Activity[]
+  scheduledShell       ScheduledShellTask[]
+  scheduledProxyProbes ScheduledProxyProbe[]
+  proxyProbeResults    ProxyProbeResult[]
+  backupRuns           BackupRun[]
+  backupDestinations   BackupDestination[]
+  securityFindings     SecurityFinding[]
+  alertRuleOverrides   ServerAlertRuleConfig[]
 
-  @@unique([hostname, port])
+  // hostname+port é único POR workspace (dois tenants podem ter
+  // o mesmo hostname sem conflito).
+  @@unique([workspaceId, hostname, port])
+  @@index([workspaceId])
+}
+
+/**
+ * Backup runs por servidor — uma linha por execução observada do backup
+ * (1 dia = 1 run, tipicamente). Fonte:
+ * • cPanel: existência de `/var/cpanel/backups/<YYYY-MM-DD>/` + contagem
+ * de tarballs em `accounts/`. status derivado de `backup_skipped_users`.
+ * • Plesk (futuro): tabela `smb_backups` do PSA db.
+ * • External (futuro): POST do cron do user no `/api/agent/backups/report`.
+ * Idempotente: a chave (serverId, source, startedAt::date) é única — o
+ * upsert no parser substitui em vez de duplicar quando o mesmo dia volta.
+ */
+model BackupRun {
+  id          Int       @id @default(autoincrement())
+  publicId    String    @unique @default(cuid())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId Int       @default(1)
+  server      Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId    Int
+
+  /**
+   * Origem da informação: `cpanel` | `plesk` | `external`.
+   */
+  source          String
+  /**
+   * `ok` | `partial` | `fail` | `late` | `unknown`.
+   */
+  status          String
+  /**
+   * Data nominal do backup (00:00 do dia em UTC, usada na key única).
+   */
+  runDate         DateTime
+  startedAt       DateTime
+  finishedAt      DateTime?
+  sizeBytes       BigInt?
+  /**
+   * Quantas "unidades" foram backupadas (contas no cPanel, assinaturas no Plesk).
+   */
+  itemsCount      Int?
+  /**
+   * Quantos falharam (cPanel: backup_skipped_users do ciclo).
+   */
+  failedCount     Int?
+  /**
+   * JSON com nomes de items falhos (usado em drill-down).
+   */
+  failedItemsJson String?
+  /**
+   * Sumário do erro principal pra UI.
+   */
+  errorSummary    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([serverId, source, runDate])
+  @@index([workspaceId, status, runDate])
+  @@index([serverId, runDate])
+}
+
+/**
+ * Destinos de backup configurados no painel (cPanel ou Plesk). Refletido
+ * em cada heartbeat — full replace por servidor (não keep history). Pra
+ * histórico de mudanças no destino, use Activity feed.
+ */
+model BackupDestination {
+  id          Int       @id @default(autoincrement())
+  publicId    String    @unique @default(cuid())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId Int       @default(1)
+  server      Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId    Int
+
+  source     String // 'cpanel' | 'plesk'
+  /**
+   * ID estável vindo do painel (cPanel = destination ID guid, Plesk = nome).
+   */
+  externalId String
+  name       String
+  /**
+   * `local` | `sftp` | `ftp` | `s3` | `b2` | `webdav` | `googledrive` | `rsync` | `custom`.
+   */
+  type       String
+  enabled    Boolean   @default(true)
+  lastUsedAt DateTime?
+  /**
+   * JSON com info não-sensível (bucket, host, path…), sem secrets.
+   */
+  configJson String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([serverId, source, externalId])
+  @@index([workspaceId])
+}
+
+/**
+ * Probe HTTP via proxy agendado por servidor. Roda no scheduler-tick a
+ * cada minuto e grava o resultado em `ProxyProbeResult` (time-series).
+ * Diferente de `ScheduledShellTask`, este NÃO usa o agent — sai direto
+ * do backend através do proxy configurado em `ProxySettings`.
+ */
+model ScheduledProxyProbe {
+  id          Int       @id @default(autoincrement())
+  publicId    String    @unique @default(cuid())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId Int       @default(1)
+  server      Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId    Int
+
+  name       String
+  /**
+   * Tipo do probe. Define como o worker interpreta `target` + `paramsJson`:
+   *   - `icmp`       (default — backwards compat) — ping IP/hostname
+   *   - `http`       — GET na URL, valida status code + opcional content match
+   *   - `tcp`        — open socket no host:port (params: { port })
+   *   - `dns`        — resolve hostname (params: { recordType, expectedValue?, resolver? })
+   *   - `ssl_expiry` — TLS handshake + lê cert (params: { port, warnDaysBeforeExpiry })
+   */
+  kind       String  @default("icmp")
+  /**
+   * Alvo. Semântica depende do `kind`:
+   *   - icmp/tcp/ssl_expiry: hostname/IP cru (`host.example.com`)
+   *   - http:               URL completa (`https://host.example.com/path`)
+   *   - dns:                hostname a resolver
+   */
+  target     String
+  /**
+   * Config específica por tipo, serializada como JSON. Schema validado
+   * no backend antes de gravar; worker faz parse defensivo na execução.
+   */
+  paramsJson String?
+  timeoutSec Int     @default(8)
+  /**
+   * Cron expr 5-field, UTC.
+   */
+  cronExpr   String
+  enabled    Boolean @default(true)
+
+  nextRunAt     DateTime
+  lastRunAt     DateTime?
+  lastLatencyMs Int?
+  /**
+   * Significado depende do `kind`:
+   *   - icmp:       loss% × 100 (legacy — 0 = sem perda, 10000 = 100%)
+   *   - http:       HTTP status code (200, 404, 500…)
+   *   - tcp:        sempre 0 quando OK (porta abriu)
+   *   - dns:        0 quando OK
+   *   - ssl_expiry: dias até expirar (negativo = já expirou)
+   */
+  lastStatus    Int?
+  lastOk        Boolean?
+  lastError     String?
+
+  results ProxyProbeResult[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  createdBy String?
+
+  @@index([workspaceId, enabled, nextRunAt])
+  @@index([serverId])
+  @@index([kind])
+}
+
+/**
+ * Resultado individual de um probe agendado — usado pelo gráfico de
+ * latência. Retenção controlada por job (purge job pode estender pra
+ * limpar resultados antigos).
+ */
+model ProxyProbeResult {
+  id               Int                 @id @default(autoincrement())
+  probe            ScheduledProxyProbe @relation(fields: [probeId], references: [id], onDelete: Cascade)
+  probeId          Int
+  workspace        Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId      Int                 @default(1)
+  server           Server              @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId         Int
+  at               DateTime            @default(now())
+  ok               Boolean
+  latencyMs        Int?
+  status           Int?
+  observedRemoteIp String?
+  error            String?
+
+  @@index([probeId, at])
+  @@index([workspaceId, serverId, at])
+}
+
+/**
+ * Comando shell agendado (gerenciado pelo sCenter, sem depender do crontab
+ * do servidor). O scheduler-tick (1/min) varre `enabled=true && nextRunAt<=now`
+ * e enfileira um `AgentTask` com tool `run_shell` por ocorrência.
+ * `cronExpr` segue a sintaxe 5-field (min hour dom mon dow) interpretada
+ * pelo `cron-parser`. Timezone fica em UTC por enquanto — usuário pode
+ * compensar offset nos próprios campos do cron.
+ */
+model ScheduledShellTask {
+  id          Int       @id @default(autoincrement())
+  publicId    String    @unique @default(cuid())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId Int       @default(1)
+  server      Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId    Int
+
+  name       String
+  command    String
+  timeoutSec Int     @default(300)
+  /**
+   * Cron expr 5-field, UTC. Ex.: "*\/15 * * * *" = a cada 15 min.
+   */
+  cronExpr   String
+  enabled    Boolean @default(true)
+
+  /**
+   * Quando o scheduler deve disparar a próxima execução. Recalculado
+   * após cada disparo.
+   */
+  nextRunAt  DateTime
+  lastRunAt  DateTime?
+  /**
+   * Último AgentTask gerado — pra UI linkar pro log.
+   */
+  lastTaskId Int?
+  lastOk     Boolean?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  createdBy String?
+
+  @@index([workspaceId, enabled, nextRunAt])
+  @@index([serverId])
 }
 
 model Snapshot {
-  id            Int      @id @default(autoincrement())
-  server        Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
-  serverId      Int
-  collectedAt   DateTime @default(now())
+  id          Int       @id @default(autoincrement())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId Int       @default(1)
+  server      Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId    Int
+  collectedAt DateTime  @default(now())
 
-  // OS / system
-  hostname      String?
-  osRelease     String?
-  kernel        String?
-  loadAvg1      Float?
-  loadAvg5      Float?
-  loadAvg15     Float?
+  hostname  String?
+  osRelease String?
+  kernel    String?
+  loadAvg1  Float?
+  loadAvg5  Float?
+  loadAvg15 Float?
 
-  // cPanel / WHM
   cpanelVersion String?
 
-  // Aggregates
   accountsTotal Int?
   diskUsedMB    Int?
   bandwidthMB   Int?
 
-  // Per-account snapshot, encoded as JSON. Sufficient for PoC; if account data
-  // grows beyond display needs, normalize into its own table.
-  accountsJson         String?
-  servicesJson         String?
-  ipsJson              String?
-  phpVersionsJson      String?
-  cpanelFeaturesCount  Int?
-  errorsJson           String?
+  accountsJson        String?
+  servicesJson        String?
+  ipsJson             String?
+  phpVersionsJson     String?
+  cpanelFeaturesCount Int?
+  errorsJson          String?
 
-  // OS-level fields populated by the agent. WHM-only snapshots leave these null.
-  ramTotalKB           Int?
-  ramUsedKB            Int?
-  ramCachedKB          Int?
-  swapTotalKB          Int?
-  swapUsedKB           Int?
-  cpuModel             String?
-  cpuCores             Int?
-  cpuMHz               Float?
-  cpuPct               Float?
-  uptimeSec            Int?
-  fdUsed               Int?
-  fdMax                Int?
-  pingLatencyMs        Float?
-  connCount            Int?
-  sshSessions          Int?
-  filesystemsJson      String?
-  interfacesJson       String?
-  processesJson        String?
-  diskstatsJson        String?
-  mdadmJson            String?
-  // Panels the agent detected on disk (cPanel, Plesk, DirectAdmin). Drives
-  // the "do you want to add credentials?" prompt in the UI.
-  panelsJson           String?
-  // Resultado do checklist de segurança (JSON-encoded SecurityAuditReport).
-  // Só preenchido a cada ~10min — heartbeats intermediários ficam null.
-  securityJson         String?
-  // Lista de pacotes pendentes (JSON-encoded PackageUpdatesReport). Cache
-  // leve cada ~1h, refresh 1x/24h.
-  packageUpdatesJson   String?
+  ramTotalKB         Int?
+  ramUsedKB          Int?
+  ramCachedKB        Int?
+  swapTotalKB        Int?
+  swapUsedKB         Int?
+  cpuModel           String?
+  cpuCores           Int?
+  cpuMHz             Float?
+  cpuPct             Float?
+  uptimeSec          Int?
+  fdUsed             Int?
+  fdMax              Int?
+  pingLatencyMs      Float?
+  connCount          Int?
+  sshSessions        Int?
+  filesystemsJson    String?
+  interfacesJson     String?
+  processesJson      String?
+  diskstatsJson      String?
+  mdadmJson          String?
+  panelsJson         String?
+  securityJson       String?
+  packageUpdatesJson String?
 
-  // WHM-API extra fields (populated by the cPanel collector)
-  backupsJson          String?
-  certsJson            String?
-  autosslProblemsJson  String?
-  resellersJson        String?
-  mailQueueSize        Int?
-  dnsZonesJson         String?
+  /**
+   * Indica que o servidor precisa de reboot (kernel/libs core atualizadas).
+   * Ubuntu/Debian: presença de /var/run/reboot-required.
+   * RHEL/Fedora: `needs-restarting -r` retornou diferente de 0.
+   */
+  rebootRequired         Boolean @default(false)
+  /**
+   * Pacotes que pediram o reboot (Ubuntu: /var/run/reboot-required.pkgs).
+   * JSON array de strings.
+   */
+  rebootRequiredPkgsJson String?
+  /**
+   * IP "primário" do servidor — o que ele usa pra sair pra internet
+   * (rota default). Vem do agent via `ip route get 1.1.1.1`.
+   */
+  primaryIp              String?
 
-  // 'whm' = collected via WHM API · 'agent' = sent by the agent. We keep the
-  // most recent of each side and merge in the read API.
-  source               String   @default("whm")
+  backupsJson         String?
+  certsJson           String?
+  autosslProblemsJson String?
+  resellersJson       String?
+  mailQueueSize       Int?
+  dnsZonesJson        String?
 
-  // Raw responses for debugging — stored for the most recent snapshot only
-  // would be enough, but for PoC we just keep them all and prune later.
-  rawJson       String?
+  source  String  @default("whm")
+  rawJson String?
 
+  @@index([workspaceId, collectedAt])
   @@index([serverId, collectedAt])
   @@index([serverId, source, collectedAt])
 }
 
 model AgentTask {
   id          Int       @id @default(autoincrement())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId Int       @default(1)
   server      Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
   serverId    Int
   tool        String
   paramsJson  String?
-  // pending → claimed (agent picked it up) → done | failed | expired
   status      String    @default("pending")
   createdAt   DateTime  @default(now())
   claimedAt   DateTime?
   completedAt DateTime?
   ok          Boolean?
   outputJson  String?
-  // Log streaming append-only — agent pode postar chunks durante execução
-  // pra dar feedback ao vivo (tipo apt upgrade). Atualizado em tempo real.
   outputLog   String?
   error       String?
   durationMs  Int?
 
+  @@index([workspaceId, status, createdAt])
   @@index([serverId, status, createdAt])
 }
 
 /**
- * Alerta — problema detectado por uma regra do threshold engine.
+ * Device authorization flow — quando o user roda `curl ... install.sh`
+ * SEM token (vindo da landing), o agent cria um device-code. User
+ * aprova no browser (logando se preciso), gerando o agentToken associado
+ * a um Server novo. Funciona como `gh auth login` / `docker login`.
  *
- * Modelo append-only com `resolvedAt` opcional: quando a regra para de
- * disparar, marcamos resolvedAt e mantemos a linha (histórico). Próxima
- * vez que a regra disparar de novo, cria nova linha. Único por
- * (serverId, ruleId, resolvedAt=null).
+ * Lifecycle: pending → approved (com agentToken populado) | expired
+ *
+ * `code` é human-friendly (8 chars sem ambíguos: sem 0/O/1/I/l) agrupado
+ * 4-4 (ex.: "K3R7-M9XQ"). Curto pra digitar à mão no fallback.
  */
+model AgentDeviceCode {
+  id            Int       @id @default(autoincrement())
+  code          String    @unique
+  /** pending | approved | expired (não armazenamos denied — só deixa expirar). */
+  status        String    @default("pending")
+  /** Workspace destino — populado quando aprovado. */
+  workspaceId   Int?
+  /** Server criado quando aprovado. */
+  serverId      Int?
+  /** Token do agent emitido na aprovação. Lido pelo script via polling. */
+  agentToken    String?
+  /** User que aprovou (audit). */
+  approvedBy    String?
+  /**
+   * Metadata reportada pelo agent na CRIAÇÃO do code — pré-popula o form
+   * de confirmação no browser pra reduzir digitação do user.
+   */
+  hostnameReported  String?
+  osReported        String?
+  /** IP de origem (X-Forwarded-For ou conn IP) — visível na confirmação
+   *  pra o user saber "de qual servidor essa request veio". */
+  ipReported        String?
+  createdAt     DateTime  @default(now())
+  approvedAt    DateTime?
+  /** TTL — após esse momento o code não pode mais ser aprovado. */
+  expiresAt     DateTime
+
+  @@index([status, expiresAt])
+}
+
 model Alert {
   id          Int       @id @default(autoincrement())
+  publicId    String    @unique @default(cuid())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId Int       @default(1)
   server      Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
   serverId    Int
-  /** Identificador estável da regra (ex.: 'disk_critical', 'agent_offline').
-   *  Quando uma regra muda de semântica, criar novo id. */
   ruleId      String
-  severity    String    // 'critical' | 'warning' | 'info'
+  severity    String
   title       String
   message     String
-  /** Valor encontrado quando o alerta foi disparado (ex.: '99%', 'há 12min'). */
   found       String?
   triggeredAt DateTime  @default(now())
-  /** Quando a regra parou de disparar. null = ainda ativo. */
   resolvedAt  DateTime?
 
+  @@index([workspaceId, resolvedAt, severity])
   @@index([serverId, resolvedAt])
-  @@index([resolvedAt, severity])
+}
+
+/**
+ * Override por-workspace pra cada regra de alerta. Quando uma regra
+ * não tem linha aqui, vale o default declarado no registry
+ * (ALERT_RULE_REGISTRY no backend).
+ *
+ * `paramsJson` é um objeto livre — schema validado no backend conforme
+ * o tipo de cada regra (ex.: disk_critical aceita `{ thresholdPct: 90 }`,
+ * agent_offline aceita `{ thresholdMin: 5 }`). Ver registry pra ver o
+ * conjunto válido por regra.
+ *
+ * `enabled=false` desabilita a regra inteira pro workspace.
+ */
+model AlertRuleConfig {
+  id          Int       @id @default(autoincrement())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId Int
+  ruleId      String
+  enabled     Boolean   @default(true)
+  /** JSON com overrides dos thresholds. Vazio = usa defaults do registry. */
+  paramsJson  String?
+  /** Email do user que customizou (audit trail). */
+  updatedBy   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([workspaceId, ruleId])
+  @@index([workspaceId])
+}
+
+/**
+ * Override de regra POR SERVIDOR. Quando presente pra (server, ruleId),
+ * vence o `AlertRuleConfig` workspace-level (que por sua vez vence o
+ * default do registry).
+ *
+ * Hierarquia de resolução no evaluator:
+ *   1. ServerAlertRuleConfig (server, ruleId)   ← mais específico
+ *   2. AlertRuleConfig       (workspace, ruleId)
+ *   3. ALERT_RULE_REGISTRY   (default global)
+ *
+ * Pra o user "voltar pro workspace" basta deletar a row de override
+ * (DELETE /api/servers/:id/alert-rules/:ruleId).
+ */
+model ServerAlertRuleConfig {
+  id          Int       @id @default(autoincrement())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId Int
+  server      Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId    Int
+  ruleId      String
+  enabled     Boolean   @default(true)
+  paramsJson  String?
+  updatedBy   String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([serverId, ruleId])
+  @@index([workspaceId])
+  @@index([serverId])
+}
+
+model Activity {
+  id          Int       @id @default(autoincrement())
+  publicId    String    @unique @default(cuid())
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId Int       @default(1)
+  server      Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId    Int
+  kind        String
+  severity    String    @default("info")
+  title       String
+  detail      String?
+  dataJson    String?
+  occurredAt  DateTime  @default(now())
+
+  @@index([workspaceId, occurredAt])
+  @@index([serverId, occurredAt])
 }

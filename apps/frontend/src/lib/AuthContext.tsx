@@ -7,6 +7,22 @@ interface AuthState {
   user: UserDTO | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
+  /** Login via ID token do Google Identity Services (GIS). */
+  loginWithGoogle: (credential: string) => Promise<void>;
+  /**
+   * Etapa 1 do signup: persiste o cadastro pendente + dispara email
+   * com código 9 dígitos. Não autentica ainda — o front continua sem
+   * user até passar pela `verifySignup`.
+   */
+  startSignup: (input: { name: string; workspaceName: string; email: string; password: string }) => Promise<{
+    email: string;
+    expiresInMinutes: number;
+    codeLength: number;
+  }>;
+  /** Etapa 2: troca o código pelo token + user (auto-login). */
+  verifySignup: (input: { email: string; code: string }) => Promise<void>;
+  /** Reenvia o código (limite 3x). */
+  resendSignupCode: (email: string) => Promise<{ expiresInMinutes: number; resendsRemaining: number }>;
   logout: () => Promise<void>;
 }
 
@@ -62,6 +78,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(resp.user);
   }, []);
 
+  const loginWithGoogle = useCallback(async (credential: string) => {
+    const resp: AuthResponse = await api.googleLogin(credential);
+    storeAuth(resp);
+    setUser(resp.user);
+  }, []);
+
+  const startSignup = useCallback(
+    async (input: { name: string; workspaceName: string; email: string; password: string }) => {
+      const r = await api.signupStart(input);
+      return {
+        email: r.email,
+        expiresInMinutes: r.expiresInMinutes,
+        codeLength: r.codeLength,
+      };
+    },
+    [],
+  );
+
+  const verifySignup = useCallback(async (input: { email: string; code: string }) => {
+    const resp: AuthResponse = await api.signupVerify(input);
+    storeAuth(resp);
+    setUser(resp.user);
+  }, []);
+
+  const resendSignupCode = useCallback(async (email: string) => {
+    const r = await api.signupResend(email);
+    return { expiresInMinutes: r.expiresInMinutes, resendsRemaining: r.resendsRemaining };
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await api.logout();
@@ -73,7 +118,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
-  return <AuthCtx.Provider value={{ user, loading, login, logout }}>{children}</AuthCtx.Provider>;
+  return (
+    <AuthCtx.Provider
+      value={{ user, loading, login, loginWithGoogle, startSignup, verifySignup, resendSignupCode, logout }}
+    >
+      {children}
+    </AuthCtx.Provider>
+  );
 }
 
 export function useAuth(): AuthState {

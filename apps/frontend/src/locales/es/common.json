@@ -1,0 +1,67 @@
+{
+  "app": {
+    "name": "sCenter",
+    "tagline": "Panel central de servidores cPanel y Plesk"
+  },
+  "actions": {
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "refresh": "Actualizar",
+    "delete": "Eliminar",
+    "edit": "Editar",
+    "close": "Cerrar",
+    "back": "Volver",
+    "next": "Siguiente",
+    "previous": "Anterior",
+    "confirm": "Confirmar",
+    "apply": "Aplicar",
+    "copy": "Copiar",
+    "copied": "Copiado"
+  },
+  "common": {
+    "loading": "Cargando…",
+    "loadingShort": "Cargando",
+    "saving": "Guardando…",
+    "saved": "Guardado",
+    "error": "Error",
+    "ok": "OK",
+    "yes": "Sí",
+    "no": "No",
+    "empty": "—",
+    "search": "Buscar",
+    "filter": "Filtrar",
+    "all": "Todos"
+  },
+  "language": {
+    "label": "Idioma",
+    "switcher": "Cambiar idioma"
+  },
+  "install": {
+    "loading": "cargando…",
+    "form_invalid": "Completá el nombre y hostname del servidor",
+    "approve_failed": "Error al aprobar: {{error}}",
+    "approved_toast": "{{label}} agregado ✓",
+    "signin_required_title": "Confirmá la instalación del agent",
+    "signin_required_body": "Un servidor está esperando tu aprobación (code {{code}}). Creá una cuenta o entrá para finalizar.",
+    "cta_signup": "Crear cuenta",
+    "cta_login": "Ya tengo cuenta · Entrar",
+    "return_hint": "Vas a volver acá después de entrar.",
+    "not_found_title": "Code no encontrado",
+    "not_found_body": "Ese code no existe o ya fue consumido. Corré el curl de nuevo en tu servidor para generar uno nuevo.",
+    "expired_title": "Code expiró",
+    "expired_body": "El code pasó de 10 min sin aprobación. Corré el curl de nuevo en tu servidor.",
+    "already_approved_title": "Ya aprobado",
+    "already_approved_body": "Este code ya fue usado para agregar un servidor. Andá al dashboard para verlo.",
+    "confirm_title": "Agregar este servidor",
+    "confirm_body": "Confirmá los datos abajo. Podés editar el nombre y hostname antes de confirmar.",
+    "field_label": "Nombre (label)",
+    "field_hostname": "Hostname",
+    "field_group": "Grupo (opcional)",
+    "field_group_placeholder": "producción, staging, clientes…",
+    "cta_confirm": "Confirmar y agregar",
+    "submitting": "Agregando…",
+    "success_title": "Servidor agregado",
+    "success_body": "El agent terminó la instalación y ya está enviando datos. Abrí el servidor para verlo.",
+    "success_cta": "Abrir servidor"
+  }
+}

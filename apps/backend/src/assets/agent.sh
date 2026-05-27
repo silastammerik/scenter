@@ -9,7 +9,7 @@
 # Debian, Ubuntu, Alma, Rocky, Arch, etc.
 set -uo pipefail
 
-AGENT_VERSION="0.6.1"
+AGENT_VERSION="0.7.22"
 TOKEN_FILE=/etc/scenter/agent.token
 BASE_FILE=/etc/scenter/base
 
@@ -50,6 +50,22 @@ probe_os_release() {
 }
 
 probe_kernel() { uname -r 2>/dev/null || true; }
+
+# IP "primário" do servidor — o que ele usa pra sair pra internet. Pega via
+# `ip route get` (kernel decide a rota); fallback pra `hostname -I` (1ª
+# coluna). Vazio se nenhum dos dois funcionar (container sem rede).
+probe_primary_ip() {
+  local ip
+  if command -v ip >/dev/null 2>&1; then
+    ip=$(ip -4 route get 1.1.1.1 2>/dev/null \
+      | awk '{for (i=1;i<=NF;i++) if ($i=="src") {print $(i+1); exit}}')
+    [ -n "$ip" ] && { printf '%s' "$ip"; return; }
+  fi
+  if command -v hostname >/dev/null 2>&1; then
+    ip=$(hostname -I 2>/dev/null | awk '{print $1}')
+    [ -n "$ip" ] && { printf '%s' "$ip"; return; }
+  fi
+}
 
 probe_uptime() {
   if [ -r /proc/uptime ]; then
@@ -297,6 +313,165 @@ probe_plesk_raw_json() {
     "$dns_json"
 }
 
+# ─── Ensure reboot-detection tooling ─────────────────────────────────────
+# Roda uma vez (controlado por marker) pra garantir que servidores já
+# instalados antes da v0.7.2 tenham as ferramentas de detecção de reboot:
+#   - Debian/Ubuntu → needrestart + update-notifier-common
+#   - RHEL family   → dnf-utils (ou yum-utils legado)
+#   - openSUSE      → zypper-needs-restarting
+# Não é fatal se falhar — agent funciona sem isso, só não reporta o probe.
+REBOOT_TOOLING_MARKER=/var/lib/scenter/reboot_tooling_ensured
+
+ensure_reboot_tooling() {
+  [ -f "$REBOOT_TOOLING_MARKER" ] && return 0
+  mkdir -p "$(dirname "$REBOOT_TOOLING_MARKER")" 2>/dev/null || true
+
+  if command -v apt-get >/dev/null 2>&1; then
+    if ! dpkg -s needrestart >/dev/null 2>&1; then
+      DEBIAN_FRONTEND=noninteractive apt-get update -y >/dev/null 2>&1 || true
+      DEBIAN_FRONTEND=noninteractive apt-get install -y \
+        needrestart update-notifier-common >/dev/null 2>&1 || true
+    fi
+  elif command -v dnf >/dev/null 2>&1; then
+    if ! command -v needs-restarting >/dev/null 2>&1; then
+      dnf -y install dnf-utils >/dev/null 2>&1 || true
+    fi
+  elif command -v yum >/dev/null 2>&1; then
+    if ! command -v needs-restarting >/dev/null 2>&1; then
+      yum -y install yum-utils >/dev/null 2>&1 || true
+    fi
+  elif command -v zypper >/dev/null 2>&1; then
+    if ! command -v needs-restarting >/dev/null 2>&1; then
+      zypper --non-interactive install zypper-needs-restarting >/dev/null 2>&1 || true
+    fi
+  fi
+
+  # Cria o marker mesmo se a instalação falhou — sem isso ficaríamos
+  # tentando reinstalar a cada heartbeat numa distro sem o pacote.
+  touch "$REBOOT_TOOLING_MARKER" 2>/dev/null || true
+}
+
+# ─── Reboot required ─────────────────────────────────────────────────────
+# Detecta se o servidor pediu reboot (kernel/libs core atualizadas).
+# Outputs: "true" ou "false" pra rebootRequired e a lista JSON dos pacotes.
+#
+#  • Ubuntu/Debian: existe /var/run/reboot-required; pkgs em
+#    /var/run/reboot-required.pkgs (1 nome por linha)
+#  • RHEL/Fedora/Rocky/Alma: `needs-restarting -r` (do yum-utils/dnf-utils)
+#    retorna exit code 1 quando precisa de reboot
+probe_reboot_required() {
+  # Ubuntu/Debian — sinal mais confiável
+  if [ -f /var/run/reboot-required ]; then
+    printf 'true'
+    return
+  fi
+  # RHEL family — needs-restarting -r exit 1 = reboot needed
+  if command -v needs-restarting >/dev/null 2>&1; then
+    if ! needs-restarting -r >/dev/null 2>&1; then
+      printf 'true'
+      return
+    fi
+  fi
+  printf 'false'
+}
+
+probe_reboot_required_pkgs_json() {
+  if [ -f /var/run/reboot-required.pkgs ]; then
+    local first=1
+    printf '['
+    while IFS= read -r pkg; do
+      [ -z "$pkg" ] && continue
+      if [ "$first" -eq 0 ]; then printf ','; fi
+      first=0
+      printf '%s' "$(jstr "$pkg")"
+    done < /var/run/reboot-required.pkgs
+    printf ']'
+    return
+  fi
+  printf '[]'
+}
+
+# ─── Root logins (feed de atividade) ─────────────────────────────────────
+# Lê `last -F root` e reporta apenas entradas mais novas que o marker
+# `/var/lib/scenter/last_login_seen` (epoch). O backend converte cada item
+# numa Activity row e dispara SSE.
+#
+# Formato esperado de `last -F`:
+#   root pts/0 1.2.3.4 Mon Nov 18 14:23:01 2025   still logged in
+#   root pts/1 host    Mon Nov 18 09:00:00 2025 - Mon Nov 18 10:15:22 2025  (01:15)
+#   root tty1         Sun Nov 17 18:00:00 2025 - Sun Nov 17 18:30:00 2025  (00:30)
+#
+# O 3º campo pode ser host/IP ou já o dia-da-semana (login local sem host).
+LOGIN_STATE_FILE=/var/lib/scenter/last_login_seen
+
+probe_root_logins_json() {
+  if ! command -v last >/dev/null 2>&1; then
+    printf '[]'
+    return
+  fi
+  local last_seen
+  if [ -f "$LOGIN_STATE_FILE" ]; then
+    last_seen=$(cat "$LOGIN_STATE_FILE" 2>/dev/null || echo 0)
+    case "$last_seen" in ''|*[!0-9]*) last_seen=0 ;; esac
+  else
+    # 1ª execução do probe — marca "agora" como ponto de corte. Sem isso o
+    # agent faria backfill de TODO o histórico de `last -F root` (semanas/
+    # meses), enchendo o feed com eventos pré-instalação.
+    last_seen=$(date +%s 2>/dev/null || echo 0)
+    mkdir -p "$(dirname "$LOGIN_STATE_FILE")" 2>/dev/null || true
+    echo "$last_seen" > "$LOGIN_STATE_FILE" 2>/dev/null || true
+    # Retorna vazio neste ciclo — próximos heartbeats reportam só novos.
+    printf '[]'
+    return
+  fi
+  local newest="$last_seen"
+  local out="" first=1
+
+  # `last -F` ordena do mais novo pro mais antigo. Iteramos com limit.
+  local line user tty f3 at_str at_epoch from status
+  while IFS= read -r line; do
+    [ -z "$line" ] && continue
+    case "$line" in
+      wtmp*|reboot*|''|'   '*) continue ;;
+    esac
+    user=$(printf '%s' "$line" | awk '{print $1}')
+    [ "$user" != "root" ] && continue
+    tty=$(printf '%s' "$line" | awk '{print $2}')
+    f3=$(printf '%s' "$line" | awk '{print $3}')
+    case "$f3" in
+      Mon|Tue|Wed|Thu|Fri|Sat|Sun)
+        from=""
+        at_str=$(printf '%s' "$line" | awk '{print $3" "$4" "$5" "$6" "$7}')
+        ;;
+      *)
+        from="$f3"
+        at_str=$(printf '%s' "$line" | awk '{print $4" "$5" "$6" "$7" "$8}')
+        ;;
+    esac
+    at_epoch=$(date -d "$at_str" +%s 2>/dev/null || echo 0)
+    [ "$at_epoch" = "0" ] && continue
+    [ "$at_epoch" -le "$last_seen" ] && continue
+    if printf '%s' "$line" | grep -q "still logged in"; then
+      status="still logged in"
+    else
+      status="logged in"
+    fi
+    local at_iso
+    at_iso=$(date -u -d "@$at_epoch" +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null)
+    [ -z "$at_iso" ] && continue
+    if [ "$first" -eq 0 ]; then out="$out,"; fi
+    first=0
+    out="$out{\"at\":$(jstr "$at_iso"),\"via\":$(jstr "$tty"),\"from\":$(jstr "$from"),\"status\":$(jstr "$status")}"
+    [ "$at_epoch" -gt "$newest" ] && newest=$at_epoch
+  done < <(last -F root 2>/dev/null | head -100)
+
+  if [ "$newest" != "$last_seen" ]; then
+    mkdir -p "$(dirname "$LOGIN_STATE_FILE")" 2>/dev/null || true
+    echo "$newest" > "$LOGIN_STATE_FILE" 2>/dev/null || true
+  fi
+  printf '[%s]' "$out"
+}
+
 # Coleta serviços do systemd. Usado pra servidores sem cPanel (Plesk,
 # DirectAdmin, agent-only) onde o `services` no Snapshot fica vazio. Pega
 # todas as unidades `*.service` enabled — bom proxy pra "instalado e
@@ -333,6 +508,215 @@ probe_systemd_services_json() {
       "$(jstr "$short")" "$running"
   done <<< "$enabled"
   printf ']'
+}
+
+probe_cpanel_backups_json() {
+  # Coleta dados de backup do cPanel no host. NÃO depende de WHM token —
+  # lê arquivos/diretórios locais + roda whmapi1 (que aceita root sem creds).
+  #
+  # Devolve JSON:
+  #   {
+  #     "config": {enabled, backupDir, type, daily, weekly, monthly, retention},
+  #     "history":[{date,sizeBytes,itemsCount}],
+  #     "lastSkipped":["user1","user2"],
+  #     "lastLogTail":"...",
+  #     "backupDir":"/var/cpanel/backups",
+  #     "ageHours": N
+  #   }
+  # Null quando cPanel não está instalado (sem whmapi1 + sem dir default).
+  if [ ! -d /var/cpanel/backups ] && [ ! -x /usr/local/cpanel/bin/whmapi1 ]; then
+    printf 'null'
+    return
+  fi
+
+  # backup_config_get → fonte de verdade pro path (`BACKUPDIR`), estado
+  # (`BACKUPENABLE`) e schedule (DAILY/WEEKLY/MONTHLY).
+  local backup_dir=/var/cpanel/backups
+  local cfg_enabled='null' cfg_type='null'
+  local cfg_daily='null' cfg_weekly='null' cfg_monthly='null'
+  local cfg_retention_d='null' cfg_retention_w='null' cfg_retention_m='null'
+  local cfg_raw=''
+  if [ -x /usr/local/cpanel/bin/whmapi1 ]; then
+    cfg_raw=$(timeout 5 /usr/local/cpanel/bin/whmapi1 --output=jsonpretty backup_config_get 2>/dev/null)
+    if [ -n "$cfg_raw" ]; then
+      local v
+      v=$(printf '%s' "$cfg_raw" | sed -n 's/.*"BACKUPDIR"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)
+      [ -n "$v" ] && backup_dir="$v"
+      v=$(printf '%s' "$cfg_raw" | sed -n 's/.*"BACKUPENABLE"[[:space:]]*:[[:space:]]*"\?\([^",}]*\)"\?.*/\1/p' | head -n1)
+      [ -n "$v" ] && cfg_enabled=$(jstr "$v")
+      v=$(printf '%s' "$cfg_raw" | sed -n 's/.*"BACKUPTYPE"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)
+      [ -n "$v" ] && cfg_type=$(jstr "$v")
+      v=$(printf '%s' "$cfg_raw" | sed -n 's/.*"BACKUP_DAILY_ENABLE"[[:space:]]*:[[:space:]]*"\?\([^",}]*\)"\?.*/\1/p' | head -n1)
+      [ -n "$v" ] && cfg_daily=$(jstr "$v")
+      v=$(printf '%s' "$cfg_raw" | sed -n 's/.*"BACKUP_WEEKLY_ENABLE"[[:space:]]*:[[:space:]]*"\?\([^",}]*\)"\?.*/\1/p' | head -n1)
+      [ -n "$v" ] && cfg_weekly=$(jstr "$v")
+      v=$(printf '%s' "$cfg_raw" | sed -n 's/.*"BACKUP_MONTHLY_ENABLE"[[:space:]]*:[[:space:]]*"\?\([^",}]*\)"\?.*/\1/p' | head -n1)
+      [ -n "$v" ] && cfg_monthly=$(jstr "$v")
+      v=$(printf '%s' "$cfg_raw" | sed -n 's/.*"BACKUP_DAILY_RETENTION"[[:space:]]*:[[:space:]]*"\?\([0-9]\+\)"\?.*/\1/p' | head -n1)
+      [ -n "$v" ] && cfg_retention_d=$(jnum "$v")
+      v=$(printf '%s' "$cfg_raw" | sed -n 's/.*"BACKUP_WEEKLY_RETENTION"[[:space:]]*:[[:space:]]*"\?\([0-9]\+\)"\?.*/\1/p' | head -n1)
+      [ -n "$v" ] && cfg_retention_w=$(jnum "$v")
+      v=$(printf '%s' "$cfg_raw" | sed -n 's/.*"BACKUP_MONTHLY_RETENTION"[[:space:]]*:[[:space:]]*"\?\([0-9]\+\)"\?.*/\1/p' | head -n1)
+      [ -n "$v" ] && cfg_retention_m=$(jnum "$v")
+    fi
+  fi
+
+  # Se o BACKUPDIR não existe no FS (ex.: backup desativado), retorna só
+  # o config — não tem o que listar.
+  if [ ! -d "$backup_dir" ]; then
+    printf '{"config":{"enabled":%s,"backupDir":%s,"type":%s,"daily":%s,"weekly":%s,"monthly":%s,"retentionDays":%s,"retentionWeeks":%s,"retentionMonths":%s},"history":[],"lastSkipped":[],"lastLogTail":null,"backupDir":%s,"ageHours":null}' \
+      "$cfg_enabled" "$(jstr "$backup_dir")" "$cfg_type" \
+      "$cfg_daily" "$cfg_weekly" "$cfg_monthly" \
+      "$cfg_retention_d" "$cfg_retention_w" "$cfg_retention_m" \
+      "$(jstr "$backup_dir")"
+    return
+  fi
+
+  local first=1
+  local history='['
+
+  # Lista diretórios YYYY-MM-DD ordenados desc — pega últimos 7. Cada dir
+  # = 1 ciclo de backup. Conta arquivos .tar.gz em accounts/ pra estimar
+  # contas backupadas; soma tamanho total via du -sb (bytes).
+  local d size items
+  while IFS= read -r d; do
+    [ -z "$d" ] && continue
+    size=$(du -sb "$backup_dir/$d" 2>/dev/null | awk '{print $1}')
+    items=0
+    if [ -d "$backup_dir/$d/accounts" ]; then
+      items=$(find "$backup_dir/$d/accounts" -maxdepth 1 -type f \( -name '*.tar.gz' -o -name '*.tar' \) 2>/dev/null | wc -l)
+    fi
+    if [ "$first" -eq 0 ]; then history+=','; fi
+    first=0
+    history+=$(printf '{"date":%s,"sizeBytes":%s,"itemsCount":%s}' \
+      "$(jstr "$d")" \
+      "$(jnum "${size:-0}")" \
+      "$(jnum "${items:-0}")")
+  done < <(ls -1 "$backup_dir" 2>/dev/null | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' | sort -r | head -n 7)
+  history+=']'
+
+  # Idade do diretório mais recente — pra detectar "backup atrasado".
+  local newest age_hours
+  newest=$(ls -1 "$backup_dir" 2>/dev/null | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' | sort -r | head -n 1)
+  age_hours='null'
+  if [ -n "$newest" ]; then
+    local newest_ts now_ts
+    newest_ts=$(stat -c %Y "$backup_dir/$newest" 2>/dev/null)
+    now_ts=$(date +%s)
+    if [ -n "$newest_ts" ] && [ -n "$now_ts" ]; then
+      age_hours=$(( (now_ts - newest_ts) / 3600 ))
+    fi
+  fi
+
+  # Skipped users do último ciclo via whmapi1 (se whmapi1 acessível).
+  local skipped_json='[]'
+  if [ -x /usr/local/cpanel/bin/whmapi1 ]; then
+    local sk_raw
+    sk_raw=$(timeout 5 /usr/local/cpanel/bin/whmapi1 --output=jsonpretty backup_skipped_users 2>/dev/null)
+    if [ -n "$sk_raw" ]; then
+      # Reduz pra array de nomes — backend re-parseia se quiser mais detalhe.
+      skipped_json=$(printf '%s' "$sk_raw" \
+        | sed -n 's/.*"user"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/"\1"/p' \
+        | paste -sd, - 2>/dev/null)
+      skipped_json="[${skipped_json:-}]"
+    fi
+  fi
+
+  # Tail do log de transporte — útil pra UI mostrar último erro.
+  local log_tail=''
+  if [ -f /usr/local/cpanel/logs/cpbackup_transporter.log ]; then
+    log_tail=$(tail -n 50 /usr/local/cpanel/logs/cpbackup_transporter.log 2>/dev/null | tail -c 4000)
+  fi
+
+  printf '{"config":{"enabled":%s,"backupDir":%s,"type":%s,"daily":%s,"weekly":%s,"monthly":%s,"retentionDays":%s,"retentionWeeks":%s,"retentionMonths":%s},"history":%s,"lastSkipped":%s,"lastLogTail":%s,"backupDir":%s,"ageHours":%s}' \
+    "$cfg_enabled" "$(jstr "$backup_dir")" "$cfg_type" \
+    "$cfg_daily" "$cfg_weekly" "$cfg_monthly" \
+    "$cfg_retention_d" "$cfg_retention_w" "$cfg_retention_m" \
+    "$history" \
+    "$skipped_json" \
+    "$(jstr "$log_tail")" \
+    "$(jstr "$backup_dir")" \
+    "$age_hours"
+}
+
+probe_jetbackup_json() {
+  # JetBackup 5 — plugin de backup popular pra cPanel/Plesk. CLI:
+  # `jetbackup5api -F <FN> -O json [-D "k1=v1&k2=v2"]`. Versão fica no
+  # campo `system.version` de qualquer resposta.
+  #
+  # Estratégia:
+  #   1. `listBackupJobs`     → jobs (config + last_run + last_completed)
+  #   2. `listDestinations`   → destinos remotos (S3, B2, FTP, etc.)
+  #   3. `getStatistics`      → KPIs (total backups/accounts/disk usage)
+  #   4. Pra CADA job não-disabled: `listBackups -D "type=T&contains=C&limit=50"`
+  #      → backups efetivos (1 entrada = 1 backup individual). Backend
+  #      agrupa por dia pra montar a matriz.
+  #
+  # Devolve null quando JB não instalado. Caso contrário: bags crus +
+  # array de backupsRaw[] (1 entrada por job iterado).
+  local jb5=/usr/bin/jetbackup5api
+  if [ ! -x "$jb5" ]; then
+    if [ -x /usr/local/jetapps/usr/bin/jetbackup5api ]; then
+      jb5=/usr/local/jetapps/usr/bin/jetbackup5api
+    else
+      printf 'null'
+      return
+    fi
+  fi
+
+  # Helper interno: roda uma chamada e devolve `null` se não for JSON.
+  local raw version='' jobs_raw='null' dest_raw='null' stats_raw='null'
+  raw=$(timeout 8 "$jb5" -F listBackupJobs -O json 2>/dev/null)
+  if [ -n "$raw" ] && [ "${raw:0:1}" = "{" ]; then jobs_raw="$raw"; fi
+  raw=$(timeout 5 "$jb5" -F listDestinations -O json 2>/dev/null)
+  if [ -n "$raw" ] && [ "${raw:0:1}" = "{" ]; then dest_raw="$raw"; fi
+  raw=$(timeout 5 "$jb5" -F getStatistics -O json 2>/dev/null)
+  if [ -n "$raw" ] && [ "${raw:0:1}" = "{" ]; then stats_raw="$raw"; fi
+
+  # Versão: extrai do `system.version` da última resposta válida.
+  if [ -n "$stats_raw" ] && [ "$stats_raw" != "null" ]; then
+    version=$(printf '%s' "$stats_raw" \
+      | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)
+  fi
+
+  # Itera jobs pra coletar backups efetivos. Extrai (type, contains) por
+  # job (não é possível listBackups sem esses 2 params). Limitamos a 5
+  # jobs por server pra não explodir o heartbeat — quem tem mais que isso
+  # é raríssimo e o backend já tem o sumário via listBackupJobs.
+  local backups_arr='[]' first=1
+  if [ "$jobs_raw" != "null" ]; then
+    local job_lines
+    # Quebra o JSON em linhas separando por `},{` — regex bash. Mais
+    # simples que parsear JSON propriamente; resultado é "good enough"
+    # pra extrair type+contains por job.
+    job_lines=$(printf '%s' "$jobs_raw" | tr '}' '\n' | head -n 5)
+    backups_arr='['
+    local job_idx=0
+    while IFS= read -r line; do
+      [ -z "$line" ] && continue
+      local jtype jcontains
+      jtype=$(printf '%s' "$line" | sed -n 's/.*"type"[[:space:]]*:[[:space:]]*\([0-9]\+\).*/\1/p' | head -n1)
+      jcontains=$(printf '%s' "$line" | sed -n 's/.*"contains"[[:space:]]*:[[:space:]]*\([0-9]\+\).*/\1/p' | head -n1)
+      if [ -z "$jtype" ] || [ -z "$jcontains" ]; then continue; fi
+      local bk_raw
+      bk_raw=$(timeout 6 "$jb5" -F listBackups -O json -D "type=$jtype&contains=$jcontains&limit=50" 2>/dev/null)
+      if [ -n "$bk_raw" ] && [ "${bk_raw:0:1}" = "{" ]; then
+        if [ "$first" -eq 0 ]; then backups_arr+=','; fi
+        first=0
+        backups_arr+="$bk_raw"
+        job_idx=$((job_idx + 1))
+        [ "$job_idx" -ge 5 ] && break
+      fi
+    done <<< "$job_lines"
+    backups_arr+=']'
+  fi
+
+  printf '{"variant":"jb5","version":%s,"jobsRaw":%s,"destinationsRaw":%s,"statisticsRaw":%s,"backupsRaw":%s}' \
+    "$( [ -n "$version" ] && jstr "$version" || printf 'null' )" \
+    "$jobs_raw" \
+    "$dest_raw" \
+    "$stats_raw" \
+    "$backups_arr"
 }
 
 probe_panels_json() {
@@ -405,23 +789,44 @@ probe_mdadm_json() {
 }
 
 # Filesystems → JSON array
+#
+# Bug histórico (corrigido em 0.7.21): servidores com btrfs/zfs/nfs onde
+# `df -P -i` reporta `-` no lugar de número faziam `jnum -` cuspir `-`
+# (token JSON inválido). O backend rejeitava o snapshot inteiro com 422
+# e o último válido — geralmente um com 1 só disco — ficava de pé na
+# UI. Resultado: servidores com mais de um HD apareciam só com o /.
+#
+# Fix:
+#   1. Validar que cada coluna numérica casa com `^[0-9]+$` antes de
+#      passar pro JSON. Não-numéricos viram `null`.
+#   2. Sair do pipe-subshell usando `< <(...)` (process substitution).
+#      Mais idiomático e evita pegadinhas de `local` em subshells.
 probe_filesystems_json() {
-  # df -P -k -T excludes special filesystems below; -P stable column layout
   local first=1
   printf '['
-  df -P -k -T 2>/dev/null | tail -n +2 | while read -r src fstype total used avail pct mount; do
+  local src fstype total used avail pct mount
+  while read -r src fstype total used avail pct mount; do
     case "$fstype" in
-      tmpfs|devtmpfs|squashfs|overlay|fuse.lxcfs|cgroup|cgroup2|proc|sysfs|none) continue;;
+      tmpfs|devtmpfs|squashfs|overlay|fuse.lxcfs|cgroup|cgroup2|proc|sysfs|efivarfs|none|nodev) continue;;
     esac
+    # `mount` precisa estar setado — defensivo contra wrap raríssimo em
+    # `df` antigo (pré-coreutils 5.x) que ignora -P.
+    [ -z "$mount" ] && continue
     local inodes_used inodes_total
     inodes_used=$(df -P -i "$mount" 2>/dev/null | tail -n 1 | awk '{print $3}')
     inodes_total=$(df -P -i "$mount" 2>/dev/null | tail -n 1 | awk '{print $2}')
+    # btrfs/zfs/fuse podem retornar "-" — só passa pro JSON se for inteiro
+    # positivo. Senão vira null.
+    case "$inodes_used" in *[!0-9]*|'') inodes_used='';; esac
+    case "$inodes_total" in *[!0-9]*|'') inodes_total='';; esac
+    case "$total" in *[!0-9]*|'') total='0';; esac
+    case "$used" in *[!0-9]*|'') used='0';; esac
     if [ "$first" -eq 0 ]; then printf ','; fi
     first=0
     printf '{"mount":%s,"fs":%s,"totalKB":%s,"usedKB":%s,"inodesTotal":%s,"inodesUsed":%s}' \
       "$(jstr "$mount")" "$(jstr "$fstype")" "$(jnum "$total")" "$(jnum "$used")" \
-      "$(jnum "${inodes_total:-}")" "$(jnum "${inodes_used:-}")"
-  done
+      "$(jnum "$inodes_total")" "$(jnum "$inodes_used")"
+  done < <(df -P -k -T 2>/dev/null | tail -n +2)
   printf ']'
 }
 
@@ -516,17 +921,22 @@ build_security_json() {
 
   # 1) ssh PermitRootLogin
   val=$(sshd_effective PermitRootLogin)
-  # without-password é o nome legado de prohibit-password no openssh — mesma
-  # semântica: só permite chave, bloqueia senha.
+  # `without-password` é o nome legado de `prohibit-password` no openssh —
+  # mesma semântica: permite root SÓ via chave, bloqueia senha. Ambos são
+  # aceitos como práticas seguras (CIS Benchmark e Mozilla SSH guidelines
+  # tratam como configuração válida). `forced-commands-only` é mais restrito
+  # ainda, também passa. Só `yes` (senha permitida) é falha real.
   case "$val" in
-    no)                  status=pass ;;
-    prohibit-password|without-password|forced-commands-only)
-                         status=warn; detail="ainda permite root via chave; ideal é 'no'" ;;
-    yes)                 status=fail; detail="root pode logar com senha" ;;
+    no|prohibit-password|without-password|forced-commands-only)
+                         status=pass ;;
+    yes)                 status=fail; detail="root pode logar com senha — use 'prohibit-password' ou 'no'" ;;
     "")                  status=unknown; detail="sshd não detectado" ;;
     *)                   status=unknown; detail="valor inesperado: $val" ;;
   esac
-  checks+=("$(emit_check ssh_root_login "SSH: login do root" high "$status" "${val:-?}" "no" "${detail:-}")")
+  # Expected value: `no` é o ideal absoluto, mas `prohibit-password` é
+  # universalmente aceito. Mostra os dois pra deixar claro pro user que
+  # não precisa zerar.
+  checks+=("$(emit_check ssh_root_login "SSH: login do root" high "$status" "${val:-?}" "no | prohibit-password" "${detail:-}")")
   detail=""
 
   # 2) ssh PasswordAuthentication
@@ -573,15 +983,34 @@ build_security_json() {
   checks+=("$(emit_check firewall_active "Firewall ativo" high "$status" "$val" "ativo" "${detail:-}")")
   detail=""
 
-  # 6) fail2ban
-  if systemctl is-active --quiet fail2ban 2>/dev/null; then
-    status=pass; val=active
-  elif command -v fail2ban-client >/dev/null 2>&1; then
-    status=warn; val=installed; detail="fail2ban instalado mas serviço inativo"
+  # 6) Anti-brute-force (fail2ban ou cPHulk no cPanel)
+  # cPanel já vem com cphulkd, que cobre o mesmo papel do fail2ban — exigir
+  # fail2ban num cPanel duplica função e gera ruído. Detecta cPanel primeiro;
+  # se presente, checa cphulkd; só cai pro check de fail2ban em servidores
+  # sem cPanel.
+  if [ -x /usr/local/cpanel/bin/whmapi1 ] || [ -f /usr/local/cpanel/version ]; then
+    # Servidor cPanel — usa cPHulk.
+    if systemctl is-active --quiet cphulkd 2>/dev/null; then
+      status=pass; val=cphulk
+    elif [ -f /var/cpanel/hulkd/conf ] && grep -q '^is_enabled=1' /var/cpanel/hulkd/conf 2>/dev/null; then
+      status=pass; val=cphulk
+      detail="cPHulk habilitado (config)"
+    else
+      status=fail; val=missing
+      detail="cPHulk desabilitado — habilite em WHM › Security Center › cPHulk Brute Force Protection"
+    fi
+    checks+=("$(emit_check fail2ban_active "Anti-brute-force (cPHulk)" medium "$status" "$val" "ativo" "${detail:-}")")
   else
-    status=fail; val=missing; detail="fail2ban não instalado"
+    # Servidor sem cPanel — fallback fail2ban.
+    if systemctl is-active --quiet fail2ban 2>/dev/null; then
+      status=pass; val=active
+    elif command -v fail2ban-client >/dev/null 2>&1; then
+      status=warn; val=installed; detail="fail2ban instalado mas serviço inativo"
+    else
+      status=fail; val=missing; detail="fail2ban não instalado"
+    fi
+    checks+=("$(emit_check fail2ban_active "fail2ban" medium "$status" "$val" "ativo" "${detail:-}")")
   fi
-  checks+=("$(emit_check fail2ban_active "fail2ban" medium "$status" "$val" "ativo" "${detail:-}")")
   detail=""
 
   # 7) /etc/shadow perms
@@ -609,8 +1038,17 @@ build_security_json() {
   # Junta
   local joined
   joined=$(IFS=','; echo "${checks[*]}")
-  printf '{"collectedAt":%s,"version":%d,"checks":[%s]}' \
-    "$(jstr "$(date -u +%Y-%m-%dT%H:%M:%SZ)")" "$SECURITY_VERSION" "$joined"
+  # Hints sobre o ambiente — usados pelo frontend pra montar comandos de fix
+  # condicionais (ex.: só mostrar `semanage` se SELinux estiver ativo).
+  local selinux_state="n/a"
+  if command -v getenforce >/dev/null 2>&1; then
+    # getenforce retorna Enforcing / Permissive / Disabled
+    selinux_state=$(getenforce 2>/dev/null | tr '[:upper:]' '[:lower:]' || echo "n/a")
+    [ -z "$selinux_state" ] && selinux_state="n/a"
+  fi
+  printf '{"collectedAt":%s,"version":%d,"selinux":%s,"checks":[%s]}' \
+    "$(jstr "$(date -u +%Y-%m-%dT%H:%M:%SZ)")" "$SECURITY_VERSION" \
+    "$(jstr "$selinux_state")" "$joined"
 }
 
 # Roda audit se passou >$SECURITY_CHECK_INTERVAL desde a última. Caso
@@ -873,6 +1311,22 @@ _build_pkg_report() {
   if [ -r "$PKG_STATE_FILE" ]; then
     last=$(cat "$PKG_STATE_FILE" 2>/dev/null || echo 0)
   fi
+  # Cache de 1h evita martelar apt/dnf, MAS se o pacote DB do sistema
+  # mudou desde o último refresh (ex.: user rodou `apt-get upgrade`
+  # direto via SSH, sem passar pelo sCenter), invalida o cache pra
+  # refletir o estado atual no próximo heartbeat. Sem isso, findings
+  # ficavam até 1h "fantasmas" depois do user patchear manualmente.
+  local pkg_db_mtime=0 pkg_db
+  for pkg_db in /var/lib/dpkg/status /var/lib/rpm/rpmdb.sqlite /var/lib/rpm/Packages; do
+    if [ -r "$pkg_db" ]; then
+      pkg_db_mtime=$(stat -c %Y "$pkg_db" 2>/dev/null || echo 0)
+      break
+    fi
+  done
+  if [ "$pkg_db_mtime" -gt "$last" ]; then
+    # DB foi tocado depois do último refresh — força.
+    last=0
+  fi
   if [ "$((now - last))" -lt "$PKG_INTERVAL" ]; then
     printf 'null'
     return
@@ -972,7 +1426,7 @@ build_heartbeat() {
   local fd_used fd_max
   read -r fd_used fd_max <<< "$(probe_fd || echo)"
 
-  local fs_json if_json proc_json ds_json md_json panels_json whm_json plesk_json sec_json pkg_json svc_json
+  local fs_json if_json proc_json ds_json md_json panels_json whm_json plesk_json sec_json pkg_json svc_json cpanel_backups_json jetbackup_json
   fs_json=$(probe_filesystems_json)
   if_json=$(probe_interfaces_json)
   proc_json=$(probe_processes_json)
@@ -984,6 +1438,12 @@ build_heartbeat() {
   sec_json=$(probe_security_json)
   pkg_json=$(probe_package_updates_json)
   svc_json=$(probe_systemd_services_json)
+  logins_json=$(probe_root_logins_json)
+  reboot_required=$(probe_reboot_required)
+  reboot_pkgs_json=$(probe_reboot_required_pkgs_json)
+  primary_ip=$(probe_primary_ip)
+  cpanel_backups_json=$(probe_cpanel_backups_json)
+  jetbackup_json=$(probe_jetbackup_json)
 
   local cpu_pct conn_count ssh_sessions ping_ms
   cpu_pct=$(probe_cpu_pct)
@@ -1025,7 +1485,13 @@ build_heartbeat() {
   "pleskRaw": ${plesk_json},
   "securityAudit": ${sec_json},
   "packageUpdates": ${pkg_json},
-  "systemdServices": ${svc_json}
+  "systemdServices": ${svc_json},
+  "recentRootLogins": ${logins_json},
+  "rebootRequired": ${reboot_required},
+  "rebootRequiredPkgs": ${reboot_pkgs_json},
+  "primaryIp": $(jstr "${primary_ip:-}"),
+  "cpanelBackups": ${cpanel_backups_json},
+  "jetBackup": ${jetbackup_json}
 }
 JSON
 }
@@ -1042,6 +1508,37 @@ post_heartbeat() {
 }
 
 # Worker — long-poll for tasks and run tools ──────────────────────────────
+
+# Streaming helpers — usados por tasks que rodam comandos longos e querem
+# que o frontend veja a saída ao vivo (apt upgrade, instalar fail2ban etc).
+# A primeira função fica num background loop empurrando chunks pelo
+# endpoint /tasks/:id/append; a segunda força um flush final.
+
+stream_log_to_task() {
+  local task_id="$1" logfile="$2"
+  local last_pos=0 size chunk
+  while [ -e "$logfile" ]; do
+    sleep 1.5
+    size=$(stat -c%s "$logfile" 2>/dev/null || echo 0)
+    if [ "$size" -gt "$last_pos" ]; then
+      chunk=$(tail -c +$((last_pos + 1)) "$logfile" 2>/dev/null | head -c 16000)
+      last_pos="$size"
+      if [ -n "$chunk" ]; then
+        curl -fsS --max-time 5 -X POST \
+          -H "X-Scenter-Agent: $TOKEN" \
+          -H "Content-Type: application/json" \
+          --data-binary "{\"append\":$(jstr "$chunk")}" \
+          "$BASE/api/agent/tasks/${task_id}/append" >/dev/null 2>&1 || true
+      fi
+    fi
+  done
+}
+
+# Aguarda o stream pegar o último chunk antes de finalizar a task. O loop
+# do streamer roda a cada 1.5s — sleep 2 garante ≥1 ciclo.
+flush_log_to_task() {
+  sleep 2
+}
 
 run_tool() {
   local tool="$1"
@@ -1139,10 +1636,29 @@ run_tool() {
       # pelo watcher).
       case "$mgr" in
         apt)
+          # Estratégia em 2 passes:
+          #   1) apt-get upgrade — seguro, nunca instala pacotes novos nem remove.
+          #   2) Se "kept back" apareceu (caso típico: kernel meta-packages
+          #      como linux-generic que dependem de um linux-image-X.Y.Z novo),
+          #      faz segundo passe com dist-upgrade pra destravar.
+          # Mantemos upgrade primeiro pra que cenários "limpos" não rodem
+          # dist-upgrade (que pode remover pacotes em conflito raro).
           DEBIAN_FRONTEND=noninteractive timeout 1800 apt-get -y \
             -o Dpkg::Options::='--force-confdef' \
             -o Dpkg::Options::='--force-confold' \
             upgrade >"$logfile" 2>&1 || exit_code=$?
+          if grep -q "kept back" "$logfile" 2>/dev/null; then
+            {
+              echo
+              echo "── pacotes mantidos retidos detectados (kept back) ──"
+              echo "    rodando 'apt-get dist-upgrade' pra destravar deps novas (kernel etc.)…"
+              echo
+            } >>"$logfile"
+            DEBIAN_FRONTEND=noninteractive timeout 1800 apt-get -y \
+              -o Dpkg::Options::='--force-confdef' \
+              -o Dpkg::Options::='--force-confold' \
+              dist-upgrade >>"$logfile" 2>&1 || exit_code=$?
+          fi
           ;;
         dnf)
           timeout 1800 dnf -y upgrade >"$logfile" 2>&1 || exit_code=$?
@@ -1182,6 +1698,86 @@ run_tool() {
         "$(jstr "$head_out")" \
         "$(jstr "$tail_out")"
       ;;
+    package_apply_one)
+      # Upgrade alvo: aplica fix em UM pacote específico (usado pelo botão
+      # "Aplicar fix" na página de Vulnerabilidades). Mais rápido e seguro
+      # que rodar `package_apply_updates` quando o usuário só quer fechar
+      # um CVE específico.
+      #
+      # Streaming + invalidação de cache idênticos ao apply_updates.
+      local mgr exit_code task_id logfile watch_pid pkg
+      mgr=$(detect_pkg_manager)
+      task_id="${SCENTER_TASK_ID:-}"
+      pkg=$(printf '%s' "$params" | sed -n 's/.*"name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+      # Whitelist nome do pacote — debian/rpm allow [a-zA-Z0-9_+.-]
+      if [ -z "$pkg" ] || ! printf '%s' "$pkg" | grep -qE '^[a-zA-Z0-9_+.\-]+$'; then
+        printf '{"error":"nome de pacote inválido"}'
+        return
+      fi
+      if [ "$mgr" = "unknown" ]; then
+        printf '{"error":"nenhum gerenciador suportado"}'
+        return
+      fi
+      logfile="/tmp/.scenter-apply-one-${task_id:-$$}.log"
+      : > "$logfile"
+      if [ -n "$task_id" ]; then
+        (
+          local last_pos=0 size chunk
+          while [ -e "$logfile" ]; do
+            sleep 1.5
+            size=$(stat -c%s "$logfile" 2>/dev/null || echo 0)
+            if [ "$size" -gt "$last_pos" ]; then
+              chunk=$(tail -c +$((last_pos + 1)) "$logfile" 2>/dev/null | head -c 16000)
+              last_pos="$size"
+              if [ -n "$chunk" ]; then
+                curl -fsS --max-time 5 -X POST \
+                  -H "X-Scenter-Agent: $TOKEN" \
+                  -H "Content-Type: application/json" \
+                  --data-binary "{\"append\":$(jstr "$chunk")}" \
+                  "$BASE/api/agent/tasks/${task_id}/append" >/dev/null 2>&1 || true
+              fi
+            fi
+          done
+        ) &
+        watch_pid=$!
+      fi
+
+      case "$mgr" in
+        apt)
+          DEBIAN_FRONTEND=noninteractive timeout 600 apt-get update -y >"$logfile" 2>&1 || exit_code=$?
+          DEBIAN_FRONTEND=noninteractive timeout 1200 apt-get -y \
+            -o Dpkg::Options::='--force-confdef' \
+            -o Dpkg::Options::='--force-confold' \
+            install --only-upgrade "$pkg" >>"$logfile" 2>&1 || exit_code=$?
+          ;;
+        dnf) timeout 1200 dnf -y upgrade "$pkg" >"$logfile" 2>&1 || exit_code=$? ;;
+        yum) timeout 1200 yum -y update "$pkg" >"$logfile" 2>&1 || exit_code=$? ;;
+        zypper) timeout 1200 zypper --non-interactive update "$pkg" >"$logfile" 2>&1 || exit_code=$? ;;
+      esac
+      exit_code=${exit_code:-0}
+
+      sleep 2
+      if [ -n "${watch_pid:-}" ]; then
+        kill "$watch_pid" 2>/dev/null || true
+        wait "$watch_pid" 2>/dev/null || true
+      fi
+
+      local head_out tail_out
+      head_out=$(head -c 2000 "$logfile" 2>/dev/null)
+      tail_out=$(tail -c 6000 "$logfile" 2>/dev/null)
+      rm -f "$logfile"
+
+      rm -f "$PKG_STATE_FILE" 2>/dev/null || true
+      date +%s > "$PKG_REFRESH_FILE" 2>/dev/null || true
+
+      printf '{"ok":%s,"manager":%s,"package":%s,"exitCode":%s,"head":%s,"tail":%s}' \
+        "$( [ "$exit_code" = "0" ] && printf 'true' || printf 'false' )" \
+        "$(jstr "$mgr")" \
+        "$(jstr "$pkg")" \
+        "$(jnum "$exit_code")" \
+        "$(jstr "$head_out")" \
+        "$(jstr "$tail_out")"
+      ;;
     plesk_login)
       # Gera uma URL SSO de uso único pra o painel admin do Plesk. O comando
       # `plesk login` retorna 1 ou 2 linhas: a primeira é uma URL completa
@@ -1204,6 +1800,500 @@ run_tool() {
       fi
       printf '{"url":%s}' "$(jstr "$url")"
       ;;
+
+    # ── SSH: trocar porta (cross-distro, SELinux + firewall) ─────────────
+    #
+    # Params: { "port": <1024..65535> }
+    #
+    # Pipeline (defensivo, idempotente):
+    #   1. Valida porta (range + diferente da atual + livre).
+    #   2. Drop-in `/etc/ssh/sshd_config.d/99-scenter-port.conf` com a nova porta
+    #      (mantém o arquivo principal intocado — convenção do RHEL/Debian moderno).
+    #   3. Em RHEL/Rocky/Alma/Fedora: instala `policycoreutils-python-utils`
+    #      se faltar e roda `semanage port` (try add → modify se já existe).
+    #   4. Firewall: firewalld (RHEL) OU ufw (Debian/Ubuntu) — abre a nova
+    #      porta. Não fecha a 22 (segurança em camadas — user decide).
+    #   5. `sshd -t` valida config; se falhar, REVERTE o drop-in e aborta.
+    #   6. `systemctl reload sshd` (não restart — evita derrubar sessões).
+    #   7. Invalida cache de audit pro próximo heartbeat refletir.
+    #
+    # Retorno: { ok, port, before, os, selinux, firewall, hint, error? }
+    # Falhas em ETAPAS opcionais (firewall não detectado, SELinux disabled)
+    # NÃO abortam — só são reportadas no JSON.
+    sec_change_ssh_port)
+      local new_port current_port drop_in os_family pkg_mgr fw_mode
+      local selinux_status semanage_action firewall_action err
+
+      new_port=$(printf '%s' "$params" | sed -n 's/.*"port"[[:space:]]*:[[:space:]]*\([0-9]\+\).*/\1/p')
+      if [ -z "$new_port" ] || [ "$new_port" -lt 1024 ] || [ "$new_port" -gt 65535 ]; then
+        printf '{"ok":false,"error":"porta inválida — informe um inteiro 1024..65535"}'
+        return
+      fi
+
+      # Porta atual via sshd -T (resolve includes); fallback grep.
+      current_port=$(sshd -T 2>/dev/null | awk '$1=="port"{print $2; exit}')
+      [ -z "$current_port" ] && current_port=22
+      if [ "$current_port" = "$new_port" ]; then
+        printf '{"ok":true,"port":%d,"hint":"sshd já está em %d, nada a fazer"}' "$new_port" "$new_port"
+        return
+      fi
+
+      # Conflito de porta? (já em uso por outro serviço)
+      if command -v ss >/dev/null 2>&1 && ss -tlnH 2>/dev/null | awk -v p="$new_port" '$4 ~ ":"p"$"' | grep -q .; then
+        printf '{"ok":false,"error":"porta %d já está em uso por outro serviço","before":%d}' "$new_port" "$current_port"
+        return
+      fi
+
+      # Detecta família do OS (rhel|debian|other) + pkg mgr.
+      os_family=other
+      pkg_mgr=
+      if [ -r /etc/os-release ]; then
+        # shellcheck disable=SC1091
+        . /etc/os-release
+        case "${ID_LIKE:-} ${ID:-}" in
+          *rhel*|*fedora*|*centos*|*rocky*|*almalinux*|*ol*)
+            os_family=rhel; command -v dnf >/dev/null 2>&1 && pkg_mgr=dnf || pkg_mgr=yum ;;
+          *debian*|*ubuntu*)
+            os_family=debian; pkg_mgr=apt ;;
+        esac
+      fi
+
+      # Escreve drop-in. Backup do existente pra rollback.
+      drop_in=/etc/ssh/sshd_config.d/99-scenter-port.conf
+      mkdir -p /etc/ssh/sshd_config.d 2>/dev/null || true
+      local prev_content=""
+      [ -f "$drop_in" ] && prev_content=$(cat "$drop_in")
+      printf '# Gerenciado pelo sCenter — não editar manualmente.\nPort %d\n' "$new_port" > "$drop_in"
+
+      # ── SELinux (RHEL/Rocky/Alma/Fedora) ──────────────────────────────
+      selinux_status="n/a"
+      semanage_action="skipped"
+      if [ "$os_family" = "rhel" ] && command -v getenforce >/dev/null 2>&1; then
+        selinux_status=$(getenforce 2>/dev/null || echo "unknown")
+        if [ "$selinux_status" != "Disabled" ]; then
+          # Instala semanage se não tem (idempotente).
+          if ! command -v semanage >/dev/null 2>&1; then
+            "$pkg_mgr" install -y policycoreutils-python-utils >/dev/null 2>&1 \
+              || "$pkg_mgr" install -y policycoreutils-python >/dev/null 2>&1
+          fi
+          if command -v semanage >/dev/null 2>&1; then
+            # Idempotência: se a porta já está labeled como ssh_port_t, skip.
+            # Senão tenta -a; se -a falhar com "already defined", tenta -m.
+            if semanage port -l 2>/dev/null | awk '$1=="ssh_port_t"' | grep -qE "(^|[, ])${new_port}([, ]|$)"; then
+              semanage_action="already_labeled"
+            elif semanage port -a -t ssh_port_t -p tcp "$new_port" 2>/tmp/.sem_err; then
+              semanage_action="added"
+            elif semanage port -m -t ssh_port_t -p tcp "$new_port" 2>>/tmp/.sem_err; then
+              semanage_action="modified"
+            else
+              err=$(head -c 300 /tmp/.sem_err 2>/dev/null || echo)
+              # Rollback do drop-in e aborta — sshd não vai conseguir bindar.
+              if [ -n "$prev_content" ]; then
+                printf '%s' "$prev_content" > "$drop_in"
+              else
+                rm -f "$drop_in"
+              fi
+              rm -f /tmp/.sem_err
+              printf '{"ok":false,"error":"semanage falhou: %s","before":%d,"selinux":%s}' \
+                "$(printf '%s' "$err" | sed 's/"/\\"/g')" "$current_port" "$(jstr "$selinux_status")"
+              return
+            fi
+            rm -f /tmp/.sem_err
+          else
+            semanage_action="semanage_unavailable"
+          fi
+        else
+          semanage_action="selinux_disabled"
+        fi
+      fi
+
+      # ── Firewall ─────────────────────────────────────────────────────
+      firewall_action="none_detected"
+      fw_mode=""
+      if command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+        fw_mode=firewalld
+        if firewall-cmd --quiet --permanent --add-port="${new_port}/tcp" 2>/dev/null \
+           && firewall-cmd --quiet --reload 2>/dev/null; then
+          firewall_action="firewalld_opened"
+        else
+          firewall_action="firewalld_failed"
+        fi
+      elif command -v ufw >/dev/null 2>&1; then
+        # ufw pode estar inactive — comando ainda registra rule pra quando ativar.
+        fw_mode=ufw
+        if ufw allow "${new_port}/tcp" >/dev/null 2>&1; then
+          firewall_action="ufw_allowed"
+        else
+          firewall_action="ufw_failed"
+        fi
+      fi
+
+      # ── Valida config + reload ───────────────────────────────────────
+      if ! sshd -t 2>/tmp/.sshd_err; then
+        err=$(head -c 300 /tmp/.sshd_err 2>/dev/null || echo "sshd -t falhou")
+        rm -f /tmp/.sshd_err
+        # Rollback do drop-in pra não deixar sshd quebrado.
+        if [ -n "$prev_content" ]; then
+          printf '%s' "$prev_content" > "$drop_in"
+        else
+          rm -f "$drop_in"
+        fi
+        printf '{"ok":false,"error":"sshd -t rejeitou config: %s","before":%d}' \
+          "$(printf '%s' "$err" | sed 's/"/\\"/g')" "$current_port"
+        return
+      fi
+      rm -f /tmp/.sshd_err
+
+      # Reload preserva sessões em andamento (vs restart). Em distros que
+      # só têm sshd via socket, systemctl reload-or-restart.
+      local svc reload_out reload_rc
+      svc=sshd
+      systemctl list-unit-files 2>/dev/null | grep -q '^ssh\.service' && svc=ssh
+      reload_out=$(systemctl reload-or-restart "$svc" 2>&1)
+      reload_rc=$?
+      if [ "$reload_rc" -ne 0 ]; then
+        # Última cartada: restart explícito.
+        reload_out=$(systemctl restart "$svc" 2>&1)
+        reload_rc=$?
+      fi
+      if [ "$reload_rc" -ne 0 ]; then
+        printf '{"ok":false,"error":"falha ao reiniciar %s: %s","before":%d}' \
+          "$svc" "$(printf '%s' "$reload_out" | head -c 200 | sed 's/"/\\"/g')" "$current_port"
+        return
+      fi
+
+      # Invalida audit cache.
+      rm -f "$SECURITY_STATE_FILE" 2>/dev/null || true
+
+      printf '{"ok":true,"port":%d,"before":%d,"os":%s,"selinux":%s,"semanage":%s,"firewall":%s,"hint":%s}' \
+        "$new_port" "$current_port" \
+        "$(jstr "$os_family")" "$(jstr "$selinux_status")" "$(jstr "$semanage_action")" \
+        "$(jstr "$firewall_action")" \
+        "$(jstr "Conecte na nova porta antes de fechar essa sessão!")"
+      ;;
+
+    # ── Security audit refresh (força re-avaliação no próximo heartbeat) ─
+    security_refresh)
+      # Apaga o timestamp de cache. O próximo `probe_security_json` (no
+      # heartbeat seguinte, ≤60s) detecta que não há cache válido e roda
+      # o checklist inteiro. Operação instantânea — devolve só ack.
+      rm -f "$SECURITY_STATE_FILE" 2>/dev/null || true
+      printf '{"ok":true,"hint":"audit roda no próximo heartbeat (≤60s)"}'
+      ;;
+
+    # ── Security fixes (tier 1 — safe, no lockout risk) ──────────────────
+    sec_fix_shadow_perms)
+      # /etc/shadow deve ser 640 root:shadow (Debian) ou 000 root:root (RHEL).
+      # 640 funciona universalmente — root lê via syscall, shadow group nada.
+      local before after err
+      before=$(stat -c '%a %U:%G' /etc/shadow 2>/dev/null)
+      if ! chmod 640 /etc/shadow 2>/tmp/.sec_err; then
+        err=$(head -c 300 /tmp/.sec_err 2>/dev/null || echo)
+        rm -f /tmp/.sec_err
+        printf '{"ok":false,"error":%s,"before":%s}' "$(jstr "$err")" "$(jstr "$before")"
+        return
+      fi
+      rm -f /tmp/.sec_err
+      after=$(stat -c '%a %U:%G' /etc/shadow 2>/dev/null)
+      # Invalida o cache do audit pra próximo heartbeat re-rodar o checklist
+      # (sem isso, o user veria "VULNERÁVEL" por até 10min depois do fix).
+      rm -f "$SECURITY_STATE_FILE" 2>/dev/null || true
+      printf '{"ok":true,"before":%s,"after":%s,"cmd":%s}' \
+        "$(jstr "$before")" "$(jstr "$after")" "$(jstr "chmod 640 /etc/shadow")"
+      ;;
+
+    sec_fix_sudoers_perms)
+      # /etc/sudoers deve ser 440 root:root. `visudo -c` valida sintaxe antes.
+      local before after err
+      before=$(stat -c '%a %U:%G' /etc/sudoers 2>/dev/null)
+      if ! visudo -c -q 2>/tmp/.sec_err; then
+        err=$(head -c 300 /tmp/.sec_err 2>/dev/null || echo)
+        rm -f /tmp/.sec_err
+        printf '{"ok":false,"error":%s,"phase":"validate"}' "$(jstr "$err")"
+        return
+      fi
+      if ! chmod 440 /etc/sudoers 2>/tmp/.sec_err; then
+        err=$(head -c 300 /tmp/.sec_err 2>/dev/null || echo)
+        rm -f /tmp/.sec_err
+        printf '{"ok":false,"error":%s,"before":%s}' "$(jstr "$err")" "$(jstr "$before")"
+        return
+      fi
+      rm -f /tmp/.sec_err
+      after=$(stat -c '%a %U:%G' /etc/sudoers 2>/dev/null)
+      rm -f "$SECURITY_STATE_FILE" 2>/dev/null || true
+      printf '{"ok":true,"before":%s,"after":%s,"cmd":%s}' \
+        "$(jstr "$before")" "$(jstr "$after")" "$(jstr "chmod 440 /etc/sudoers")"
+      ;;
+
+    sec_install_fail2ban)
+      # Instala fail2ban via package manager da distro + enable + start.
+      # Streaming de log igual ao apply_updates (caller seta SCENTER_TASK_ID).
+      # Em servidor cPanel, recusa — cPHulk já cobre o papel, instalar fail2ban
+      # em paralelo gera conflito de iptables + duplica regras.
+      if [ -x /usr/local/cpanel/bin/whmapi1 ] || [ -f /usr/local/cpanel/version ]; then
+        printf '{"error":"servidor cPanel — use cPHulk em vez de fail2ban (WHM › Security Center › cPHulk Brute Force Protection)"}'
+        return
+      fi
+      local mgr task_id logfile watch_pid exit_code
+      task_id="${SCENTER_TASK_ID:-}"
+      logfile="/tmp/.scenter-sec-${task_id:-$$}.log"
+      : > "$logfile"
+      if [ -n "$task_id" ]; then
+        ( stream_log_to_task "$task_id" "$logfile" ) &
+        watch_pid=$!
+      fi
+      mgr=$(detect_pkg_manager)
+      {
+        echo "[sCenter] instalando fail2ban via $mgr…"
+        case "$mgr" in
+          apt)
+            DEBIAN_FRONTEND=noninteractive apt-get update -y 2>&1
+            DEBIAN_FRONTEND=noninteractive apt-get install -y fail2ban 2>&1
+            ;;
+          dnf) dnf -y install fail2ban 2>&1 ;;
+          yum) yum -y install epel-release 2>&1 ; yum -y install fail2ban 2>&1 ;;
+          zypper) zypper --non-interactive install fail2ban 2>&1 ;;
+          *) echo "[sCenter] gerenciador não suportado: $mgr"; exit 1 ;;
+        esac
+      } >> "$logfile" 2>&1
+      exit_code=$?
+      if [ "$exit_code" = "0" ]; then
+        echo "[sCenter] habilitando e iniciando o serviço…" >> "$logfile"
+        systemctl enable --now fail2ban >> "$logfile" 2>&1 || exit_code=$?
+      fi
+      [ -n "$task_id" ] && flush_log_to_task
+      [ -n "$watch_pid" ] && kill "$watch_pid" 2>/dev/null
+      [ -n "$watch_pid" ] && wait "$watch_pid" 2>/dev/null
+      rm -f "$logfile"
+      # Invalida o audit pra próximo heartbeat refletir o serviço já ativo.
+      rm -f "$SECURITY_STATE_FILE" 2>/dev/null || true
+      printf '{"ok":%s,"exitCode":%s,"manager":%s}' \
+        "$( [ "$exit_code" = "0" ] && echo true || echo false )" \
+        "$(jnum "$exit_code")" "$(jstr "$mgr")"
+      ;;
+
+    sec_install_unattended_upgrades)
+      # Apt-only (Debian/Ubuntu). Em outras distros falha clean.
+      local task_id logfile watch_pid exit_code
+      task_id="${SCENTER_TASK_ID:-}"
+      logfile="/tmp/.scenter-sec-${task_id:-$$}.log"
+      : > "$logfile"
+      if [ -n "$task_id" ]; then
+        ( stream_log_to_task "$task_id" "$logfile" ) &
+        watch_pid=$!
+      fi
+      if ! command -v apt-get >/dev/null 2>&1; then
+        echo "[sCenter] unattended-upgrades é apt-only — distro não suportada" >> "$logfile"
+        [ -n "$task_id" ] && flush_log_to_task
+        [ -n "$watch_pid" ] && kill "$watch_pid" 2>/dev/null
+        rm -f "$logfile"
+        printf '{"ok":false,"error":"apt-only"}'
+        return
+      fi
+      {
+        echo "[sCenter] instalando unattended-upgrades…"
+        DEBIAN_FRONTEND=noninteractive apt-get update -y 2>&1
+        DEBIAN_FRONTEND=noninteractive apt-get install -y unattended-upgrades 2>&1
+        echo "[sCenter] habilitando configuração padrão (prioridade low)…"
+        # Reconfigure sem prompt (low priority = aceita defaults).
+        echo 'unattended-upgrades unattended-upgrades/enable_auto_updates boolean true' \
+          | debconf-set-selections 2>&1
+        dpkg-reconfigure -fnoninteractive -plow unattended-upgrades 2>&1 || true
+      } >> "$logfile" 2>&1
+      exit_code=$?
+      [ -n "$task_id" ] && flush_log_to_task
+      [ -n "$watch_pid" ] && kill "$watch_pid" 2>/dev/null
+      [ -n "$watch_pid" ] && wait "$watch_pid" 2>/dev/null
+      rm -f "$logfile"
+      rm -f "$SECURITY_STATE_FILE" 2>/dev/null || true
+      printf '{"ok":%s,"exitCode":%s}' \
+        "$( [ "$exit_code" = "0" ] && echo true || echo false )" \
+        "$(jnum "$exit_code")"
+      ;;
+
+    run_shell)
+      # Roda comando custom via `bash -lc`. Stream live de stdout+stderr
+      # pro task log. Timeout configurável via params.timeoutSec (default
+      # 300s, máximo 7200s). Use com cuidado — é RCE no servidor, mas a
+      # comunicação só passa pelo token assinado do agent, então só quem
+      # tem acesso ao workspace consegue disparar.
+      local task_id logfile watch_pid exit_code raw_cmd cmd_b64 cmd timeout_sec
+      task_id="${SCENTER_TASK_ID:-}"
+      logfile="/tmp/.scenter-shell-${task_id:-$$}.log"
+      : > "$logfile"
+
+      # Extrai params:
+      #   • commandB64 (base64 do comando) — preferido, sobrevive a qualquer
+      #     caractere especial sem quoting hell.
+      #   • command (string bruta) — fallback, mas backend manda sempre b64.
+      cmd_b64=$(printf '%s' "$params" | sed -n 's/.*"commandB64"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+      if [ -n "$cmd_b64" ]; then
+        cmd=$(printf '%s' "$cmd_b64" | base64 -d 2>/dev/null)
+      else
+        # Fallback string crua — limitação: não suporta aspas dentro do JSON.
+        raw_cmd=$(printf '%s' "$params" | sed -n 's/.*"command"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+        cmd="$raw_cmd"
+      fi
+      timeout_sec=$(printf '%s' "$params" | sed -n 's/.*"timeoutSec"[[:space:]]*:[[:space:]]*\([0-9]\+\).*/\1/p')
+      [ -z "$timeout_sec" ] && timeout_sec=300
+      # Clamp: 1..7200
+      [ "$timeout_sec" -lt 1 ] && timeout_sec=1
+      [ "$timeout_sec" -gt 7200 ] && timeout_sec=7200
+
+      if [ -z "$cmd" ]; then
+        echo "[sCenter] params.command vazio" >> "$logfile"
+        printf '{"ok":false,"error":"command vazio"}'
+        return
+      fi
+
+      if [ -n "$task_id" ]; then
+        ( stream_log_to_task "$task_id" "$logfile" ) &
+        watch_pid=$!
+      fi
+      {
+        echo "[sCenter] timeout: ${timeout_sec}s · uid: $(id -un)@$(hostname)"
+        echo "[sCenter] \$ $cmd"
+        echo "----- output -----"
+        # `bash -lc` pra carregar PATH/login env. timeout duro pra não pendurar.
+        timeout "$timeout_sec" bash -lc "$cmd" 2>&1
+      } >> "$logfile" 2>&1
+      exit_code=$?
+      {
+        echo "----- fim -----"
+        if [ "$exit_code" = "124" ]; then
+          echo "[sCenter] TIMEOUT atingido (${timeout_sec}s) — comando interrompido."
+        fi
+        echo "[sCenter] exit code: $exit_code"
+      } >> "$logfile" 2>&1
+      [ -n "$task_id" ] && flush_log_to_task
+      [ -n "$watch_pid" ] && kill "$watch_pid" 2>/dev/null
+      [ -n "$watch_pid" ] && wait "$watch_pid" 2>/dev/null
+      rm -f "$logfile"
+      printf '{"ok":%s,"exitCode":%s,"timeoutSec":%s}' \
+        "$( [ "$exit_code" = "0" ] && echo true || echo false )" \
+        "$(jnum "$exit_code")" "$(jnum "$timeout_sec")"
+      ;;
+
+    cpanel_upgrade)
+      # Roda /scripts/upcp pra trazer o cPanel pra última versão patch do
+      # major instalado. Usa --force pra pular checks que param o upgrade
+      # quando o servidor está atrasado (default da operação manual via
+      # WHM).
+      #
+      # Design "sobrevive a restart do agent":
+      #   - upcp é spawneado com `setsid nohup` em sessão própria, escrevendo
+      #     pra um log e PID file fixos (`/var/log/scenter-cpanel-upgrade.log`,
+      #     `/var/run/scenter-cpanel-upgrade.pid`).
+      #   - Se o agent morrer (ex.: cpsrvd reinicia e quebra outbound), o upcp
+      #     continua. Quando o user dispara `cpanel_upgrade` de novo, esta
+      #     tool detecta o PID vivo e faz REATTACH: streama o log existente
+      #     pro novo task e aguarda o PID sair.
+      #   - Marker `___SCENTER_UPCP_EXIT=N___` no fim do log carrega o exit
+      #     code de volta pra dentro da bash (impossível recuperar `$?` de
+      #     processo detached).
+      local task_id logfile pidfile watch_pid exit_code before_ver after_ver upcp upcp_pid mode
+      task_id="${SCENTER_TASK_ID:-}"
+      logfile="/var/log/scenter-cpanel-upgrade.log"
+      pidfile="/var/run/scenter-cpanel-upgrade.pid"
+      upcp="/usr/local/cpanel/scripts/upcp"
+
+      if [ ! -x "$upcp" ]; then
+        printf '{"ok":false,"error":"upcp não encontrado"}'
+        return
+      fi
+
+      mode="spawn"
+      # Reattach? Só vale se PID file existe E processo vivo.
+      if [ -f "$pidfile" ]; then
+        upcp_pid=$(cat "$pidfile" 2>/dev/null | head -n1)
+        if [ -n "$upcp_pid" ] && kill -0 "$upcp_pid" 2>/dev/null; then
+          mode="reattach"
+        else
+          # PID file stale — processo já saiu. Limpa e segue pra spawn.
+          rm -f "$pidfile" 2>/dev/null
+        fi
+      fi
+
+      if [ "$mode" = "spawn" ]; then
+        : > "$logfile"
+        before_ver=$(head -n1 /usr/local/cpanel/version 2>/dev/null)
+        {
+          echo "[sCenter] versão atual: ${before_ver:-?}"
+          echo "[sCenter] iniciando upcp --force (detached, pode levar 15-60 min)…"
+          echo "[sCenter] timeout 7200 $upcp --force"
+          echo "----- upcp output -----"
+        } >> "$logfile"
+        # setsid + nohup: roda upcp em sessão própria, sobrevive a HUP/EXIT
+        # do parent. Redireciona TODOS os fds pra desacoplar do agent.
+        setsid nohup bash -c "
+          timeout 7200 '$upcp' --force >> '$logfile' 2>&1
+          ec=\$?
+          {
+            echo
+            echo '----- fim do upcp -----'
+            echo \"[sCenter] versão depois: \$(head -n1 /usr/local/cpanel/version 2>/dev/null)\"
+            echo \"[sCenter] exit code: \$ec\"
+            echo \"___SCENTER_UPCP_EXIT=\$ec___\"
+          } >> '$logfile'
+          rm -f '$pidfile'
+        " </dev/null >/dev/null 2>&1 &
+        upcp_pid=$!
+        # `$!` é o PID do `setsid nohup bash` — o `timeout`/`upcp` reais
+        # ficam em filhos. Isso ainda funciona pra `kill -0` (a sessão
+        # inteira segue viva até o bash externo terminar).
+        echo "$upcp_pid" > "$pidfile"
+      else
+        before_ver=$(grep -m1 'versão atual:' "$logfile" 2>/dev/null | sed 's/.*versão atual: //' | head -c 50)
+        {
+          echo
+          echo "──────────────────────────────────────"
+          echo "[sCenter] REATTACH: já há upcp em execução (PID=$upcp_pid)"
+          echo "[sCenter] continuando streaming do log existente…"
+          echo "──────────────────────────────────────"
+        } >> "$logfile"
+      fi
+
+      # Stream o log (do começo — nova task recebe contexto inteiro).
+      if [ -n "$task_id" ]; then
+        ( stream_log_to_task "$task_id" "$logfile" ) &
+        watch_pid=$!
+      fi
+
+      # Espera o PID detached terminar. Poll de 5s — upcp não vale mais
+      # que isso de latência. Sai por timeout absoluto de 2h pra evitar
+      # bug onde o PID file ficou e o processo sumiu sem limpar.
+      local waited=0
+      local max_wait=$((2 * 60 * 60 + 60)) # 7260s = 2h + 1min slack
+      while kill -0 "$upcp_pid" 2>/dev/null; do
+        sleep 5
+        waited=$((waited + 5))
+        if [ "$waited" -ge "$max_wait" ]; then
+          echo "[sCenter] watchdog: PID $upcp_pid não saiu em 2h, abandonando wait" >> "$logfile"
+          break
+        fi
+      done
+
+      # Lê exit code do marker no log.
+      exit_code=$(grep '___SCENTER_UPCP_EXIT=' "$logfile" 2>/dev/null | tail -n1 | sed 's/.*___SCENTER_UPCP_EXIT=\([0-9]\+\)___.*/\1/')
+      [ -z "$exit_code" ] && exit_code=1
+      after_ver=$(head -n1 /usr/local/cpanel/version 2>/dev/null)
+
+      [ -n "$task_id" ] && flush_log_to_task
+      [ -n "$watch_pid" ] && kill "$watch_pid" 2>/dev/null
+      [ -n "$watch_pid" ] && wait "$watch_pid" 2>/dev/null
+
+      # NÃO removemos o logfile — mantém pra inspeção pós-mortem e pra
+      # reattach detectar histórico se for o caso. Rotação fica a cargo
+      # do próximo spawn (que faz `: > logfile`).
+
+      printf '{"ok":%s,"exitCode":%s,"beforeVersion":%s,"afterVersion":%s,"mode":%s}' \
+        "$( [ "$exit_code" = "0" ] && echo true || echo false )" \
+        "$(jnum "$exit_code")" \
+        "$( [ -n "$before_ver" ] && jstr "$before_ver" || printf 'null' )" \
+        "$( [ -n "$after_ver" ] && jstr "$after_ver" || printf 'null' )" \
+        "$(jstr "$mode")"
+      ;;
+
     *)
       printf '{"error":"tool desconhecida"}'
       ;;
@@ -1261,6 +2351,20 @@ case "${1:-tick}" in
     # script com a nova versão (exec) e nunca retorna. Se não houver update
     # ou der erro, segue normalmente pro post_heartbeat.
     check_for_update "$@"
+    # Garante tooling de detecção de reboot uma vez (marker em /var/lib/scenter).
+    # No-op em servidores que já têm. Não bloqueia o tick se falhar.
+    ensure_reboot_tooling
+    # Auto-recover do worker — se a service `scenter-worker` morreu (sem
+    # restart pelo systemd porque exit code foi 0, ou crash entre upcp +
+    # reinício de cpanel), o tick acorda ela. Idempotente:
+    #   • Active → no-op
+    #   • Failed/dead → start
+    # Roda 1×/min no tick, então a janela de "worker morto" max ~60s.
+    if command -v systemctl >/dev/null 2>&1; then
+      if ! systemctl is-active --quiet scenter-worker.service 2>/dev/null; then
+        systemctl start scenter-worker.service 2>/dev/null || true
+      fi
+    fi
     post_heartbeat
     ;;
   worker) worker_loop ;;

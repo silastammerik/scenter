@@ -21,7 +21,10 @@ export function dtoToDisplay(dto: ServerDTO): Server {
   }
 
   return {
-    id: dto.id,
+    // legado: o Server (mock) usa id numérico; o DTO real usa cuid. O
+    // `id` deste objeto display não é mais consumido pra navegação —
+    // mantemos 0 só pra satisfazer o tipo.
+    id: 0,
     hostname: snap?.hostname ?? dto.hostname,
     short: dto.label,
     domain: dto.hostname,

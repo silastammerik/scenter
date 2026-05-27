@@ -1,0 +1,16 @@
+User-agent: *
+Allow: /
+
+# Áreas autenticadas — não indexar.
+Disallow: /dashboard
+Disallow: /admin
+Disallow: /activities
+Disallow: /servers/
+Disallow: /billing
+Disallow: /settings
+Disallow: /monitoring
+Disallow: /backups
+Disallow: /vulnerabilities
+Disallow: /security
+
+Sitemap: https://scenter.cloud/sitemap.xml

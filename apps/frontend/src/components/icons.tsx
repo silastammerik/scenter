@@ -129,6 +129,7 @@ export const I = {
   Plus: (p: IconCmpProps) => <Icon {...p} d="M12 5v14M5 12h14" />,
   Check: (p: IconCmpProps) => <Icon {...p} d="m5 12 4 4 10-10" />,
   X: (p: IconCmpProps) => <Icon {...p} d="M6 6 18 18M18 6 6 18" />,
+  Menu: (p: IconCmpProps) => <Icon {...p} d="M4 6h16M4 12h16M4 18h16" />,
   ChevronR: (p: IconCmpProps) => <Icon {...p} d="m9 6 6 6-6 6" />,
   ChevronL: (p: IconCmpProps) => <Icon {...p} d="m15 6-6 6 6 6" />,
   ChevronD: (p: IconCmpProps) => <Icon {...p} d="m6 9 6 6 6-6" />,
@@ -181,6 +182,17 @@ export const I = {
     />
   ),
   Activity: (p: IconCmpProps) => <Icon {...p} d="M3 12h4l3-8 4 16 3-8h4" />,
+  CreditCard: (p: IconCmpProps) => (
+    <Icon
+      {...p}
+      d={
+        <>
+          <rect x="2" y="5" width="20" height="14" rx="2" />
+          <path d="M2 10h20" />
+        </>
+      }
+    />
+  ),
   CloudUp: (p: IconCmpProps) => (
     <Icon
       {...p}

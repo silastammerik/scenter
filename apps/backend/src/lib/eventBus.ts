@@ -27,7 +27,17 @@ export interface AlertsChangedEvent {
   at: string;
 }
 
-export type SCenterEvent = SnapshotCreatedEvent | ServerCreatedEvent | AlertsChangedEvent;
+export interface ActivityCreatedEvent {
+  type: 'activity:created';
+  serverId: number;
+  at: string;
+}
+
+export type SCenterEvent =
+  | SnapshotCreatedEvent
+  | ServerCreatedEvent
+  | AlertsChangedEvent
+  | ActivityCreatedEvent;
 
 class EventBus extends EventEmitter {
   emitEvent(ev: SCenterEvent): void {

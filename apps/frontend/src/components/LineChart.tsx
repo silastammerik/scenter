@@ -3,6 +3,13 @@ import type { HistoryPoint } from '@repo/types';
 
 interface LineChartProps {
   points: HistoryPoint[];
+  /**
+   * Largura do COORDINATE SPACE do viewBox — não é a largura visual final.
+   * O SVG estica horizontalmente pra preencher o container (via
+   * `preserveAspectRatio="none"` + `width="100%"`). Mudar esse número só
+   * muda a "resolução" interna (impacta arredondamento dos pontos), não
+   * o tamanho na tela.
+   */
   width?: number;
   height?: number;
   /** Override y-axis range. Null entries mean "use data extents". */
@@ -80,44 +87,56 @@ export function LineChart({
     return { segments: segs, dataMin: dMin, dataMax: dMax, allXY: xy };
   }, [points, innerW, innerH, PAD.left, PAD.top, yMin, yMax]);
 
-  // Area path: take the longest contiguous segment for the area fill.
+  // Area path: cada segmento contínuo (≥ 2 pontos) ganha seu próprio
+  // polígono fechado pra preenchimento com gradiente. Segmentos de UM
+  // PONTO SÓ ("M x,y" sem nenhum L) entram como `<circle>` no render do
+  // SVG e DEVEM ser ignorados aqui — `split(' L').pop()` num segmento
+  // sem L retorna o próprio "M x,y" cru, produz "LM x,y" inválido na
+  // string final e o SVG aborta o render de TODOS os areas depois desse
+  // (resultado visual: só o primeiro segmento fica preenchido).
   const areaPath = useMemo(() => {
     if (segments.length === 0) return null;
-    // Build area from the FIRST valid segment, going from baseline → up → down.
-    // Multiple disjoint segments each get their own area triangle.
+    const baseY = PAD.top + innerH;
     return segments
       .map((seg) => {
+        if (!seg.includes(' L')) return ''; // ponto isolado — vira circle no render
         const m = /^M([\d.]+),([\d.]+)/.exec(seg);
         if (!m) return '';
         const startX = m[1]!;
         const last = seg.split(' L').pop();
         if (!last) return '';
         const [endX] = last.split(',');
-        const baseY = PAD.top + innerH;
         return `${seg} L${endX},${baseY} L${startX},${baseY} Z`;
       })
+      .filter(Boolean)
       .join(' ');
   }, [segments, innerH, PAD.top]);
 
-  // Hover state — show value at the nearest x.
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
+  // Hover state — guarda o índice E a largura real do SVG no momento do
+  // hover. A largura é necessária pra converter coords do viewBox (`hovered.x`,
+  // 0..320) em pixels físicos pro tooltip HTML (que não escala com o SVG).
+  const [hover, setHover] = useState<{ idx: number; rectW: number } | null>(null);
   const onMove = (e: React.MouseEvent<SVGSVGElement>) => {
     if (allXY.length === 0) return;
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * width;
-    // Find nearest by x
+    const xVB = ((e.clientX - rect.left) / rect.width) * width;
+    // Find nearest by x (in viewBox coordinates)
     let best = 0;
     let bestDist = Number.POSITIVE_INFINITY;
     for (let i = 0; i < allXY.length; i++) {
-      const d = Math.abs(allXY[i]!.x - x);
+      const d = Math.abs(allXY[i]!.x - xVB);
       if (d < bestDist) {
         bestDist = d;
         best = i;
       }
     }
-    setHoverIdx(best);
+    setHover({ idx: best, rectW: rect.width });
   };
-  const onLeave = () => setHoverIdx(null);
+  const onLeave = () => setHover(null);
+  const hoverIdx = hover?.idx ?? null;
+  const renderedW = hover?.rectW ?? width;
+  /** Converte X do viewBox pra pixels físicos (pra posicionar tooltip HTML). */
+  const vbXToPx = (vbX: number) => (vbX / width) * renderedW;
 
   const id = useMemo(() => `lc${Math.random().toString(36).slice(2, 8)}`, []);
   const hovered = hoverIdx != null ? allXY[hoverIdx] : null;
@@ -126,20 +145,27 @@ export function LineChart({
   if (points.length === 0) {
     return (
       <div
-        className="grid place-items-center text-zinc-600 text-[11px] font-mono"
-        style={{ width, height }}
+        className="grid w-full place-items-center text-zinc-600 text-[11px] font-mono"
+        style={{ height }}
       >
         sem dados
       </div>
     );
   }
 
+  // Container ocupa o card inteiro (`w-full`). O viewBox mantém um espaço
+  // de coordenadas fixo (320×100) pra matemática dos paths ser previsível,
+  // mas `preserveAspectRatio="none"` estica horizontalmente pra preencher.
+  // Trade-off: a inclinação das linhas vira função da largura do card, mas
+  // isso é o padrão esperado em dashboards de séries temporais (largura =
+  // tempo).
   return (
-    <div className="relative inline-block" style={{ width }}>
+    <div className="relative w-full" style={{ height }}>
       <svg
-        width={width}
+        width="100%"
         height={height}
         viewBox={`0 0 ${width} ${height}`}
+        preserveAspectRatio="none"
         className="block"
         onMouseMove={onMove}
         onMouseLeave={onLeave}
@@ -151,17 +177,37 @@ export function LineChart({
           </linearGradient>
         </defs>
         {areaPath && <path d={areaPath} fill={`url(#${id})`} />}
-        {segments.map((seg, i) => (
-          <path
-            key={i}
-            d={seg}
-            fill="none"
-            stroke={color}
-            strokeWidth="1.5"
-            strokeLinejoin="round"
-            strokeLinecap="round"
-          />
-        ))}
+        {segments.map((seg, i) => {
+          // Path com só "M x,y" (sem L) não desenha NADA em SVG — só
+          // muda o cursor. Quando bucketização produz pontos isolados
+          // (gap = 1, raro depois que o mínimo bate com o tick do agent,
+          // mas ainda assim defensivo) precisamos render o ponto como
+          // bolinha pequena pra o user enxergar que tem dado ali.
+          if (!seg.includes(' L')) {
+            const m = /^M([\d.]+),([\d.]+)/.exec(seg);
+            if (!m) return null;
+            return (
+              <circle
+                key={i}
+                cx={m[1]}
+                cy={m[2]}
+                r="1.6"
+                fill={color}
+              />
+            );
+          }
+          return (
+            <path
+              key={i}
+              d={seg}
+              fill="none"
+              stroke={color}
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+              strokeLinecap="round"
+            />
+          );
+        })}
         {showTooltip && (
           <>
             <line
@@ -182,7 +228,11 @@ export function LineChart({
         <div
           className="absolute pointer-events-none rounded px-2 py-1 text-[10.5px] font-mono bg-zinc-900/95 border hairline whitespace-nowrap z-10"
           style={{
-            left: Math.min(width - 100, Math.max(0, hovered.x - 40)),
+            // Converte X do viewBox pra pixels da largura renderizada,
+            // senão tooltip "amontoa" no canto esquerdo em cards largos.
+            left: Math.min(renderedW - 100, Math.max(0, vbXToPx(hovered.x) - 40)),
+            // Y já está em pixels da altura fixa (height) — SVG não estica
+            // verticalmente porque definimos `height` explícito no <svg>.
             top: Math.max(0, hovered.y - 32),
           }}
         >

@@ -1,0 +1,146 @@
+/**
+ * Componentes de gating na UI.
+ *
+ *   <FeatureGate code="alerts.read">…</FeatureGate>
+ *      Renderiza children só se o user tem a feature. Senão, opcional
+ *      `fallback` (ex: <UpgradeBadge/>).
+ *
+ *   <UpgradeBadge feature="cpanel.upgrade" />
+ *      Chip discreto "🔒 Pro" / "🔒 Addon cPanel" pra mostrar onde o
+ *      paywall está. Click leva pra /billing.
+ *
+ *   <PlanRibbon />
+ *      Banner topo da app quando o plano é trial / past_due.
+ *
+ *  Os componentes são tolerantes a `loading` — durante o primeiro
+ *  fetch, `FeatureGate` esconde o conteúdo (evita flash). Quando o
+ *  entitlements carrega, vira o estado real.
+ */
+
+import type { ReactNode } from 'react';
+import { useEntitlements } from '@/lib/EntitlementsContext';
+// Navigate via History API + custom event — `router.ts` escuta
+// `popstate`/`pushstate`. Tola, mas evita acoplar com o hook
+// `useRouter()` (que precisa de context).
+function navigate(path: string) {
+  window.history.pushState({}, '', path);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
+interface FeatureGateProps {
+  code: string;
+  serverId?: string;
+  /** Renderizado quando feature está bloqueada. Default = não-renderiza nada. */
+  fallback?: ReactNode;
+  /** Mostra fallback enquanto loading? Default false (não mostra nada). */
+  showFallbackOnLoading?: boolean;
+  children: ReactNode;
+}
+
+export function FeatureGate({
+  code,
+  serverId,
+  fallback = null,
+  showFallbackOnLoading = false,
+  children,
+}: FeatureGateProps) {
+  const { has, loading } = useEntitlements();
+  if (loading) return showFallbackOnLoading ? <>{fallback}</> : null;
+  if (has(code, serverId)) return <>{children}</>;
+  return <>{fallback}</>;
+}
+
+interface UpgradeBadgeProps {
+  feature?: string;
+  /** Label custom, ex: "Pro", "Addon cPanel". Default deriva do feature. */
+  label?: string;
+  className?: string;
+}
+
+/**
+ * Chip "🔒 Pro" clicável que leva pro /billing (ou /pricing quando o
+ * user ainda não tem subscription). Pra ser plugado lado-a-lado com um
+ * botão desabilitado, ex:
+ *
+ *   <FeatureGate code="cpanel.upgrade" fallback={<UpgradeBadge feature="cpanel.upgrade" />}>
+ *     <Btn>Atualizar cPanel</Btn>
+ *   </FeatureGate>
+ */
+export function UpgradeBadge({ feature, label, className }: UpgradeBadgeProps) {
+  const display = label ?? deriveLabel(feature);
+  return (
+    <button
+      type="button"
+      onClick={() => navigate('/billing')}
+      className={
+        className ??
+        'inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono ' +
+          'bg-amber-500/10 text-amber-300 ring-1 ring-amber-500/30 hover:bg-amber-500/20 transition-colors'
+      }
+      title="Clique pra ver opções de upgrade"
+    >
+      🔒 {display}
+    </button>
+  );
+}
+
+function deriveLabel(feature?: string): string {
+  if (!feature) return 'Upgrade';
+  if (feature.startsWith('cpanel.')) return 'Addon cPanel';
+  if (feature.startsWith('plesk.')) return 'Addon Plesk';
+  return 'Pro';
+}
+
+/**
+ * Banner persistente quando a subscription está em trial ou past_due.
+ * Renderize no topo da App (acima da sidebar/header). Não mostra nada
+ * pro plano founder (sem expiração) ou Free puro.
+ */
+export function PlanRibbon() {
+  const { data } = useEntitlements();
+  if (!data) return null;
+  if (data.lifetime) return null;
+
+  if (data.status === 'trialing' && data.trialEndsAt) {
+    const daysLeft = daysUntil(data.trialEndsAt);
+    if (daysLeft < 0) return null; // trial expirado já cai pra free
+    return (
+      <div className="w-full bg-amber-500/10 text-amber-200 ring-1 ring-amber-500/30 px-4 py-2 text-[12.5px] flex items-center justify-between gap-3">
+        <span>
+          Trial do <strong>{data.plan.name}</strong> · {daysLeft} dia{daysLeft === 1 ? '' : 's'} restante{daysLeft === 1 ? '' : 's'}
+        </span>
+        <button
+          type="button"
+          onClick={() => navigate('/billing')}
+          className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 transition-colors"
+        >
+          Ver plano →
+        </button>
+      </div>
+    );
+  }
+
+  if (data.status === 'past_due') {
+    return (
+      <div className="w-full bg-rose-500/10 text-rose-200 ring-1 ring-rose-500/30 px-4 py-2 text-[12.5px] flex items-center justify-between gap-3">
+        <span>
+          Pagamento pendente · acesso a features do <strong>{data.plan.name}</strong> está bloqueado até regularizar.
+        </span>
+        <button
+          type="button"
+          onClick={() => navigate('/billing')}
+          className="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 transition-colors"
+        >
+          Regularizar →
+        </button>
+      </div>
+    );
+  }
+
+  return null;
+}
+
+function daysUntil(iso: string): number {
+  const ms = new Date(iso).getTime() - Date.now();
+  return Math.ceil(ms / (1000 * 60 * 60 * 24));
+}

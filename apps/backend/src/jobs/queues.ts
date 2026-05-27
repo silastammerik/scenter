@@ -6,6 +6,7 @@ import { runCollection } from '@/routes/servers';
 const connection: ConnectionOptions = redis;
 
 export const COLLECTION_QUEUE = 'collection';
+export const PROXY_PROBE_QUEUE = 'proxy-probe';
 
 interface CollectJob {
   serverId: number;
@@ -97,5 +98,121 @@ export async function stopCollectionWorker(): Promise<void> {
   if (worker) {
     await worker.close();
     worker = null;
+  }
+}
+
+// ── Proxy probe queue ──────────────────────────────────────────────────
+//
+// Probes HTTP via proxy rodam em fila dedicada com concurrency=10. A
+// scheduler-tick (1×/min) só ENFILEIRA — execução acontece em paralelo
+// no worker. Vantagem: 50 servidores não tomam 50× o tempo de 1 probe;
+// vão em batches de 10. Worker grava resultado direto no banco
+// (`ProxyProbeResult` + update do `ScheduledProxyProbe`).
+interface ProxyProbeJob {
+  probeId: number;
+  serverId: number;
+  workspaceId: number;
+  target: string;
+  timeoutSec: number;
+  /** Tipo do probe — default `icmp` pra compat com jobs já enfileirados
+   *  e probes legacy que não foram atualizados ainda. */
+  kind?: string;
+  /** JSON cru dos params type-specific. Worker faz parse defensivo. */
+  paramsJson?: string | null;
+}
+
+export const proxyProbeQueue = new Queue<ProxyProbeJob>(PROXY_PROBE_QUEUE, {
+  connection,
+  defaultJobOptions: {
+    // Probes são best-effort — não retentar. Se falhou, grava erro e segue.
+    attempts: 1,
+    removeOnComplete: { age: 3600, count: 500 },
+    removeOnFail: { age: 86400, count: 100 },
+  },
+});
+
+let probeWorker: Worker<ProxyProbeJob> | null = null;
+
+export async function enqueueProxyProbe(job: ProxyProbeJob): Promise<void> {
+  await proxyProbeQueue.add('probe', job, {
+    // jobId único pra dedup — se um probe já está pendente, não enfileira
+    // outro. Caso patológico: probe travou no worker > 1min, scheduler tenta
+    // de novo, BullMQ rejeita o duplicate. Aceitável.
+    jobId: `probe-${job.probeId}-${Date.now()}`,
+  });
+}
+
+export async function startProxyProbeWorker(): Promise<void> {
+  if (probeWorker) return;
+  const { dispatchProbe } = await import('@/lib/probes');
+  probeWorker = new Worker<ProxyProbeJob>(
+    PROXY_PROBE_QUEUE,
+    async (job) => {
+      const { probeId, serverId, workspaceId, target, timeoutSec } = job.data;
+      const kind = (job.data.kind ?? 'icmp') as
+        | 'icmp' | 'http' | 'tcp' | 'dns' | 'ssl_expiry';
+      let params: unknown = null;
+      if (job.data.paramsJson) {
+        try {
+          params = JSON.parse(job.data.paramsJson);
+        } catch {
+          // Params inválidos viram null — dispatcher reporta erro limpo
+          // ("falta param X") em vez de explodir o worker.
+        }
+      }
+      const result = await dispatchProbe({
+        kind,
+        target,
+        timeoutSec: Math.max(1, timeoutSec),
+        params,
+      });
+      const now = new Date();
+      const latencyMs =
+        result.latencyMs != null ? Math.round(result.latencyMs) : null;
+      await prisma.$transaction([
+        prisma.proxyProbeResult.create({
+          data: {
+            probeId,
+            workspaceId,
+            serverId,
+            at: now,
+            ok: result.ok,
+            latencyMs,
+            status: result.status,
+            observedRemoteIp: result.observedRemoteIp ?? null,
+            error: result.error,
+          },
+        }),
+        prisma.scheduledProxyProbe.update({
+          where: { id: probeId },
+          data: {
+            lastRunAt: now,
+            lastLatencyMs: latencyMs,
+            lastStatus: result.status,
+            lastOk: result.ok,
+            lastError: result.error,
+          },
+        }),
+      ]);
+      return { ok: result.ok, latencyMs };
+    },
+    {
+      connection,
+      // 10 probes paralelos — probes são I/O bound (proxy HTTPS), então
+      // a CPU local praticamente não trabalha. Pode subir mais se virar
+      // gargalo. Limite real = throughput do proxy + RTT.
+      concurrency: 10,
+    },
+  );
+  probeWorker.on('failed', (job, err) => {
+    console.error(`[proxy-probe] job ${job?.id} failed`, err.message);
+  });
+  console.log(`✓ proxy probe worker iniciado (queue=${PROXY_PROBE_QUEUE}, concurrency=10)`);
+}
+
+export async function stopProxyProbeWorker(): Promise<void> {
+  if (probeWorker) {
+    await probeWorker.close();
+    probeWorker = null;
   }
 }

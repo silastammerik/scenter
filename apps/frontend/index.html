@@ -1,9 +1,48 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR"><!-- atualizado dinamicamente por src/main.tsx + useSeoHead -->
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>sCenter — Painel central de servidores cPanel & Plesk</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="mask-icon" href="/favicon.svg" color="#f97316" />
+    <meta name="theme-color" content="#f97316" />
+
+    <!-- Defaults — substituídos por useSeoHead em runtime por idioma/rota. -->
+    <title>sCenter — Painel central de servidores cPanel, Plesk e DirectAdmin</title>
+    <meta
+      name="description"
+      content="Monitore cPanel, Plesk e DirectAdmin em tempo real. CVEs cruzadas com seu inventário, hardening de SSH/sysctl, backups consolidados. Trial Pro de 14 dias."
+    />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href="https://scenter.cloud/" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="sCenter" />
+    <meta property="og:title" content="sCenter — Painel central para servidores cPanel, Plesk e DirectAdmin" />
+    <meta
+      property="og:description"
+      content="Monitore cPanel, Plesk e DirectAdmin em tempo real. CVEs cruzadas com seu inventário, hardening de SSH/sysctl, backups consolidados."
+    />
+    <meta property="og:url" content="https://scenter.cloud/" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:locale:alternate" content="es_419" />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="sCenter — Painel central de servidores" />
+    <meta
+      name="twitter:description"
+      content="Monitore cPanel, Plesk e DirectAdmin em tempo real. CVEs cruzadas, hardening aplicável, backups consolidados."
+    />
+
+    <!-- hreflang — sCenter não usa prefixo de idioma, mesma URL serve os 3 idiomas. -->
+    <link rel="alternate" hreflang="pt-BR" href="https://scenter.cloud/" />
+    <link rel="alternate" hreflang="en" href="https://scenter.cloud/" />
+    <link rel="alternate" hreflang="es" href="https://scenter.cloud/" />
+    <link rel="alternate" hreflang="x-default" href="https://scenter.cloud/" />
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link

@@ -1,0 +1,81 @@
+{
+  "index": {
+    "title": "Support & Help",
+    "subtitle": "Documentation organized by category. Pick a topic below or search by keyword.",
+    "search_placeholder": "Search — e.g.: cpanel, proxy, alert, shortcut…",
+    "search_clear": "Clear search",
+    "search_results_one": "{{count}} result",
+    "search_results_other": "{{count}} results",
+    "search_enter_hint": "↵ to open the first one",
+    "search_empty": "Nothing for \"{{query}}\". Try another term or browse the categories below."
+  },
+  "breadcrumb": {
+    "root": "Help"
+  },
+  "topic_nav": {
+    "prev": "Previous",
+    "next": "Next"
+  },
+  "topic_not_found": {
+    "message_html": "Topic <span class=\"font-mono\">{{topic}}</span> doesn't exist in "
+  },
+  "category_not_found": {
+    "message_html": "Category <span class=\"font-mono\">/help/{{slug}}</span> doesn't exist.",
+    "valid_categories": "Valid categories are:"
+  },
+  "translation_banner": {
+    "title": "Translation in progress",
+    "body": "This article is being translated. For now the content below appears in Portuguese — you can switch the language from the top menu at any time."
+  },
+  "categories": {
+    "comecar": {
+      "label": "Get started",
+      "description": "First steps: install the agent, register a server, what's new."
+    },
+    "servidores": {
+      "label": "Servers",
+      "description": "Manage servers, agent and panels (WHM/Plesk)."
+    },
+    "monitoramento": {
+      "label": "Monitoring",
+      "description": "Metrics, alerts, activity feed, connectivity probes."
+    },
+    "operacao": {
+      "label": "Operations",
+      "description": "Package updates, cPanel upgrade, terminal and scheduled jobs."
+    },
+    "seguranca": {
+      "label": "Security",
+      "description": "Vulnerabilities (CVE) in system packages, hardening (config) and glossary (CVE, KEV, CVSS, advisory)."
+    },
+    "troubleshooting": {
+      "label": "Troubleshooting",
+      "description": "Common problem scenarios and how to unblock."
+    }
+  },
+  "sections": {
+    "novidades": "What's new",
+    "comecando": "Getting started",
+    "servidores": "Servers",
+    "agent": "Agent",
+    "painel-whm": "WHM/Plesk panel",
+    "monitoramento": "Monitoring",
+    "alertas": "Alerts",
+    "atividades": "Activity",
+    "vulnerabilidades": "Vulnerabilities (CVE)",
+    "cve-glossario": "What is CVE",
+    "kev-glossario": "What is CISA KEV",
+    "advisory-glossario": "What is an Advisory (USN/RHSA/DSA)",
+    "hardening": "Hardening (audit)",
+    "cve-feeds-admin": "CVE Feeds (admin)",
+    "atualizacoes": "Updates",
+    "cpanel-upgrade": "cPanel upgrade",
+    "terminal": "Terminal",
+    "agendado": "Scheduled commands",
+    "proxy": "Outbound proxy",
+    "backups": "Backups",
+    "probes": "Connectivity probes",
+    "atalhos": "Shortcuts & URLs",
+    "troubleshooting": "Troubleshooting"
+  }
+}

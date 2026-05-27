@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { I } from '@/components/icons';
-import type { ActivityKind, BackupTimelinePoint, ServerStatus } from '@repo/types';
+import type { MockActivityTone, BackupTimelinePoint, ServerStatus } from '@repo/types';
 
 // ── Hex mark logo ──────────────────────────────────────────────────
 export function HexMark({ size = 28, animated = true }: { size?: number; animated?: boolean }) {
@@ -41,7 +41,8 @@ export function Wordmark({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
 }
 
 // ── Status dot with pulse ──────────────────────────────────────────
-type StatusDotKind = ServerStatus | ActivityKind;
+/** Inclui também 'na' pra atividades sem severidade definida. */
+type StatusDotKind = ServerStatus | MockActivityTone | 'na';
 
 const STATUS_COLORS: Record<StatusDotKind, string> = {
   ok: '#10b981',
@@ -49,6 +50,7 @@ const STATUS_COLORS: Record<StatusDotKind, string> = {
   crit: '#f43f5e',
   info: '#06b6d4',
   idle: '#71717a',
+  na: '#52525b',
 };
 
 export function StatusDot({
@@ -171,15 +173,18 @@ export function Badge({
   children,
   tone = 'neutral',
   mono = false,
+  title,
 }: {
   children: ReactNode;
   tone?: BadgeTone;
   mono?: boolean;
+  title?: string;
 }) {
   const accentStyle: CSSProperties = tone === 'accent' ? { background: 'var(--accent-soft)' } : {};
   return (
     <span
       style={accentStyle}
+      title={title}
       className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md text-[11px] ${mono ? 'font-mono' : ''} ${BADGE_TONES[tone]}`}
     >
       {children}
@@ -256,7 +261,8 @@ export function Kbd({ children }: { children: ReactNode }) {
 // ── Tabs ──────────────────────────────────────────────────────────
 export interface TabSpec {
   id: string;
-  label: string;
+  /** Aceita ReactNode pra permitir ícones/logos (ex.: aba cPanel/Plesk). */
+  label: React.ReactNode;
   count?: number;
 }
 
@@ -269,8 +275,11 @@ export function Tabs({
   value: string;
   onChange: (id: string) => void;
 }) {
+  // Mobile: row de tabs frequentemente excede a largura — `overflow-x-auto`
+  // + `whitespace-nowrap` permite scroll horizontal interno sem quebrar
+  // pra duas linhas. `nice-scroll` deixa o scrollbar discreto.
   return (
-    <div className="flex items-center gap-1 border-b hairline">
+    <div className="flex items-center gap-1 border-b hairline overflow-x-auto nice-scroll">
       {tabs.map((t) => {
         const active = t.id === value;
         return (
@@ -278,7 +287,7 @@ export function Tabs({
             key={t.id}
             type="button"
             onClick={() => onChange(t.id)}
-            className={`px-3 py-2 text-[13px] -mb-px border-b transition-colors ${
+            className={`shrink-0 px-3 py-2 text-[13px] -mb-px border-b transition-colors whitespace-nowrap ${
               active
                 ? 'text-[color:var(--accent)] border-[color:var(--accent)]'
                 : 'text-zinc-500 dark:text-zinc-400 border-transparent hover:text-zinc-800 dark:hover:text-zinc-200'

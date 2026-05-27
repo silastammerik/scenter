@@ -1,0 +1,86 @@
+# sCenter — docker-compose pra dev/staging na VM.
+#
+# Decisões pra essa primeira iteração:
+#   • Backend + frontend em container; Postgres + Redis no HOST (rolando
+#     como serviços já instalados na VM). O container alcança o host via
+#     `host.docker.internal` graças ao `extra_hosts: host-gateway`.
+#   • Cloudflare Tunnel continua mapeando api.scenter.cloud → :3010 e
+#     app.scenter.cloud → :8080 do host. Portas dos containers ficam
+#     expostas pra `localhost` apenas.
+#   • Restart `unless-stopped`: bate em crash, recupera no boot, mas
+#     respeita `docker compose down` (você manda parar, fica parado).
+#   • Migrations rodam no entrypoint do backend (`prisma migrate deploy`).
+#     Idempotente, sem race aqui porque é instância única.
+#
+# Para subir:
+#   docker compose up -d --build
+#   docker compose logs -f backend
+#
+# Para atualizar após `git pull`:
+#   docker compose up -d --build backend frontend
+#
+# Quando o destino virar k8s: cada `service` aqui mapeia 1-pra-1 num
+# Deployment + Service. `extra_hosts` some (banco vira service ou managed),
+# e `env_file` vira Secret.
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    image: scenter/backend:local
+    container_name: scenter-backend
+    restart: unless-stopped
+    env_file:
+      # `.env` tem os valores do dev local (Postgres/Redis em localhost).
+      # `.env.docker` (gitignored) sobrescreve só `DATABASE_URL` e `REDIS_URL`
+      # apontando pra `host.docker.internal` — assim o container alcança
+      # os serviços do host. Compose carrega na ordem e o segundo ganha.
+      - apps/backend/.env
+      - apps/backend/.env.docker
+    environment:
+      # Porta interna do container. Mapeamento externo (host:3010 → cont:3000)
+      # configurado em `ports` abaixo.
+      PORT: '3000'
+    extra_hosts:
+      # Linux: permite que `host.docker.internal` resolva pro gateway do
+      # host. Em macOS/Windows isso já vem automático.
+      - 'host.docker.internal:host-gateway'
+    ports:
+      # Mantém porta 3010 no host (mesma que o Cloudflare Tunnel já espera).
+      - '127.0.0.1:3010:3000'
+    healthcheck:
+      # /healthz não existe ainda no backend — quando criar, troca o curl.
+      # Por enquanto valida só que a porta responde.
+      # /api/health já existe no backend (src/index.ts), retorna 200 sem auth.
+      test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost:3000/api/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: apps/frontend/Dockerfile
+      args:
+        # URL pública da API — baked no bundle no build time. Pra mudar,
+        # rebuilda passando outro valor.
+        VITE_API_URL: ${VITE_API_URL:-https://api.scenter.cloud}
+    image: scenter/frontend:local
+    container_name: scenter-frontend
+    restart: unless-stopped
+    ports:
+      # Cloudflare Tunnel mapeia app.scenter.cloud → :8080 do host.
+      # 5174 fica livre pro vite dev rodar paralelamente quando você
+      # quiser hot-reload local.
+      - '127.0.0.1:8080:80'
+    healthcheck:
+      test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost/healthz']
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    depends_on:
+      backend:
+        condition: service_started

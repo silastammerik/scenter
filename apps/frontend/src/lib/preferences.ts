@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
 import { getStoredToken } from '@/lib/auth';
+import i18n from '@/i18n';
+import {
+  applyHreflangTags,
+  applyHtmlLang,
+  buildLocalePath,
+  localeFromPath,
+  persistLocale,
+  type Locale,
+} from '@/lib/locale';
+import { setActiveLocale } from '@/lib/router';
 
 export interface FontPreset {
   stack: string;
@@ -56,17 +66,37 @@ export const ACCENT_PRESETS: AccentPreset[] = [
   { hex: '#7c3aed', name: 'Violeta',   soft: 'rgba(124,58,237,.16)', hover: '#a78bfa' },
 ];
 
+export type VulnSeverity = 'critical' | 'high' | 'medium' | 'low';
+
 export interface UserPreferences {
   dark: boolean;
   accent: string;
   displayFont: string;
+  /** Override do feed "Atividade recente" (clampado pelo admin no backend). */
+  activityViewMaxCount?: number;
+  activityViewMaxDays?: number;
+  /** Severidades de vuln. nas quais o usuário quer ser notificado por email. */
+  vulnNotifySeverities?: VulnSeverity[];
+  /** Idioma — `pt-BR` (default) / `en` / `es`. Sincronizado com URL prefix
+   * e i18next.language. Ver `src/lib/locale.ts`. */
+  locale?: 'pt-BR' | 'en' | 'es';
+  /** Timestamp ISO da activity mais recente já vista no sininho. Persistido
+   *  server-side (cross-device), sem mirror em localStorage. */
+  notificationsLastSeenAt?: string;
+  /** Habilita notifications nativas do browser. Requer permission='granted'. */
+  notificationsBrowserEnabled?: boolean;
+  /** ISO do último digest disparado. Rate-limit 1×/dia. */
+  notificationsLastDigestAt?: string;
 }
 
 const DEFAULTS: UserPreferences = {
   dark: true,
   accent: '#f97316',
   displayFont: 'Lilita One',
+  vulnNotifySeverities: ['critical'],
 };
+
+const ALL_SEVERITIES: VulnSeverity[] = ['critical', 'high', 'medium', 'low'];
 
 const STORAGE_KEY = 'scenter:preferences:v1';
 
@@ -86,6 +116,9 @@ function loadFromStorage(): UserPreferences {
         typeof parsed.displayFont === 'string' && parsed.displayFont in FONT_PRESETS
           ? parsed.displayFont
           : DEFAULTS.displayFont,
+      vulnNotifySeverities: Array.isArray(parsed.vulnNotifySeverities)
+        ? (parsed.vulnNotifySeverities.filter((s) => ALL_SEVERITIES.includes(s as VulnSeverity)) as VulnSeverity[])
+        : DEFAULTS.vulnNotifySeverities,
     };
   } catch {
     return DEFAULTS;
@@ -122,6 +155,88 @@ export function applyAccent(hex: string): void {
   r.setProperty('--accent', p.hex);
   r.setProperty('--accent-2', p.hover);
   r.setProperty('--accent-soft', p.soft);
+}
+
+/**
+ * Aplica o brand accent (admin → `/api/brand`) no favicon + theme-color
+ * + CSS vars de fallback. Separado do `applyAccent` porque o favicon
+ * representa **a marca** (escolhida pelo dono do sCenter), não a
+ * preferência pessoal do usuário logado.
+ *
+ * Chamado:
+ *   - 1x no boot (App.tsx) — antes do user prefs hydratar
+ *   - Quando admin salva em /admin/brand
+ *
+ * Estratégia favicon: data URI inline em vez do /favicon.svg estático.
+ * Motivo: o SVG em /public não acessa CSS vars da página E é cacheado
+ * agressivamente pelo browser; data URI bypassa o cache e injeta as
+ * cores literais escolhidas no admin.
+ */
+export function applyBrand(brandAccent: string): void {
+  // Brand wins os CSS vars enquanto o user não tiver override pessoal.
+  // O useEffect do usePreferences vai reaplicar o accent do user depois
+  // se houver — comportamento intencional (UI pode ser personalizada,
+  // favicon/marca não).
+  const preset = ACCENT_PRESETS.find((a) => a.hex === brandAccent);
+  const accent = brandAccent;
+  const accent2 = preset?.hover ?? lighten(brandAccent, 0.12);
+  const soft = preset?.soft ?? rgbaSoft(brandAccent, 0.14);
+
+  const r = document.documentElement.style;
+  r.setProperty('--accent', accent);
+  r.setProperty('--accent-2', accent2);
+  r.setProperty('--accent-soft', soft);
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<defs><linearGradient id="g" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="${accent}"/><stop offset="1" stop-color="${accent2}"/></linearGradient></defs>
+<polygon points="16,2 28,9 28,23 16,30 4,23 4,9" fill="none" stroke="url(#g)" stroke-width="1.5"/>
+<polygon points="16,7 24,11.5 24,20.5 16,25 8,20.5 8,11.5" fill="none" stroke="url(#g)" stroke-width="1" opacity=".55"/>
+<circle cx="16" cy="16" r="2.2" fill="url(#g)"/>
+</svg>`;
+  const href = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+
+  let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (!link) {
+    link = document.createElement('link');
+    link.rel = 'icon';
+    link.type = 'image/svg+xml';
+    document.head.appendChild(link);
+  }
+  link.href = href;
+
+  let mask = document.querySelector<HTMLLinkElement>('link[rel="mask-icon"]');
+  if (!mask) {
+    mask = document.createElement('link');
+    mask.rel = 'mask-icon';
+    document.head.appendChild(mask);
+  }
+  mask.href = href;
+  mask.setAttribute('color', accent);
+
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+  if (meta) meta.content = accent;
+}
+
+/** Clareia um hex `#RRGGBB` em ~`amount` (0..1). Heurística simples
+ *  baseada em interpolar cada canal em direção a 255. Suficiente pra
+ *  derivar `accent-2` quando o brand accent não é um preset. */
+function lighten(hex: string, amount: number): string {
+  const m = hex.match(/^#([0-9a-f]{6})$/i);
+  if (!m || !m[1]) return hex;
+  const c = m[1];
+  const r = parseInt(c.slice(0, 2), 16);
+  const g = parseInt(c.slice(2, 4), 16);
+  const b = parseInt(c.slice(4, 6), 16);
+  const mix = (n: number) => Math.min(255, Math.round(n + (255 - n) * amount));
+  const hh = (n: number) => mix(n).toString(16).padStart(2, '0');
+  return `#${hh(r)}${hh(g)}${hh(b)}`;
+}
+
+function rgbaSoft(hex: string, alpha: number): string {
+  const m = hex.match(/^#([0-9a-f]{6})$/i);
+  if (!m || !m[1]) return `rgba(249,115,22,${alpha})`;
+  const c = m[1];
+  return `rgba(${parseInt(c.slice(0, 2), 16)},${parseInt(c.slice(2, 4), 16)},${parseInt(c.slice(4, 6), 16)},${alpha})`;
 }
 
 export function applyDisplayFont(name: string): void {
@@ -162,10 +277,15 @@ export function usePreferences(): UsePreferencesResult {
       .getPreferences()
       .then((server) => {
         setPrefs((prev) => {
+          const sameSeverities =
+            JSON.stringify(prev.vulnNotifySeverities ?? []) ===
+            JSON.stringify(server.vulnNotifySeverities ?? []);
           if (
             prev.dark === server.dark &&
             prev.accent === server.accent &&
-            prev.displayFont === server.displayFont
+            prev.displayFont === server.displayFont &&
+            prev.locale === server.locale &&
+            sameSeverities
           ) {
             return prev;
           }
@@ -184,6 +304,25 @@ export function usePreferences(): UsePreferencesResult {
   useEffect(() => {
     applyAccent(prefs.accent);
   }, [prefs.accent]);
+  // Sync locale do server (cross-device) → i18next + URL prefix. Roda
+  // depois do hydrate via /me/preferences. Se o usuário trocou idioma em
+  // outro device, este sync atualiza a sessão atual.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (!prefs.locale) return;
+    const next = prefs.locale as Locale;
+    if (i18n.language === next) return;
+    void i18n.changeLanguage(next);
+    persistLocale(next);
+    setActiveLocale(next);
+    applyHtmlLang(next);
+    const { rest } = localeFromPath(location.pathname);
+    const newPath = buildLocalePath(next, rest);
+    if (location.pathname !== newPath) {
+      history.replaceState(null, '', newPath);
+    }
+    applyHreflangTags(next, rest);
+  }, [prefs.locale]);
   useEffect(() => {
     applyDisplayFont(prefs.displayFont);
   }, [prefs.displayFont]);

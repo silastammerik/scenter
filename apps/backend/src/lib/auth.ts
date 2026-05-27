@@ -15,6 +15,8 @@ export interface JwtClaims {
   uid: number;
   email: string;
   role: UserRole;
+  /** Workspace dono do usuário — usado pra escopar TODA query tenant-aware. */
+  wid: number;
 }
 
 const BCRYPT_ROUNDS = 10;
@@ -34,10 +36,22 @@ export function signToken(claims: JwtClaims): string {
 export function verifyToken(token: string): JwtClaims | null {
   try {
     const decoded = jwt.verify(token, SECRET) as Partial<JwtClaims> & { iat?: number; exp?: number };
-    if (typeof decoded.uid !== 'number' || typeof decoded.email !== 'string' || typeof decoded.role !== 'string') {
+    if (
+      typeof decoded.uid !== 'number' ||
+      typeof decoded.email !== 'string' ||
+      typeof decoded.role !== 'string'
+    ) {
       return null;
     }
-    return { uid: decoded.uid, email: decoded.email, role: decoded.role as UserRole };
+    // wid pode estar ausente em tokens emitidos antes do multi-tenant. Cai
+    // pro workspace default (1) — válido enquanto só existe um.
+    const wid = typeof decoded.wid === 'number' ? decoded.wid : 1;
+    return {
+      uid: decoded.uid,
+      email: decoded.email,
+      role: decoded.role as UserRole,
+      wid,
+    };
   } catch {
     return null;
   }

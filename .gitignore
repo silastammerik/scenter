@@ -6,6 +6,7 @@ build/
 coverage/
 .env
 .env.local
+.env.docker
 *.log
 *.db
 *.db-journal
@@ -18,3 +19,13 @@ apps/backend/prisma/dev.db*
 apps/backend/uploads/
 *.tsbuildinfo
 .next/
+
+# Claude Code local config & worktrees (não versionar)
+.claude/
+.agents/
+skills-lock.json
+
+# Backups da migração sqlite → postgres
+apps/backend/prisma/migrations.sqlite.bak/
+apps/backend/prisma/schema.sqlite.prisma.bak
+*.bak

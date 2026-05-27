@@ -1,0 +1,302 @@
+{
+  "seo": {
+    "title": "sCenter — Know before your team that a Linux server is at risk",
+    "description": "Linux fleet monitor for SysAdmins and DevOps teams. Cross-references every host with NVD + CISA KEV, alerts on CPU/disk/backup and surfaces the critical CVE before the exploit. Optional modules for cPanel, Plesk and DirectAdmin. Free Pro trial."
+  },
+  "nav": {
+    "skip_to_content": "Skip to content",
+    "features": "Features",
+    "how": "How it works",
+    "security": "Security",
+    "pricing": "Pricing",
+    "docs": "Help",
+    "signin": "Sign in",
+    "create_account": "Create account"
+  },
+  "hero": {
+    "badge_new": "new",
+    "badge_text": "For SysAdmins and DevOps teams running Linux fleets",
+    "headline_l1": "Take back control",
+    "headline_l2_prefix": "of your",
+    "headline_l2_suffix": "Linux fleet.",
+    "subline": "One dashboard for the entire fleet: real-time CPU, disk and load, CVEs cross-referenced with NVD + CISA KEV, audited backups and alerts that fire before the incident. Stop logging into one server at a time to figure out what's going on.",
+    "modules_label": "optional modules",
+    "cta_create": "Create account — it's free",
+    "cta_signin": "Sign in",
+    "shortcut_hint": "agent installed in 30 seconds via curl",
+    "install_cmd_label": "install the agent on your server",
+    "install_cmd_copy": "Copy",
+    "install_cmd_copied": "Copied ✓",
+    "install_cmd_copy_aria": "Copy install command"
+  },
+  "hero_demo": {
+    "tab_url": "app.scenter.cloud/dashboard",
+    "status_all_ok": "All systems operational",
+    "nav": ["Dashboard", "Servers", "Vulnerab.", "Hardening", "Monitoring", "Alerts"],
+    "kpi_servers": "Servers",
+    "kpi_healthy": "Healthy",
+    "kpi_backups": "Alerts",
+    "kpi_delta_month": "+2 month",
+    "table_server": "Server",
+    "table_cpu": "CPU",
+    "table_ram": "RAM",
+    "table_backup": "Backup",
+    "table_backup_minutes": "{{minutes}}m ago",
+    "table_backup_hours": "{{hours}}h ago",
+    "table_backup_failed": "failed",
+    "backup_status_title": "Resource usage · 7 days",
+    "backup_success_rate": "98.4% success",
+    "activity": "Activity",
+    "activity_items": [
+      ["now", "ok", "Alert resolved · High load on srv-prod-02"],
+      ["3m", "info", "HTTP probe 200 · checkout.customer.com · 142ms"],
+      ["11m", "warn", "CVE-2024-9264 detected (KEV) · in 3 servers"],
+      ["27m", "crit", "Disk critical · srv-prod-14 · /var 92%"],
+      ["41m", "ok", "SSL cert renewed · 87 days to expiry"],
+      ["1h", "warn", "RAM 91% · srv-prod-09 · above threshold (90%)"],
+      ["3h", "ok", "Hardening applied · PermitRootLogin prohibit-password"]
+    ]
+  },
+  "problem": {
+    "eyebrow": "the problem",
+    "headline_l1_prefix": "You find out",
+    "headline_l1_em": "when it's too late",
+    "headline_l2_prefix": "—",
+    "headline_l2_em1": "the ticket",
+    "headline_l2_mid": "or",
+    "headline_l2_em2": "the customer",
+    "headline_l2_suffix": "tells you first.",
+    "body_prefix": "A critical CVE dropped 4 hours ago. Disk hit 95% at 3am. The backup didn't even run yesterday. Generic tools don't match vulnerabilities against your inventory, logs live in 8 places, and by the time the alert arrives the exploit is already running.",
+    "body_suffix": "sCenter flips that: it monitors, cross-references NVD + CISA KEV and tells you — before the incident becomes a problem.",
+    "bullets": [
+      ["CVE-2024-3094", "active on your kernel"],
+      ["srv-prod-14", "disk at 95%"],
+      ["srv-mail-01", "backup failed yesterday"],
+      ["12 alerts", "no recipient"]
+    ],
+    "terminal_path": "~/scenter",
+    "terminal_status": "pending incidents · you don't know yet",
+    "tabs": [
+      {
+        "id": "cves",
+        "label": "cves.md",
+        "body": "## Active CVEs in your inventory (NVD + CISA KEV)\n- CVE-2024-3094 · xz backdoor · srv-prod-02, srv-prod-09\n- CVE-2024-21626 · runc escape · srv-mail-01\n- CVE-2024-9264 · Grafana RCE · srv-prod-14\n\nPublic exploit: 3 of 3. Time to patch: ???"
+      },
+      {
+        "id": "recursos",
+        "label": "resources.txt",
+        "body": "srv-prod-14 → disk  95% · grew 12 GB in the last 24h\nsrv-prod-02 → load 18.4 · 4 vCPU · 3h over the limit\nsrv-mail-01 → RAM   91% · OOM on 2 processes\nsrv-prod-09 → agent offline for 47 min"
+      },
+      {
+        "id": "backups",
+        "label": "backups.csv",
+        "body": "srv-prod-02 → S3 Magalu · 12.4 GB · ok\nsrv-prod-14 → ?       · ?       · failed yesterday\nsrv-mail-01 → local  · 22 GB · no Object Lock\nsrv-prod-09 → B2      · no retention configured"
+      }
+    ]
+  },
+  "how": {
+    "eyebrow": "how it works",
+    "headline_l1": "Connect. Detect.",
+    "headline_l2": "Protect. Respond.",
+    "aside": "No panel reinstall. No data migration. sCenter reads what's already there, cross-references it with NVD + CISA KEV and tells you before the incident lands.",
+    "steps": [
+      {
+        "title": "Connect",
+        "body": "One curl, no token. The agent opens an approval code, you confirm in the dashboard and it's already sending data. Works on any Linux distro. If cPanel/WHM, Plesk Obsidian or DirectAdmin is present, the module is auto-detected and adds account inventory + backups.",
+        "cmd": "curl -fsSL https://api.scenter.cloud/agent/install.sh | sudo bash"
+      },
+      {
+        "title": "Detect",
+        "body": "Resources every 60s (CPU, RAM, disk, network, load), services and processes, HTTP/TCP/DNS/SSL/ICMP probes. All in one dashboard — you see the hot server and the failing service before the user files a ticket.",
+        "cmd": "fleet view · 90-day sparklines · 60s refresh"
+      },
+      {
+        "title": "Protect",
+        "body": "We cross-reference your inventory (kernel, packages, panel) with NVD + CISA KEV in real time. Only the CVEs that actually affect you appear — with severity, exploit status and a link to the fix. SSH, sysctl and fail2ban hardening with a button.",
+        "cmd": "CVEs filtered by inventory · ~30 hardening checks per server"
+      },
+      {
+        "title": "Respond",
+        "body": "13 alert rules with editable thresholds (workspace AND per-server). Browser notification when fired AND when resolved. Scheduled shell commands, server terminal in-browser, one-click WHM/Plesk login — all audited.",
+        "cmd": "live alerts via SSE · daily digest for old criticals"
+      }
+    ]
+  },
+  "security": {
+    "eyebrow": "security",
+    "headline_l1": "The critical CVE won't",
+    "headline_l2": "wait until you finish your coffee.",
+    "subline": "Generic feeds drown you in thousands of CVEs a day. sCenter cross-references NVD + CISA KEV against the kernel, packages and panel of each of your servers — and shows only what's active in your inventory, with severity, exploit status and a link to the fix. SSH/sysctl/fail2ban hardening lives in the same place.",
+    "pillars": [
+      {
+        "title": "CVE Monitor",
+        "body": "Continuous sync from NVD (Mitre) + CISA KEV (actively-exploited vulnerabilities) — refreshed on every feed heartbeat. We cross-check against OS, kernel, installed packages and panel versions — you only see CVEs that actually apply, with a link to the upstream advisory and severity.",
+        "metric": "5,000+ CVEs in catalog · continuous sync · filtered by inventory"
+      },
+      {
+        "title": "Hardening Audit",
+        "body": "Checklist over SSH (PermitRootLogin, MaxAuthTries, key-based auth), SSL/TLS, fail2ban, sysctl, pending updates. Fixes applicable directly from the UI.",
+        "metric": "~30 checks per server · re-audit in seconds"
+      },
+      {
+        "title": "Configurable Alerts",
+        "body": "13 ready rules (disk, RAM, load, agent offline, CVEs, hardening, updates…). Editable thresholds per workspace AND per server — a backup box can have a different limit than production. Browser notifications when fired/resolved.",
+        "metric": "editable thresholds · per-server override · daily digest"
+      }
+    ],
+    "audit_label": "audit · srv-prod-02",
+    "audit_score": "score 82/100",
+    "audit_checks": [
+      ["ok", "SSH PermitRootLogin = no"],
+      ["ok", "Key-based authentication (PubkeyAuthentication = yes)"],
+      ["warn", "MaxAuthTries = 6 · recommended ≤ 3"],
+      ["ok", "fail2ban active · 14 bans in last 24h"],
+      ["crit", "kernel 5.15.0 · CVE-2024-1086 (KEV) applies"],
+      ["ok", "Let's Encrypt cert valid · 78 days"],
+      ["warn", "12 security updates pending"],
+      ["ok", "sysctl net.ipv4.tcp_syncookies = 1"]
+    ]
+  },
+  "features": {
+    "eyebrow": "detect · protect · respond",
+    "headline_prefix": "Everything you need before it",
+    "headline_em": "becomes an incident",
+    "headline_suffix": "— in one screen.",
+    "items": [
+      { "title": "Resource monitoring", "body": "CPU, RAM, disk, network and load collected every 60s. Consolidated view across the whole fleet with sparklines. 90-day history." },
+      { "title": "Multi-protocol probes", "body": "HTTP, TCP, DNS, SSL expiry and ICMP via configurable outbound proxy. See a service dropping before the user does." },
+      { "title": "Real-time events", "body": "Server-Sent Events: alerts, root logins and backups arrive without polling, without F5. The dashboard reacts within the second." },
+      { "title": "CVE monitor", "body": "Continuous sync of NVD + CISA KEV cross-referenced with kernel, packages and panel. Only what affects your inventory appears — with link to the advisory and severity." },
+      { "title": "Actionable hardening", "body": "~30 SSH, SSL, sysctl and fail2ban checks per server. Fixes straight from the UI with confirmation. Re-audit in seconds." },
+      { "title": "Consolidated backups", "body": "Backup status across every server in a single view. Automatic 24h failure alerts." },
+      { "title": "Configurable alerts", "body": "13 ready rules with editable thresholds. Per-server override — a backup box can have a different limit than production. Notifies on both fire AND resolve." },
+      { "title": "Browser notifications", "body": "Native Notification API. Works with the tab in background. Daily digest for old criticals." },
+      { "title": "Scheduled commands", "body": "Shell scheduling via cron in the UI. Dry-run, full log, per-execution audit." }
+    ]
+  },
+  "showcase": {
+    "eyebrow": "in action",
+    "headline_l1": "See it",
+    "headline_em": "running",
+    "headline_l2": "before you install.",
+    "frame_monitoring": "app.scenter.cloud/monitoring",
+    "frame_alerts": "app.scenter.cloud/alerts",
+    "frame_vulns": "app.scenter.cloud/vulnerabilities",
+    "alerts_open_for": "open for {{age}}",
+    "alerts_status_crit": "critical",
+    "alerts_status_warn": "warning",
+    "vulns_sev_crit": "critical",
+    "vulns_sev_high": "high",
+    "blocks": [
+      {
+        "eyebrow": "monitoring",
+        "title": "Every server's resources in a single view",
+        "body": "CPU, RAM, disk and network traffic collected every 60s. Sparklines per server, sort by usage, filter by status. When something crosses the threshold it becomes an alert automatically — you don't have to open each server to check.",
+        "mockup": "monitoring"
+      },
+      {
+        "eyebrow": "open alerts",
+        "title": "What's broken RIGHT NOW",
+        "body": "Dedicated page for current state. Criticals at the top, oldest highlighted (+24h badge). Click leads to the server with context to fix it. Browser notification when fired — works with the tab in background.",
+        "mockup": "alerts"
+      },
+      {
+        "eyebrow": "vulnerabilities",
+        "title": "CVEs cross-checked against what you actually have",
+        "body": "Continuous sync of NVD + CISA KEV. We auto-match against kernel, packages and panel version — you only see what applies. KEV badge for active exploitation. Installed version × fix version side-by-side.",
+        "mockup": "vulnerabilities"
+      }
+    ]
+  },
+  "pricing": {
+    "eyebrow": "pricing",
+    "headline_l1": "Start free.",
+    "headline_l2": "Pay when you need more.",
+    "subline": "14-day Pro trial on every signup. Pay early to lock in, or let it expire and stay on Free.",
+    "currency_label": "BRL · payment via AbacatePay (card or PIX)",
+    "plans": [
+      {
+        "code": "free",
+        "name": "Free",
+        "price_cents": 0,
+        "price_label": "Free forever",
+        "highlight": "For getting started",
+        "features": [
+          "1 server",
+          "Monitoring (CPU, RAM, disk)",
+          "Agent + 60s heartbeat",
+          "Basic inventory"
+        ],
+        "cta": "Create free account"
+      },
+      {
+        "code": "pro",
+        "name": "Pro",
+        "price_cents": 9990,
+        "price_label": "/month",
+        "highlight": "14 days free on signup",
+        "badge": "Most popular",
+        "features": [
+          "Up to 20 servers",
+          "Everything in Free, plus:",
+          "Configurable alerts (workspace + per-server)",
+          "Browser notifications",
+          "CVE monitor (NVD + KEV)",
+          "Hardening audit + fixes",
+          "Scheduled shell commands",
+          "HTTP/TCP/DNS/SSL expiry probes",
+          "Consolidated backups"
+        ],
+        "cta": "Start trial"
+      },
+      {
+        "code": "founder",
+        "name": "Founder",
+        "price_cents": null,
+        "price_label": "By invitation",
+        "highlight": "Early adopters · lifetime",
+        "features": [
+          "Unlimited servers",
+          "All features (current and future)",
+          "No renewal · forever",
+          "Direct line to the founder",
+          "Vote on the roadmap"
+        ],
+        "cta": "Talk to us"
+      }
+    ]
+  },
+  "stack": {
+    "eyebrow": "technology",
+    "headline_l1": "Modern stack,",
+    "headline_l2": "no magic.",
+    "subline": "Built to be auditable, portable and fast. No gateway lock-in, no cloud lock-in, no bloated JavaScript.",
+    "items": [
+      { "k": "Agent", "v": "Pure Bash · zero exotic deps · runs on any Linux" },
+      { "k": "Backend", "v": "Express + Prisma + Postgres · strict TypeScript · BullMQ workers" },
+      { "k": "Frontend", "v": "React 19 + Vite + Tailwind 4 · SSR off, minimal app shell" },
+      { "k": "Real-time", "v": "Server-Sent Events · events arrive without polling" },
+      { "k": "i18n", "v": "pt-BR · en · es-419 · auto-detection" },
+      { "k": "Gateway", "v": "Adapter pattern · AbacatePay today, swap in 1 PR" }
+    ]
+  },
+  "cta": {
+    "headline_l1": "Stop guessing.",
+    "headline_l2": "Start seeing.",
+    "subline": "14 days free on Pro. No card required to start. Works on any Linux server — with optional modules for cPanel, Plesk and DirectAdmin.",
+    "create": "Create account",
+    "signin": "Sign in",
+    "copy_aria": "Copy"
+  },
+  "footer": {
+    "tagline": "Monitoring, security and backups for Linux servers. Optional modules for cPanel, Plesk and DirectAdmin. Made in Brazil.",
+    "version_label": "v{{version}} · app.scenter.cloud",
+    "cols": [
+      { "h": "Product", "items": ["Features", "Security", "Pricing", "Help"] },
+      { "h": "Company", "items": ["About", "Contact", "Status"] },
+      { "h": "Legal", "items": ["Terms", "Privacy"] }
+    ],
+    "legal_company": "© 2026 sCenter Tecnologia LTDA",
+    "legal_hosted": "Hosted in Brazil · São Paulo"
+  }
+}

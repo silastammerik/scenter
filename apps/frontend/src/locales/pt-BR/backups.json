@@ -1,0 +1,57 @@
+{
+  "header": {
+    "title": "Backups",
+    "subtitle": "Matriz consolidada · cPanel (Plesk e external em breve)",
+    "range_7": "últimos 7 dias",
+    "range_14": "últimos 14 dias",
+    "range_30": "últimos 30 dias",
+    "refresh": "Atualizar"
+  },
+  "kpi": {
+    "servers": "Servidores",
+    "with_backup": "Com backup",
+    "last_ok": "Último ok",
+    "failing": "Falhando",
+    "late": "Atrasado"
+  },
+  "heatmap": {
+    "title": "Mapa de calor · {{days}} dias (UTC)",
+    "loading": "carregando…",
+    "no_servers": "Sem servidores cadastrados.",
+    "no_collection": "sem coleta"
+  },
+  "status_label": {
+    "ok": "sucesso",
+    "partial": "parcial",
+    "fail": "falhou",
+    "late": "atrasado",
+    "unknown": "sem dado",
+    "na": "n/d"
+  },
+  "table": {
+    "server": "Servidor",
+    "source": "Source",
+    "last": "Último",
+    "status": "Status",
+    "size": "Tamanho",
+    "items": "Itens",
+    "destinations": "Destinos",
+    "no_collection": "sem coleta",
+    "destinations_count_one": "{{count}} destino",
+    "destinations_count_other": "{{count}} destinos"
+  },
+  "panel": {
+    "title": "Status de backup · últimos 7 dias",
+    "loading": "carregando…",
+    "empty": "Nenhum backup registrado ainda. Backups aparecem aqui automaticamente quando o agent coletar dados do cPanel nativo ou do JetBackup nos servidores monitorados.",
+    "legend_success": "sucesso",
+    "legend_fail": "falha",
+    "stat_success_avg": "Sucesso médio",
+    "stat_total_size": "Tamanho total",
+    "stat_last_run": "Última coleta",
+    "rel_min": "há {{n}} min",
+    "rel_hour": "há {{n}}h",
+    "rel_day": "há {{n}}d",
+    "weekdays": ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"]
+  }
+}
