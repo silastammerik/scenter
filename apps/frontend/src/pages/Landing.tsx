@@ -1061,6 +1061,26 @@ function Hero({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void
             {t('hero.cta_signin')}
           </Btn>
         </div>
+
+        {/* Curl install — compacto, single-line, logo abaixo dos CTAs pra
+            ficar visível na 1ª dobra sem competir com o headline. */}
+        <div className="mt-5 flex justify-center">
+          <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-md border hairline font-mono text-[12px] text-zinc-300 bg-white/[.03] max-w-full">
+            <span className="text-[color:var(--accent)] shrink-0 select-none">$</span>
+            <code className="truncate whitespace-nowrap overflow-x-auto">
+              {HERO_INSTALL_CMD}
+            </code>
+            <button
+              type="button"
+              className="opacity-70 hover:opacity-100 ml-1 shrink-0 inline-flex items-center gap-1 text-[11px]"
+              aria-label={t('hero.install_cmd_copy_aria') ?? 'Copy'}
+              onClick={onCopy}
+            >
+              <I.Copy size={11} />
+              <span>{copied ? t('hero.install_cmd_copied') : t('hero.install_cmd_copy')}</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* HeroDashboard "peekando" — sobe pra cima do "fold" sem virar topo. */}
@@ -1068,31 +1088,10 @@ function Hero({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void
         <HeroDashboard />
       </div>
 
-      {/* Curl + módulos opcionais — embaixo do mockup. Quem rolou um pouco
-          já se interessou e quer detalhe técnico (curl) + cobertura (logos). */}
+      {/* Módulos opcionais — embaixo do mockup, sinaliza cobertura sem
+          desviar do headline na 1ª dobra. */}
       <div className="relative max-w-6xl mx-auto px-6 pb-20 text-center">
-        <div className="flex flex-col items-center gap-2">
-          <span className="text-[11px] font-mono uppercase tracking-[.2em] text-zinc-500">
-            {t('hero.install_cmd_label')}
-          </span>
-          <div className="inline-flex items-center gap-3 px-3.5 py-2.5 rounded-md border hairline font-mono text-[12px] md:text-[13px] text-zinc-300 bg-white/[.03] max-w-full">
-            <span className="text-[color:var(--accent)] shrink-0 select-none">$</span>
-            <code className="truncate whitespace-nowrap overflow-x-auto">
-              {HERO_INSTALL_CMD}
-            </code>
-            <button
-              type="button"
-              className="opacity-70 hover:opacity-100 ml-1 shrink-0 inline-flex items-center gap-1 text-[11.5px]"
-              aria-label={t('hero.install_cmd_copy_aria') ?? 'Copy'}
-              onClick={onCopy}
-            >
-              <I.Copy size={12} />
-              <span>{copied ? t('hero.install_cmd_copied') : t('hero.install_cmd_copy')}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="mt-8 flex flex-col items-center gap-3">
+        <div className="flex flex-col items-center gap-3">
           <span className="text-[11px] font-mono uppercase tracking-[.2em] text-zinc-500">
             {t('hero.modules_label')}
           </span>
