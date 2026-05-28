@@ -16,9 +16,9 @@
   "hero": {
     "badge_new": "novo",
     "badge_text": "Para SysAdmins e times DevOps com fleet Linux",
-    "headline_l1": "Retome o controle",
-    "headline_l2_prefix": "de seus",
-    "headline_l2_suffix": "servidores.",
+    "headline_l1": "Retome o",
+    "headline_l2_prefix": "controle",
+    "headline_l2_suffix": "de seus servidores.",
     "subline": "Um painel pra toda a frota: CPU, disco e load em tempo real, CVEs cruzadas com NVD + CISA KEV, backups auditados e alertas que disparam antes do incidente. Chega de logar servidor a servidor pra saber o que está acontecendo.",
     "modules_label": "módulos opcionais",
     "cta_create": "Criar conta — é grátis",

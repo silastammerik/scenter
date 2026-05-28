@@ -68,30 +68,30 @@
     letter-spacing="0.5"
   >PARA SYSADMINS E TIMES DEVOPS</text>
 
-  <!-- Headline principal — 'Retome o controle' -->
+  <!-- Headline linha 1 — 'Retome o' (branco) + 'controle' (accent cyan) -->
   <text
     x="600"
     y="290"
     font-family="ui-sans-serif, system-ui, -apple-system, sans-serif"
     font-size="76"
     font-weight="800"
-    fill="#fafafa"
     text-anchor="middle"
     letter-spacing="-2"
-  >Retome o controle</text>
+  >
+    <tspan fill="#fafafa">Retome o </tspan><tspan fill="#22d3ee">controle</tspan>
+  </text>
 
-  <!-- Headline linha 2 — com 'da sua' em accent -->
+  <!-- Headline linha 2 — 'de seus servidores.' (branco) -->
   <text
     x="600"
     y="380"
     font-family="ui-sans-serif, system-ui, -apple-system, sans-serif"
     font-size="76"
     font-weight="800"
+    fill="#fafafa"
     text-anchor="middle"
     letter-spacing="-2"
-  >
-    <tspan fill="#22d3ee">de seus </tspan><tspan fill="#fafafa">servidores.</tspan>
-  </text>
+  >de seus servidores.</text>
 
   <!-- Subline -->
   <text
