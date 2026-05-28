@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
+import { useAuth } from '@/lib/AuthContext';
 import i18n from '@/i18n';
 import {
   applyHreflangTags,
@@ -264,14 +265,21 @@ export interface UsePreferencesResult {
 export function usePreferences(): UsePreferencesResult {
   const [prefs, setPrefs] = useState<UserPreferences>(() => loadFromStorage());
   const serverHydrated = useRef(false);
+  const { user } = useAuth();
 
-  // Pull server prefs once. Antes da Fase B (cookie HttpOnly) checávamos
-  // getStoredToken() pra evitar uma 401 em visitante anônimo. Agora o
-  // token vive em cookie e getStoredToken() sempre retorna null pra
-  // usuários novos — então tentamos direto e ignoramos 401 (silenciosa
-  // via onUnauthorized no api.ts).
+  // Pull server prefs UMA VEZ por sessão, SÓ quando o user está autenticado
+  // de fato (AuthContext.user existe).
+  //
+  // Histórico: antes da Fase B (cookie HttpOnly) checávamos getStoredToken()
+  // — quebrou quando token virou cookie. Tentar bater no servidor sempre
+  // funcionava pra sync de logado, mas em visitante anônimo gerava 401 sem
+  // problema. PORÉM: se o servidor tem prefs antigas com `dark: false`
+  // (default antigo de quando criamos o user), elas sobrescreviam o local
+  // dark do user — Login aparecia light mesmo o user estando em dark no
+  // Dashboard. Solução: só sincroniza quando user está logado de verdade.
   useEffect(() => {
     if (typeof window === 'undefined') return;
+    if (!user) return;
     if (serverHydrated.current) return;
     serverHydrated.current = true;
     void api
@@ -297,7 +305,7 @@ export function usePreferences(): UsePreferencesResult {
       .catch(() => {
         // 401 already handled in api.ts; other errors fall back to local.
       });
-  }, []);
+  }, [user]);
 
   useEffect(() => {
     applyTheme(prefs.dark);
