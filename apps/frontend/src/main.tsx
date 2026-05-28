@@ -12,6 +12,35 @@ import {
   detectInitialLocale,
   localeFromPath,
 } from '@/lib/locale';
+import { applyTheme, applyAccent, applyDisplayFont } from '@/lib/preferences';
+
+// Boot SÍNCRONO do tema — antes do React montar. Sem isso o primeiro
+// paint usa CSS default (sem html.dark/html.light), e componentes como
+// Login que dependem de surface-1 / bg-dots pra contraste piscam light
+// por ~1 frame até o useEffect de usePreferences rodar.
+//
+// Não-bloqueante: lê localStorage direto na chave conhecida e cai pro
+// default dark se vazio/invalid. usePreferences depois confirma com
+// servidor e re-aplica se necessário (mesmo tema → no-op).
+if (typeof window !== 'undefined') {
+  let dark = true;
+  let accent = '#f97316';
+  let displayFont = 'Lilita One';
+  try {
+    const raw = localStorage.getItem('scenter:preferences:v1');
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (typeof p?.dark === 'boolean') dark = p.dark;
+      if (typeof p?.accent === 'string') accent = p.accent;
+      if (typeof p?.displayFont === 'string') displayFont = p.displayFont;
+    }
+  } catch {
+    // localStorage indisponível (private mode etc.) — usa defaults
+  }
+  applyTheme(dark);
+  applyAccent(accent);
+  applyDisplayFont(displayFont);
+}
 
 // Antes do React montar: URL é única (idioma não aparece), mas links
 // legados com prefixo (`/pt-br/...`, `/en/...`, `/es/...`) continuam

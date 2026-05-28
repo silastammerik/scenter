@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '@/lib/api';
-import { getStoredToken } from '@/lib/auth';
 import i18n from '@/i18n';
 import {
   applyHreflangTags,
@@ -266,11 +265,13 @@ export function usePreferences(): UsePreferencesResult {
   const [prefs, setPrefs] = useState<UserPreferences>(() => loadFromStorage());
   const serverHydrated = useRef(false);
 
-  // Pull server prefs once when an auth token exists. If they don't agree
-  // with localStorage, server wins (other devices may have updated it).
+  // Pull server prefs once. Antes da Fase B (cookie HttpOnly) checávamos
+  // getStoredToken() pra evitar uma 401 em visitante anônimo. Agora o
+  // token vive em cookie e getStoredToken() sempre retorna null pra
+  // usuários novos — então tentamos direto e ignoramos 401 (silenciosa
+  // via onUnauthorized no api.ts).
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (!getStoredToken()) return;
     if (serverHydrated.current) return;
     serverHydrated.current = true;
     void api
@@ -332,11 +333,10 @@ export function usePreferences(): UsePreferencesResult {
       setPrefs((prev) => {
         const next = { ...prev, [key]: value };
         saveToStorage(next);
-        // Fire-and-forget: server PATCH is best-effort. If it fails the next
-        // page load still has the local copy and re-pulls server on hydrate.
-        if (getStoredToken()) {
-          void api.updatePreferences({ [key]: value }).catch(() => undefined);
-        }
+        // Fire-and-forget: server PATCH is best-effort. Visitante anônimo
+        // ganha 401 silencioso (api.ts trata onUnauthorized). Usuário logado
+        // (Bearer OU cookie HttpOnly) sincroniza cross-device.
+        void api.updatePreferences({ [key]: value }).catch(() => undefined);
         return next;
       });
     },
@@ -346,9 +346,8 @@ export function usePreferences(): UsePreferencesResult {
   const reset = useCallback(() => {
     setPrefs(DEFAULTS);
     saveToStorage(DEFAULTS);
-    if (getStoredToken()) {
-      void api.updatePreferences(DEFAULTS).catch(() => undefined);
-    }
+    // Mesmo trato do setPref — 401 silencioso pra visitante anônimo.
+    void api.updatePreferences(DEFAULTS).catch(() => undefined);
   }, []);
 
   return { prefs, setPref, reset };
