@@ -996,7 +996,117 @@ function LandingNav({ theme, setTheme, onEnter, onSignup }: { theme: Theme; setT
 
 export const HERO_INSTALL_CMD = 'curl -fsSL https://api.scenter.cloud/agent/install.sh | sudo bash';
 
+// ── HERO ATIVO: Variante B (compact, mockup peekando) ────────────────
+//
+// Texto enxuto no topo → CTAs → mockup com padding apertado (aparece já
+// na 1ª dobra) → curl + módulos opcionais embaixo.
+//
+// Pra reverter pra Variante A (layout legado: tudo centralizado, mockup
+// só após scroll), troque `<Hero ... />` por `<HeroLegacyA ... />` no
+// componente <Landing> abaixo. A função HeroLegacyA está logo em seguida,
+// exportada (não-renderizada) só pra ficar disponível como rollback rápido.
 function Hero({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void }) {
+  const { t } = useTranslation('landing');
+  const [copied, setCopied] = useState(false);
+  const onCopy = () => {
+    void navigator.clipboard.writeText(HERO_INSTALL_CMD);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1600);
+  };
+  return (
+    <section className="relative overflow-hidden">
+      <div className="absolute inset-0 bg-dots opacity-60 pointer-events-none" />
+      <div
+        className="absolute -top-40 left-1/2 -translate-x-1/2 w-[1100px] h-[600px] blur-[140px] opacity-30 pointer-events-none"
+        style={{ background: 'radial-gradient(closest-side, var(--accent), transparent 70%)' }}
+      />
+
+      {/* Topo: texto compacto + CTAs. Padding reduzido pro mockup peekar. */}
+      <div className="relative max-w-6xl mx-auto px-6 pt-16 pb-6 text-center">
+        <a
+          href="#precos"
+          className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border hairline text-[12px] text-zinc-400 hover:text-zinc-200 mb-6 bg-white/[.02]"
+        >
+          <Badge tone="accent">{t('hero.badge_new')}</Badge>
+          <span>{t('hero.badge_text')}</span>
+          <I.ArrowR size={11} />
+        </a>
+
+        <h1 className="display leading-[.95] text-[40px] md:text-[60px]">
+          {t('hero.headline_l1')}
+          <br />
+          <span style={{ color: 'var(--accent)' }}>{t('hero.headline_l2_prefix')}</span>{' '}
+          {t('hero.headline_l2_suffix')}
+        </h1>
+
+        <p className="mt-5 text-zinc-400 text-[16px] md:text-[17px] max-w-2xl mx-auto leading-relaxed">
+          {t('hero.subline')}
+        </p>
+
+        <div className="mt-6 flex flex-wrap justify-center items-center gap-3">
+          <Btn variant="primary" size="lg" onClick={onSignup}>
+            {t('hero.cta_create')} <I.ArrowR size={14} />
+          </Btn>
+          <Btn variant="outline" size="lg" onClick={onEnter}>
+            {t('hero.cta_signin')}
+          </Btn>
+        </div>
+      </div>
+
+      {/* HeroDashboard "peekando" — sobe pra cima do "fold" sem virar topo. */}
+      <div className="relative max-w-6xl mx-auto px-6 pb-12 -mt-2">
+        <HeroDashboard />
+      </div>
+
+      {/* Curl + módulos opcionais — embaixo do mockup. Quem rolou um pouco
+          já se interessou e quer detalhe técnico (curl) + cobertura (logos). */}
+      <div className="relative max-w-6xl mx-auto px-6 pb-20 text-center">
+        <div className="flex flex-col items-center gap-2">
+          <span className="text-[11px] font-mono uppercase tracking-[.2em] text-zinc-500">
+            {t('hero.install_cmd_label')}
+          </span>
+          <div className="inline-flex items-center gap-3 px-3.5 py-2.5 rounded-md border hairline font-mono text-[12px] md:text-[13px] text-zinc-300 bg-white/[.03] max-w-full">
+            <span className="text-[color:var(--accent)] shrink-0 select-none">$</span>
+            <code className="truncate whitespace-nowrap overflow-x-auto">
+              {HERO_INSTALL_CMD}
+            </code>
+            <button
+              type="button"
+              className="opacity-70 hover:opacity-100 ml-1 shrink-0 inline-flex items-center gap-1 text-[11.5px]"
+              aria-label={t('hero.install_cmd_copy_aria') ?? 'Copy'}
+              onClick={onCopy}
+            >
+              <I.Copy size={12} />
+              <span>{copied ? t('hero.install_cmd_copied') : t('hero.install_cmd_copy')}</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-8 flex flex-col items-center gap-3">
+          <span className="text-[11px] font-mono uppercase tracking-[.2em] text-zinc-500">
+            {t('hero.modules_label')}
+          </span>
+          <div className="flex items-center justify-center gap-3 flex-wrap">
+            <PanelBrandLogo kind="cpanel" />
+            <PanelBrandLogo kind="plesk" />
+            <PanelBrandLogo kind="directadmin" />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ── HERO LEGADO: Variante A (rollback rápido) ────────────────────────
+//
+// Versão anterior ao slice de marketing #29 — tudo centralizado, mockup
+// só aparece após scroll. Exportada (mas não importada por ninguém) só
+// pra TS não reclamar de função não-usada e pra ficar disponível como
+// rollback: basta trocar `<Hero ... />` por `<HeroLegacyA ... />` na
+// função <Landing>.
+//
+// NÃO REMOVER sem alinhamento — é o "ctrl+z" do hero.
+export function HeroLegacyA({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void }) {
   const { t } = useTranslation('landing');
   const [copied, setCopied] = useState(false);
   const onCopy = () => {
@@ -1033,9 +1143,6 @@ function Hero({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void
           {t('hero.subline')}
         </p>
 
-        {/* Comando de instalação tokenless — logo abaixo da subline.
-            Usuário copia, roda no servidor, agent abre device-code e
-            pede aprovação no dashboard. */}
         <div className="mt-7 flex flex-col items-center gap-2">
           <span className="text-[11px] font-mono uppercase tracking-[.2em] text-zinc-500">
             {t('hero.install_cmd_label')}
@@ -1066,8 +1173,6 @@ function Hero({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void
           </Btn>
         </div>
 
-        {/* Strip de "módulos opcionais" — logos OFICIAIS das marcas em
-            containers brancos uniformes (funciona em dark/light). */}
         <div className="mt-10 flex flex-col items-center gap-3">
           <span className="text-[11px] font-mono uppercase tracking-[.2em] text-zinc-500">
             {t('hero.modules_label')}
