@@ -1,6 +1,6 @@
 {
   "seo": {
-    "title": "sCenter — Know before your team that a Linux server is at risk",
+    "title": "sCenter — Take back control of your Linux fleet",
     "description": "Linux fleet monitor for SysAdmins and DevOps teams. Cross-references every host with NVD + CISA KEV, alerts on CPU/disk/backup and surfaces the critical CVE before the exploit. Optional modules for cPanel, Plesk and DirectAdmin. Free Pro trial."
   },
   "nav": {
