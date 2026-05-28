@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { AuthResponse, UserDTO } from '@repo/types';
 import { api, onUnauthorized } from '@/lib/api';
-import { clearAuth, getStoredToken, getStoredUser, storeAuth } from '@/lib/auth';
+import { clearAuth, getStoredUser, storeAuth } from '@/lib/auth';
 
 interface AuthState {
   user: UserDTO | null;
@@ -30,9 +30,17 @@ const AuthCtx = createContext<AuthState | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   // Optimistic boot: trust the cached user immediately, then call /me to
-  // confirm. If /me fails, the 401 handler clears state.
+  // confirm. Se /me falhar, o 401 handler limpa o estado.
+  //
+  // Fase B: a fonte real de verdade da sessão é o cookie HttpOnly
+  // (browser cuida sozinho). Mantemos o cache do user em localStorage
+  // só pra evitar o flash de tela vazia no boot — sem o cache, antes
+  // do /me responder o usuário veria a landing por 100-500ms.
   const [user, setUser] = useState<UserDTO | null>(() => getStoredUser());
-  const [loading, setLoading] = useState<boolean>(() => !!getStoredToken());
+  // Sempre considera "loading" no boot pra dar chance ao /me/refresh
+  // confirmar o cookie. Cookies HttpOnly não dá pra "checar" do JS;
+  // a única forma de saber é tentar uma chamada autenticada.
+  const [loading, setLoading] = useState<boolean>(true);
 
   // Wire 401 handler so any failed authenticated call wipes the session.
   useEffect(() => {
@@ -42,27 +50,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  // Validate cached token once on mount.
+  // Boot: chama /me. Se 401, o request() em api.ts já tenta /refresh
+  // automaticamente antes de jogar pro onUnauthorized — então aqui não
+  // precisamos de lógica especial. Se voltar user, ele é confiável.
   useEffect(() => {
-    const token = getStoredToken();
-    if (!token) {
-      setLoading(false);
-      return;
-    }
     let cancelled = false;
     void api
       .me()
       .then((u) => {
         if (cancelled) return;
         setUser(u);
-        // Refresh stored user so localStorage and server agree.
-        const stored = getStoredUser();
-        if (stored && stored.id === u.id) {
-          storeAuth({ token, user: u });
-        }
+        // NOTA: não atualizo o token no cache aqui — o SSE (EventSource)
+        // ainda usa getStoredToken() pra montar a query string. Sobrescrever
+        // com '' quebraria o stream. O token legado segue válido até expirar.
       })
       .catch(() => {
-        // Already handled by onUnauthorized → state cleared.
+        // 401 → onUnauthorized já zerou. Outros erros (network etc):
+        // mantém user do cache mas marca loading=false pra app não travar.
       })
       .finally(() => {
         if (!cancelled) setLoading(false);

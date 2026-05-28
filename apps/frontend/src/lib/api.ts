@@ -129,10 +129,40 @@ export function onUnauthorized(h: UnauthorizedHandler): () => void {
   };
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+// Refresh token rotation — chamada ao /api/auth/refresh. Usa um único
+// promise em flight pra evitar várias rotas batendo ao mesmo tempo
+// quando o access expira (thundering herd).
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function tryRefresh(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch(`${BASE}/api/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Accept-Language': i18n.language || 'pt-BR' },
+      });
+      return res.ok;
+    } catch {
+      return false;
+    } finally {
+      // Libera a próxima tentativa só depois desta resolver.
+      setTimeout(() => {
+        refreshInFlight = null;
+      }, 0);
+    }
+  })();
+  return refreshInFlight;
+}
+
+async function doFetch(path: string, init?: RequestInit): Promise<Response> {
+  // Token Bearer ainda enviado por compat (curl/legacy/API keys). Para
+  // sessões de browser o cookie HttpOnly já cobre via `credentials`.
   const token = getStoredToken();
-  const res = await fetch(`${BASE}${path}`, {
+  return fetch(`${BASE}${path}`, {
     ...init,
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
       // Locale ativa do i18next vai como Accept-Language. Backend usa
@@ -143,9 +173,26 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
       ...(init?.headers ?? {}),
     },
   });
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res = await doFetch(path, init);
+
+  // Cookie de access expirado? Tenta 1 refresh, depois 1 retry. Nunca
+  // refresh na própria rota /refresh ou /logout pra evitar loop.
+  if (
+    res.status === 401 &&
+    !path.startsWith('/api/auth/refresh') &&
+    !path.startsWith('/api/auth/logout')
+  ) {
+    const refreshed = await tryRefresh();
+    if (refreshed) {
+      res = await doFetch(path, init);
+    }
+  }
+
   if (res.status === 401) {
-    // Token rejected (expired or invalid). Wipe local state and let
-    // listeners (AuthProvider) bring up the login screen.
+    // Refresh falhou (ou nem tentamos). Estado de auth foi pro lixo.
     clearAuth();
     for (const h of onUnauthorizedHandlers) h();
   }
@@ -731,6 +778,7 @@ export const api = {
     const token = getStoredToken();
     const res = await fetch(`${BASE}/api/admin/ai/chat/stream`, {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),

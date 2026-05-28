@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import type { UserRole } from '@repo/types';
-import { verifyToken, type JwtClaims } from '@/lib/auth';
+import { verifyAccessToken, verifyToken, type JwtClaims } from '@/lib/auth';
+import { COOKIE_ACCESS } from '@/lib/cookies';
 import { HttpError } from '@/lib/errors';
 
 declare global {
@@ -25,14 +26,32 @@ class ForbiddenError extends HttpError {
 }
 
 /**
- * Validates the `Authorization: Bearer <token>` header and populates
- * `req.user`. Use on routes that require a logged-in user.
+ * Valida o token e popula `req.user`. Aceita 3 fontes, nessa ordem:
+ *   1. Cookie sct_access (Fase B, HttpOnly) — preferido
+ *   2. Authorization: Bearer <token> (legacy / API keys curl)
+ *
+ * Access tokens novos (kind:'access') passam por verifyAccessToken.
+ * Tokens legados (sem kind) caem no verifyToken pra compat durante
+ * a transição.
  */
 export function requireAuth(req: Request, _res: Response, next: NextFunction): void {
+  // 1. Cookie HttpOnly (preferido, Fase B)
+  const cookieToken = req.cookies?.[COOKIE_ACCESS];
+  if (typeof cookieToken === 'string' && cookieToken.length > 0) {
+    const access = verifyAccessToken(cookieToken);
+    if (access) {
+      req.user = { uid: access.uid, email: access.email, role: access.role, wid: access.wid };
+      next();
+      return;
+    }
+    // cookie presente mas inválido — fall through pra tentar Bearer
+  }
+
+  // 2. Authorization Bearer (legacy / curl)
   const auth = req.headers.authorization ?? '';
   const m = /^Bearer\s+(.+)$/i.exec(auth);
   if (!m) {
-    next(new UnauthorizedError('header Authorization ausente ou mal-formado'));
+    next(new UnauthorizedError('autenticação ausente'));
     return;
   }
   const claims = verifyToken(m[1]!);

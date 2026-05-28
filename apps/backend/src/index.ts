@@ -1,4 +1,5 @@
 import express from 'express';
+import cookieParser from 'cookie-parser';
 import { createBullBoard } from '@bull-board/api';
 import { BullMQAdapter } from '@bull-board/api/bullMQAdapter';
 import { ExpressAdapter } from '@bull-board/express';
@@ -73,6 +74,9 @@ app.use(
 // pacotes pode passar de 1MB). Default do body-parser é 100KB — aumentamos
 // pra 10MB pra absorver isso com folga.
 app.use(express.json({ limit: '10mb' }));
+// Cookie parser pra Fase B (sct_access + sct_refresh em cookies HttpOnly).
+// Não precisa de secret pra cookies não-signed.
+app.use(cookieParser());
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok' });

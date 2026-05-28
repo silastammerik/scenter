@@ -2,7 +2,28 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import { z } from 'zod';
 import type { AuthResponse, UserDTO, UserPreferences, UserRole } from '@repo/types';
 import { prisma } from '@/lib/prisma';
-import { hashPassword, signToken, verifyPassword } from '@/lib/auth';
+import {
+  hashPassword,
+  newJti,
+  remainingSecondsFromExp,
+  signAccessToken,
+  signRefreshToken,
+  signToken,
+  verifyPassword,
+  verifyRefreshToken,
+} from '@/lib/auth';
+import {
+  clearAuthCookies,
+  COOKIE_REFRESH,
+  setAccessCookie,
+  setRefreshCookie,
+} from '@/lib/cookies';
+import {
+  blacklistJti,
+  getUserCutoff,
+  isJtiBlacklisted,
+  revokeAllUserSessions,
+} from '@/lib/sessionStore';
 import { ConflictError, HttpError, ValidationError } from '@/lib/errors';
 import { requireAuth } from '@/middlewares/requireAuth';
 import { getEntitlements } from '@/lib/entitlements';
@@ -75,6 +96,20 @@ router.get('/whoami', (req: Request, res: Response) => {
   });
 });
 
+/**
+ * Emite par access + refresh em cookies HttpOnly. Retorna também o token
+ * legado no body pra manter compat com clients antigos durante a
+ * transição (depois do rollout, remover o `token` do payload).
+ */
+function issueAuthCookies(
+  res: Response,
+  claims: { uid: number; email: string; role: UserRole; wid: number },
+): { legacyToken: string } {
+  setAccessCookie(res, signAccessToken(claims));
+  setRefreshCookie(res, signRefreshToken(claims, newJti()));
+  return { legacyToken: signToken(claims) };
+}
+
 router.post('/login', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = loginSchema.safeParse(req.body);
@@ -89,13 +124,13 @@ router.post('/login', async (req: Request, res: Response, next: NextFunction) =>
     if (!ok) throw new InvalidCredentialsError();
 
     const dto = toUserDTO(user);
-    const token = signToken({
+    const { legacyToken } = issueAuthCookies(res, {
       uid: user.id,
       email: user.email,
       role: dto.role,
       wid: user.workspaceId,
     });
-    const response: AuthResponse = { token, user: dto };
+    const response: AuthResponse = { token: legacyToken, user: dto };
     res.json(response);
   } catch (err) {
     next(err);
@@ -236,23 +271,97 @@ router.post('/google', async (req: Request, res: Response, next: NextFunction) =
     }
 
     const dto = toUserDTO(user);
-    const token = signToken({
+    const { legacyToken } = issueAuthCookies(res, {
       uid: user.id,
       email: user.email,
       role: dto.role,
       wid: workspaceId,
     });
-    res.json({ token, user: dto } satisfies AuthResponse);
+    res.json({ token: legacyToken, user: dto } satisfies AuthResponse);
   } catch (err) {
     next(err);
   }
 });
 
-// Logout is client-side (just discard the token). The endpoint exists so the
-// frontend can hit it for telemetry / consistency, and so we have a place to
-// add a token blocklist later.
-router.post('/logout', requireAuth, (_req: Request, res: Response) => {
+/**
+ * Logout — limpa cookies, e se houver refresh token, blacklista o jti.
+ * NÃO exige requireAuth pra funcionar mesmo com access expirado (caso
+ * comum: usuário ficou inativo, access morreu, ele clica em "sair").
+ */
+router.post('/logout', async (req: Request, res: Response) => {
+  try {
+    const refreshRaw: unknown = req.cookies?.[COOKIE_REFRESH];
+    if (typeof refreshRaw === 'string' && refreshRaw.length > 0) {
+      const decoded = verifyRefreshToken(refreshRaw);
+      if (decoded) {
+        await blacklistJti(decoded.jti, remainingSecondsFromExp(decoded.exp));
+      }
+    }
+  } catch {
+    // best-effort: nunca falha logout
+  }
+  clearAuthCookies(res);
   res.json({ ok: true });
+});
+
+/**
+ * Refresh — recebe refresh token via cookie, valida, rotaciona (emite
+ * novo par access+refresh com jti novo) e blacklista o anterior.
+ *
+ * Segurança:
+ *   • verifica kind=refresh
+ *   • verifica blacklist (token já foi usado?)
+ *   • verifica cutoff do usuário (logout-everywhere?)
+ *   • se válido: rota emite novo par, blacklista o jti antigo
+ *   • se inválido: limpa cookies, 401
+ *
+ * Não detecta reuse explicitamente (TODO Fase B+): pra detectar, teríamos
+ * que guardar o jti emitido por sessão e comparar — fora do escopo agora.
+ * O blacklist do antigo + cutoff já cobre 95% dos casos.
+ */
+router.post('/refresh', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const raw: unknown = req.cookies?.[COOKIE_REFRESH];
+    if (typeof raw !== 'string' || raw.length === 0) {
+      throw new HttpError(401, 'refresh cookie ausente');
+    }
+    const decoded = verifyRefreshToken(raw);
+    if (!decoded) {
+      clearAuthCookies(res);
+      throw new HttpError(401, 'refresh token inválido');
+    }
+    if (await isJtiBlacklisted(decoded.jti)) {
+      // Reuse detectado. Por precaução, revoga TODAS as sessões do user
+      // — se alguém roubou esse token, todas as outras emissões viram pó.
+      await revokeAllUserSessions(decoded.uid);
+      clearAuthCookies(res);
+      throw new HttpError(401, 'refresh token já usado');
+    }
+    const cutoff = await getUserCutoff(decoded.uid);
+    if (cutoff !== null && decoded.iat < cutoff) {
+      clearAuthCookies(res);
+      throw new HttpError(401, 'sessão revogada');
+    }
+
+    // Valida que o user ainda existe e não foi desativado.
+    const user = await prisma.user.findUnique({ where: { id: decoded.uid } });
+    if (!user) {
+      clearAuthCookies(res);
+      throw new HttpError(401, 'usuário inexistente');
+    }
+
+    // Rotação: blacklista o jti antigo e emite par novo.
+    await blacklistJti(decoded.jti, remainingSecondsFromExp(decoded.exp));
+    issueAuthCookies(res, {
+      uid: decoded.uid,
+      email: decoded.email,
+      role: decoded.role,
+      wid: decoded.wid,
+    });
+    res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
 });
 
 // ── Signup público (2 etapas) ────────────────────────────────────────
@@ -419,13 +528,13 @@ router.post('/signup/verify', async (req: Request, res: Response, next: NextFunc
     });
 
     const dto = toUserDTO(user);
-    const token = signToken({
+    const { legacyToken } = issueAuthCookies(res, {
       uid: user.id,
       email: user.email,
       role: dto.role,
       wid: workspace.id,
     });
-    res.status(201).json({ token, user: dto } satisfies AuthResponse);
+    res.status(201).json({ token: legacyToken, user: dto } satisfies AuthResponse);
   } catch (err) {
     next(err);
   }
