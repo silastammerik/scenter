@@ -66,6 +66,8 @@ import { MonitoringScreen } from '@/features/monitoring/MonitoringScreen';
 import { AlertsScreen } from '@/features/alerts/AlertsScreen';
 import { AlertRulesScreen } from '@/features/settings/AlertRulesScreen';
 import { useBrowserAlertNotifications } from '@/hooks/useBrowserAlertNotifications';
+import { useInactivityLogout } from '@/hooks/useInactivityLogout';
+import { useToast } from '@/components/Toast';
 import { UtilBar } from '@/features/home/UtilBar';
 import { Field } from '@/components/Field';
 // SecurityCountCard ainda é usado pela página SecurityScreen (global).
@@ -206,7 +208,7 @@ function Sidebar({
     { id: 'vulnerabilities', label: t('nav.vulnerabilities'), icon: <I.Shield size={15} />, count: vulnsCount, feature: 'security.read' },
     { id: 'security', label: t('nav.security'), icon: <I.Lock size={15} />, count: hardeningCount, feature: 'security.read' },
     { id: 'monitoring', label: t('nav.monitoring'), icon: <I.Activity size={15} />, feature: 'monitoring.probes' },
-    { id: 'alerts', label: t('nav.alerts'), icon: <I.Bell size={15} />, count: monitoringAlertsCount, indent: 1, feature: 'monitoring.probes' },
+    { id: 'alerts', label: t('nav.alerts'), icon: <I.Bell size={15} />, count: monitoringAlertsCount, feature: 'monitoring.probes' },
     { id: 'settings', label: t('nav.settings'), icon: <I.Settings size={15} /> },
     { id: 'billing', label: t('nav.billing'), icon: <I.CreditCard size={15} /> },
     { id: 'help', label: t('nav.help'), icon: <I.Sparkles size={15} /> },
@@ -6455,6 +6457,20 @@ export function Dashboard({
   // mesmo que o user abra o sCenter 10× no mesmo dia, só dispara uma
   // notificação. Garantia importante pra evitar fadiga de alerta.
   const { t: tDashboard } = useTranslation('dashboard');
+
+  // Auto-logout por inatividade — sCenter é produto de segurança, tela
+  // aberta esquecida = acesso total à frota. 15min de inatividade →
+  // logout + toast explicando o motivo. Segunda camada do TTL do JWT.
+  const { logout: doLogout, user: authUser } = useAuth();
+  const inactivityToast = useToast();
+  useInactivityLogout({
+    timeoutMinutes: 15,
+    enabled: !!authUser,
+    onTimeout: () => {
+      inactivityToast.info(tDashboard('auth.inactivity_logout'));
+      void doLogout();
+    },
+  });
   useEffect(() => {
     if (prefs.notificationsBrowserEnabled !== true) return;
     if (typeof window === 'undefined' || !('Notification' in window)) return;

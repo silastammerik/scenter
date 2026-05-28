@@ -3,7 +3,10 @@ import jwt from 'jsonwebtoken';
 import type { UserRole } from '@repo/types';
 
 const SECRET = process.env.JWT_SECRET ?? '';
-const TTL_DAYS = Number.parseInt(process.env.JWT_TTL_DAYS ?? '7', 10);
+// TTL curto por padrão (1 dia). Antes era 7d — reduzido pra limitar janela
+// de exposição em caso de token vazado. Override via JWT_TTL_DAYS no .env
+// se precisar (ex: dev pode setar 7 pra não relogar toda hora).
+const TTL_DAYS = Number.parseInt(process.env.JWT_TTL_DAYS ?? '1', 10);
 
 if (!SECRET) {
   // Don't crash here — index.ts will report this clearly. Throwing during

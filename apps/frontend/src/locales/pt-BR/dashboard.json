@@ -1,4 +1,7 @@
 {
+  "auth": {
+    "inactivity_logout": "Sessão encerrada por inatividade (15 min sem interação). Entre novamente."
+  },
   "nav": {
     "home": "Dashboard",
     "servers": "Servidores",

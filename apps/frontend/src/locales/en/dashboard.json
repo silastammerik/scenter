@@ -1,4 +1,7 @@
 {
+  "auth": {
+    "inactivity_logout": "Session ended due to inactivity (15 min without interaction). Please sign in again."
+  },
   "nav": {
     "home": "Dashboard",
     "servers": "Servers",
