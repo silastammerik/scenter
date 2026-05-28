@@ -1,7 +1,7 @@
 {
   "seo": {
     "title": "sCenter — Retomá el control de tus servidores",
-    "description": "Monitor de fleet Linux para SysAdmins y equipos DevOps. Cruza cada host con NVD + CISA KEV, alerta sobre CPU/disco/backup y muestra la CVE crítica antes del exploit. Módulos opcionales para cPanel, Plesk y DirectAdmin. Trial Pro gratis."
+    "description": "Monitor de fleet Linux para SysAdmin y DevOps. Cruza cada host con NVD + CISA KEV y muestra la CVE crítica antes del exploit. Trial gratis."
   },
   "nav": {
     "skip_to_content": "Saltar al contenido",

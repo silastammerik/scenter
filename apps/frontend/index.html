@@ -13,9 +13,10 @@
          Perplexity) leem só esses valores estáticos, então têm que ser a
          versão "principal" — a que mais traz tráfego (pt-BR no nosso caso). -->
     <title>sCenter — Retome o controle de seus servidores</title>
+    <!-- Mantida em ~150 chars: Google trunca o SERP em ~155-160. -->
     <meta
       name="description"
-      content="Monitor de fleet Linux pra SysAdmins e times DevOps. Cruza cada host com NVD + CISA KEV, alerta sobre CPU/disco/backup e mostra a CVE crítica antes do exploit. Módulos opcionais pra cPanel, Plesk e DirectAdmin. Trial Pro grátis."
+      content="Monitor de fleet Linux pra SysAdmin e DevOps. Cruza cada host com NVD + CISA KEV e alerta sobre a CVE crítica antes do exploit. Trial grátis."
     />
     <meta name="robots" content="index,follow" />
     <link rel="canonical" href="https://scenter.cloud/" />
@@ -34,12 +35,10 @@
     <meta property="og:locale" content="pt_BR" />
     <meta property="og:locale:alternate" content="en_US" />
     <meta property="og:locale:alternate" content="es_419" />
-    <!-- og:image hoje aponta pro SVG (1200×630). Slack/Discord/LinkedIn
-         versões 2024+ aceitam SVG; X/Twitter e WhatsApp preferem PNG.
-         Quando converter pra PNG, trocar pra og-image.png e adicionar
-         og:image:type image/png. -->
-    <meta property="og:image" content="https://scenter.cloud/og-image.svg" />
-    <meta property="og:image:type" content="image/svg+xml" />
+    <!-- PNG 1200×630 — universal (X/Twitter e WhatsApp não renderizam SVG).
+         Gerado a partir de og-image.svg (mantido como fonte editável). -->
+    <meta property="og:image" content="https://scenter.cloud/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="sCenter — Retome o controle de seus servidores. Monitor com CVE tracking (NVD + CISA KEV) e hardening." />
@@ -51,7 +50,7 @@
       name="twitter:description"
       content="Monitor de fleet Linux. Cruza cada host com NVD + CISA KEV, alerta antes do exploit. Módulos cPanel, Plesk e DirectAdmin."
     />
-    <meta name="twitter:image" content="https://scenter.cloud/og-image.svg" />
+    <meta name="twitter:image" content="https://scenter.cloud/og-image.png" />
 
     <!-- Hreflang declarado só pra pt-BR + x-default agora. Listar en/es
          apontando pra mesma URL fazia Google ignorar o cluster inteiro.
@@ -70,8 +69,7 @@
         "name": "sCenter",
         "legalName": "sCenter Tecnologia LTDA",
         "url": "https://scenter.cloud/",
-        "logo": "https://scenter.cloud/favicon.svg",
-        "sameAs": ["https://github.com/silastammerik/scenter"]
+        "logo": "https://scenter.cloud/favicon.svg"
       }
     </script>
     <script type="application/ld+json">
@@ -102,12 +100,37 @@
       }
     </script>
 
+    <!-- ── Fonts ────────────────────────────────────────────────────────────
+         Carregamento NÃO-bloqueante: o CSS de fontes não trava o first paint.
+         O texto renderiza imediatamente com a fallback do sistema e troca pela
+         web font quando ela chega (`display=swap`). Truque media="print" +
+         onload="this.media='all'" — padrão consolidado pra tirar fonte do
+         caminho crítico de render (melhora LCP). `<noscript>` garante a fonte
+         pra quem está sem JS.
+
+         TODO (próxima rodada de perf): a landing não precisa das 11 famílias —
+         só Geist (corpo) + Geist Mono (código). As decorativas (Changa, Lilita,
+         Anton, Fraunces, Boldonse, etc.) são do seletor de display-font do APP.
+         Vale self-host do Geist + lazy-load das decorativas só dentro do app. -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800;900&family=Geist+Mono:wght@400;500;600&family=Changa:wght@400;500;600;700;800&family=Lilita+One&family=Bricolage+Grotesque:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Archivo+Black&family=Anton&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500;1,9..144,700&family=Boldonse&family=Familjen+Grotesk:wght@500;600;700&display=swap"
+    />
+    <link
       href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800;900&family=Geist+Mono:wght@400;500;600&family=Changa:wght@400;500;600;700;800&family=Lilita+One&family=Bricolage+Grotesque:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Archivo+Black&family=Anton&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500;1,9..144,700&family=Boldonse&family=Familjen+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800;900&family=Geist+Mono:wght@400;500;600&family=Changa:wght@400;500;600;700;800&family=Lilita+One&family=Bricolage+Grotesque:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Archivo+Black&family=Anton&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500;1,9..144,700&family=Boldonse&family=Familjen+Grotesk:wght@500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
   </head>
   <body>
     <!-- ── SEO fallback ────────────────────────────────────────────────────
