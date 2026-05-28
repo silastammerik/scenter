@@ -1042,9 +1042,14 @@ function Hero({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void
           <I.ArrowR size={11} />
         </a>
 
-        <h1 className="display leading-[.95] text-[40px] md:text-[60px]">
-          {t('hero.headline_l1')}
-          <br />
+        {/* Sem <br /> entre l1 e l2 — deixa o navegador quebrar sozinho.
+            Em desktop largo pode ficar 1 linha; em mobile/menor quebra
+            naturalmente. Forçar <br /> aqui geraria quebras duplas no mobile. */}
+        <h1
+          className="display leading-[.95] text-[40px] md:text-[60px] max-w-4xl mx-auto"
+          style={{ textWrap: 'balance' }}
+        >
+          {t('hero.headline_l1')}{' '}
           <span style={{ color: 'var(--accent)' }}>{t('hero.headline_l2_prefix')}</span>{' '}
           {t('hero.headline_l2_suffix')}
         </h1>
