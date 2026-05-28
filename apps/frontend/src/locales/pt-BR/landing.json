@@ -35,6 +35,8 @@
     "nav": ["Dashboard", "Servidores", "Vulnerab.", "Hardening", "Monitoramento", "Alertas"],
     "kpi_servers": "Servidores",
     "kpi_healthy": "Saudáveis",
+    "kpi_cves": "CVEs",
+    "kpi_cves_value": "3 críticas",
     "kpi_backups": "Alertas",
     "kpi_delta_month": "+2 mês",
     "table_server": "Servidor",

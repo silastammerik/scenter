@@ -27,7 +27,7 @@ export function HeroDashboard() {
 
   const cpu = 18 + ((tick * 7) % 40);
   const ram = 42 + ((tick * 3) % 25);
-  const okCount = 19 + (tick % 3 === 0 ? 1 : 0);
+  // okCount removido junto com o card "Saudáveis" — substituído pelo card CVEs.
   const totalBackup = 21 + (tick % 5 === 0 ? 1 : 0);
 
   const baseLine = useMemo(
@@ -95,9 +95,9 @@ export function HeroDashboard() {
                 line={liveLine.slice(0, 16)}
               />
               <KpiTile
-                label={t('hero_demo.kpi_healthy')}
-                value={`${okCount}/23`}
-                tone="ok"
+                label={t('hero_demo.kpi_cves')}
+                value={t('hero_demo.kpi_cves_value')}
+                tone="crit"
                 line={liveLine.slice(8, 24)}
               />
               <KpiTile
@@ -180,14 +180,24 @@ function KpiTile({
   value: string;
   line: number[];
   delta?: string;
-  tone?: 'ok' | 'warn';
+  tone?: 'ok' | 'warn' | 'crit';
 }) {
-  const lineCol = tone === 'ok' ? '#10b981' : tone === 'warn' ? '#f59e0b' : 'var(--accent)';
+  const lineCol =
+    tone === 'ok'
+      ? '#10b981'
+      : tone === 'warn'
+        ? '#f59e0b'
+        : tone === 'crit'
+          ? '#f43f5e'
+          : 'var(--accent)';
+  // tone='crit' colore o número em rose pra puxar o olho — diferencial
+  // do produto (CVEs cruzadas com NVD+KEV) merece destaque visual.
+  const valueColorCls = tone === 'crit' ? 'text-rose-300' : 'text-zinc-100';
   return (
     <div className="rounded-md border hairline p-2.5">
       <div className="text-[10px] uppercase tracking-wider text-zinc-500">{label}</div>
       <div className="flex items-end justify-between gap-2 mt-0.5">
-        <div className="text-[18px] font-semibold tabnum text-zinc-100">{value}</div>
+        <div className={`text-[18px] font-semibold tabnum ${valueColorCls}`}>{value}</div>
         {delta && <div className="text-[10px] font-mono text-zinc-500 mb-0.5">{delta}</div>}
       </div>
       <div className="mt-1 -mx-1 opacity-90" style={{ color: lineCol }}>
