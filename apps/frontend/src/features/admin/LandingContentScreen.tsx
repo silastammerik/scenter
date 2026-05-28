@@ -32,7 +32,7 @@ type Overrides = Record<Locale, Record<string, string>>;
 const LOCALE_LABELS: Record<string, string> = {
   'pt-BR': '🇧🇷 Português',
   en: '🇺🇸 English',
-  es: '🇦🇷 Español',
+  es: '🇪🇸 Español',
 };
 
 function getDefaultFromI18n(locale: string, key: string): string {

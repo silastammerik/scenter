@@ -37,7 +37,7 @@ const STORAGE_KEY = 'scenter:locale';
 export const LOCALE_LABELS: Record<Locale, { native: string; flag: string }> = {
   'pt-BR': { native: 'Português', flag: '🇧🇷' },
   en: { native: 'English', flag: '🇺🇸' },
-  es: { native: 'Español', flag: '🌎' },
+  es: { native: 'Español', flag: '🇪🇸' },
 };
 
 /**
