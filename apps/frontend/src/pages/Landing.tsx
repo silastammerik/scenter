@@ -1042,12 +1042,13 @@ function Hero({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void
           <I.ArrowR size={11} />
         </a>
 
-        {/* Sem <br /> entre l1 e l2 — deixa o navegador quebrar sozinho.
-            Em desktop largo pode ficar 1 linha; em mobile/menor quebra
-            naturalmente. Forçar <br /> aqui geraria quebras duplas no mobile. */}
+        {/* Headline em 1 linha sempre — whitespace-nowrap impede quebra.
+            Font-size escala com viewport via clamp: ~18px no iPhone até
+            ~64px em desktop grande. Sem max-w pra deixar a largura ser
+            ditada pelo próprio texto. */}
         <h1
-          className="display leading-[.95] text-[40px] md:text-[60px] max-w-4xl mx-auto"
-          style={{ textWrap: 'balance' }}
+          className="display leading-[.95] whitespace-nowrap mx-auto"
+          style={{ fontSize: 'clamp(18px, 4.8vw, 64px)' }}
         >
           {t('hero.headline_l1')}{' '}
           <span style={{ color: 'var(--accent)' }}>{t('hero.headline_l2_prefix')}</span>{' '}
