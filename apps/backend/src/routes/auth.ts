@@ -364,6 +364,46 @@ router.post('/refresh', async (req: Request, res: Response, next: NextFunction) 
   }
 });
 
+/**
+ * Logout-everywhere — revoga TODAS as sessões do usuário atual.
+ *
+ * Como funciona:
+ *   1. Seta um cutoff timestamp em Redis (sct:auth:cutoff:<uid>)
+ *   2. No próximo refresh de qualquer dispositivo, se o refresh.iat < cutoff,
+ *      é rejeitado → cookie limpo → login screen
+ *   3. Para o dispositivo atual, limpa cookies imediatamente (ele já sente)
+ *
+ * Casos de uso: usuário esqueceu sessão num computador público, suspeita
+ * de invasão, troca de senha, ou só quer "limpar geral".
+ *
+ * Importante: o access token do dispositivo atual (15min) continua válido
+ * até expirar, mas como o cookie foi limpo, ele não é mais enviado. Outros
+ * dispositivos podem usar o access deles por até 15min — esse é o preço
+ * da arquitetura stateless. Para fechar essa janela completamente seria
+ * necessário validar access tokens contra o cutoff também (deixei como
+ * TODO; não bloqueia).
+ */
+router.post('/logout-all', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    if (!req.user) throw new HttpError(401, 'não autenticado');
+    await revokeAllUserSessions(req.user.uid);
+    // Bonus: também blacklista o refresh do dispositivo atual pra que
+    // ele não consiga rotacionar nem por engano (mesmo que iat caia
+    // exatamente no segundo do cutoff).
+    const refreshRaw: unknown = req.cookies?.[COOKIE_REFRESH];
+    if (typeof refreshRaw === 'string' && refreshRaw.length > 0) {
+      const decoded = verifyRefreshToken(refreshRaw);
+      if (decoded) {
+        await blacklistJti(decoded.jti, remainingSecondsFromExp(decoded.exp));
+      }
+    }
+    clearAuthCookies(res);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // ── Signup público (2 etapas) ────────────────────────────────────────
 //
 // Fluxo:

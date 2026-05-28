@@ -3352,6 +3352,82 @@ function ChangePasswordCard() {
   );
 }
 
+/**
+ * SignOutEverywhereCard — botão pra revogar TODAS as sessões deste user.
+ *
+ * Caso de uso: sCenter aberto no notebook de casa, no celular, num
+ * computador esquecido — clique aqui e tudo morre. Usa o cutoff em
+ * Redis (sessionStore) que rejeita refreshes anteriores; access tokens
+ * de outros devices viram pó no próximo refresh (em até 15min).
+ *
+ * Sem confirmação tipo "tem certeza?" porque a ação é benigna: o pior
+ * que acontece é precisar fazer login de novo. Dois cliques pra dar
+ * conforto: 1 pra "Sair de todos" e 1 pra confirmar (botão muda).
+ */
+function SignOutEverywhereCard() {
+  const { t } = useTranslation('settings');
+  const { logoutAll } = useAuth();
+  const [confirming, setConfirming] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const onClick = async () => {
+    if (!confirming) {
+      setConfirming(true);
+      // auto-reset depois de 5s se o user não confirmar — evita
+      // botão "armado" permanente.
+      window.setTimeout(() => setConfirming(false), 5000);
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      await logoutAll();
+      // AuthContext já limpou user → App vai pra Login.
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('account.signout_all.error_generic'));
+      setSubmitting(false);
+      setConfirming(false);
+    }
+  };
+
+  return (
+    <Card>
+      <div className="flex items-start justify-between gap-6">
+        <div className="flex-1">
+          <h3 className="text-[14px] font-medium text-zinc-100">
+            {t('account.signout_all.title')}
+          </h3>
+          <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed max-w-md">
+            {t('account.signout_all.body')}
+          </p>
+          {error && (
+            <p className="mt-2 text-[12.5px] text-rose-400 font-mono">{error}</p>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onClick}
+          disabled={submitting}
+          className={
+            'shrink-0 px-3.5 py-2 rounded-md text-[13px] font-medium border hairline transition-colors ' +
+            (confirming
+              ? 'bg-rose-500/15 text-rose-300 border-rose-500/40 hover:bg-rose-500/25'
+              : 'text-zinc-300 hover:text-zinc-100 hover:bg-white/[.04]') +
+            (submitting ? ' opacity-60 cursor-wait' : '')
+          }
+        >
+          {submitting
+            ? t('account.signout_all.submitting')
+            : confirming
+              ? t('account.signout_all.confirm')
+              : t('account.signout_all.cta')}
+        </button>
+      </div>
+    </Card>
+  );
+}
+
 const AI_PROVIDERS: Array<{
   id: AIProvider;
   name: string;
@@ -5744,6 +5820,7 @@ function SettingsScreen({
       {tab === 'account' && (
         <div className="space-y-4">
           <ChangePasswordCard />
+          <SignOutEverywhereCard />
         </div>
       )}
 

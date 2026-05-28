@@ -12,6 +12,16 @@
     "hint_admin_html": "Cor de destaque e fonte são definidas pelo admin em <span class=\"text-zinc-300\">Aparência</span>.",
     "reset": "Restaurar padrão"
   },
+  "account": {
+    "signout_all": {
+      "title": "Sair de todos os dispositivos",
+      "body": "Encerra a sessão em todos os navegadores e dispositivos onde você está conectado — inclusive este. Use se suspeitar de acesso indevido ou esqueceu uma sessão aberta em outro lugar.",
+      "cta": "Sair de todos",
+      "confirm": "Confirmar — encerrar tudo",
+      "submitting": "Encerrando…",
+      "error_generic": "Falha ao encerrar sessões. Tente novamente."
+    }
+  },
   "password": {
     "title": "Trocar senha",
     "current": "senha atual",

@@ -12,6 +12,16 @@
     "hint_admin_html": "El color de acento y la tipografía los define el admin en <span class=\"text-zinc-300\">Apariencia</span>.",
     "reset": "Restaurar por defecto"
   },
+  "account": {
+    "signout_all": {
+      "title": "Cerrar sesión en todos los dispositivos",
+      "body": "Finaliza la sesión en todos los navegadores y dispositivos donde estás conectado — incluido este. Usalo si sospechás de acceso indebido o dejaste una sesión abierta en otro lado.",
+      "cta": "Cerrar todas",
+      "confirm": "Confirmar — cerrar todas",
+      "submitting": "Cerrando…",
+      "error_generic": "No se pudieron cerrar las sesiones. Intentá de nuevo."
+    }
+  },
   "password": {
     "title": "Cambiar contraseña",
     "current": "contraseña actual",

@@ -347,6 +347,8 @@ export const api = {
       body: JSON.stringify(patch),
     }),
   logout: () => request<{ ok: true }>('/api/auth/logout', { method: 'POST' }),
+  /** Revoga todas as sessões deste user (logout em todos os dispositivos). */
+  logoutAll: () => request<{ ok: true }>('/api/auth/logout-all', { method: 'POST' }),
   whoami: () => request<WhoamiResponse>('/api/auth/whoami'),
 
   // Device-code install flow (tokenless from landing)

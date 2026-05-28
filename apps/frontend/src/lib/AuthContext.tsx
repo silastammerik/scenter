@@ -24,6 +24,11 @@ interface AuthState {
   /** Reenvia o código (limite 3x). */
   resendSignupCode: (email: string) => Promise<{ expiresInMinutes: number; resendsRemaining: number }>;
   logout: () => Promise<void>;
+  /**
+   * Encerra todas as sessões deste usuário (este dispositivo e outros).
+   * Resolve quando o servidor confirmou. Front cai pra tela de login.
+   */
+  logoutAll: () => Promise<void>;
 }
 
 const AuthCtx = createContext<AuthState | null>(null);
@@ -122,9 +127,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  const logoutAll = useCallback(async () => {
+    try {
+      await api.logoutAll();
+    } catch {
+      // best-effort: mesmo se o servidor der erro, derruba local
+    }
+    clearAuth();
+    setUser(null);
+  }, []);
+
   return (
     <AuthCtx.Provider
-      value={{ user, loading, login, loginWithGoogle, startSignup, verifySignup, resendSignupCode, logout }}
+      value={{ user, loading, login, loginWithGoogle, startSignup, verifySignup, resendSignupCode, logout, logoutAll }}
     >
       {children}
     </AuthCtx.Provider>

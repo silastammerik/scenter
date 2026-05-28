@@ -12,6 +12,16 @@
     "hint_admin_html": "Accent color and font are set by the admin in <span class=\"text-zinc-300\">Appearance</span>.",
     "reset": "Restore defaults"
   },
+  "account": {
+    "signout_all": {
+      "title": "Sign out everywhere",
+      "body": "Ends your session in every browser and device where you're signed in — including this one. Use it if you suspect unauthorized access or forgot a session open elsewhere.",
+      "cta": "Sign out everywhere",
+      "confirm": "Confirm — end all sessions",
+      "submitting": "Signing out…",
+      "error_generic": "Couldn't end sessions. Try again."
+    }
+  },
   "password": {
     "title": "Change password",
     "current": "current password",
