@@ -1,4 +1,22 @@
 {
+  "landing_content": {
+    "title": "Landing content",
+    "subtitle": "Edit the home page texts without redeploying. Applied in real time for all visitors.",
+    "loading": "Loading…",
+    "retry": "Retry",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved ✓",
+    "revert": "Reset to default",
+    "reverted": "Reset ✓",
+    "badge_custom": "custom",
+    "badge_default": "default",
+    "groups": {
+      "hero": "Hero",
+      "seo": "SEO"
+    },
+    "footer_note": "Default texts live in locales/*.json (versioned in git). Saving creates a DB override that takes precedence. Reset to default deletes the override and returns to the JSON value."
+  },
   "users": {
     "title": "Users",
     "subtitle": "Global list of every registered user, across all workspaces.",

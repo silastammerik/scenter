@@ -26,6 +26,10 @@ import billingWebhookRouter from '@/routes/billing-webhook';
 import v1Router from '@/routes/v1';
 import apiKeysRouter from '@/routes/apiKeys';
 import {
+  adminLandingContentRouter,
+  publicLandingContentRouter,
+} from '@/routes/landingContent';
+import {
   collectionQueue,
   proxyProbeQueue,
   startCollectionWorker,
@@ -118,6 +122,11 @@ app.use('/api/install', installRouter);
 app.use('/api/servers', requireAuth, serversRouter);
 app.use('/api/agent', agentRouter);
 app.use('/agent', agentAssetsRouter);
+// Landing content overrides — pública pra GET por locale (sem auth),
+// admin gateado pra GET/PUT/DELETE. Montar a admin ANTES do adminRouter
+// genérico pra que /api/admin/landing-content não caia no catch-all.
+app.use('/api/landing-content', publicLandingContentRouter);
+app.use('/api/admin/landing-content', adminLandingContentRouter);
 // Admin routes — every handler is gated by requireRole('admin') inside.
 app.use('/api/admin', adminRouter);
 app.use('/api/alerts', alertsRouter);

@@ -45,6 +45,7 @@ import {
   SmtpSettingsScreen,
   SystemSettingsScreen,
 } from '@/features/admin/AdminSettingsScreens';
+import { LandingContentScreen } from '@/features/admin/LandingContentScreen';
 import { useBrowserAlertNotifications } from '@/hooks/useBrowserAlertNotifications';
 import { useInactivityLogout } from '@/hooks/useInactivityLogout';
 import { useToast } from '@/components/Toast';
@@ -82,6 +83,7 @@ export type DashboardSection =
   | 'admin-cve'
   | 'admin-billing'
   | 'admin-google-oauth'
+  | 'admin-landing'
   | 'activity';
 
 interface SidebarItem {
@@ -188,6 +190,7 @@ function Sidebar({
     { id: 'admin-billing', label: t('nav.admin_billing'), icon: <I.CreditCard size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-ai', label: t('nav.admin_ai'), icon: <I.Sparkles size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-brand', label: t('nav.admin_brand'), icon: <I.Sun size={15} />, indent: 1, roles: ['admin'] },
+    { id: 'admin-landing', label: t('nav.admin_landing', { defaultValue: 'Landing' }), icon: <I.Layers size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-smtp', label: t('nav.admin_smtp'), icon: <I.Bell size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-google-oauth', label: t('nav.admin_google_oauth', { defaultValue: 'Login Google' }), icon: <I.Lock size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-proxy', label: t('nav.admin_proxy'), icon: <I.External size={15} />, indent: 1, roles: ['admin'] },
@@ -823,6 +826,7 @@ export function Dashboard({
           {section === 'admin-ai' && <AISettingsScreen />}
           {section === 'admin-system' && <SystemSettingsScreen />}
           {section === 'admin-brand' && <BrandSettingsScreen />}
+          {section === 'admin-landing' && <LandingContentScreen />}
           {section === 'admin-smtp' && <SmtpSettingsScreen />}
           {section === 'admin-google-oauth' && <GoogleOAuthSettingsScreen />}
           {section === 'admin-proxy' && <ProxySettingsScreen />}

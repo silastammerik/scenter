@@ -351,6 +351,36 @@ export const api = {
   logoutAll: () => request<{ ok: true }>('/api/auth/logout-all', { method: 'POST' }),
   whoami: () => request<WhoamiResponse>('/api/auth/whoami'),
 
+  // Landing content overrides — pública por locale (sem auth).
+  getLandingOverrides: (locale: string) =>
+    request<{ locale: string; overrides: Record<string, string> }>(
+      `/api/landing-content/${encodeURIComponent(locale)}`,
+    ),
+  // Admin
+  adminListLandingContent: () =>
+    request<{
+      locales: string[];
+      keys: Array<{
+        key: string;
+        label: string;
+        group: 'hero' | 'seo';
+        multiline: boolean;
+        hint?: string;
+        maxChars?: number;
+      }>;
+      overrides: Record<string, Record<string, string>>;
+    }>('/api/admin/landing-content'),
+  adminPutLandingContent: (input: { locale: string; key: string; value: string }) =>
+    request<{ ok: true; deleted: boolean }>('/api/admin/landing-content', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    }),
+  adminDeleteLandingContent: (locale: string, key: string) =>
+    request<{ ok: true }>(
+      `/api/admin/landing-content/${encodeURIComponent(locale)}/${encodeURIComponent(key)}`,
+      { method: 'DELETE' },
+    ),
+
   // Device-code install flow (tokenless from landing)
   getInstallMeta: (code: string) =>
     request<{

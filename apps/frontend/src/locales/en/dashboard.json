@@ -16,6 +16,7 @@
     "admin": "Administration",
     "admin_ai": "Artificial Intelligence",
     "admin_brand": "Appearance",
+    "admin_landing": "Landing",
     "admin_smtp": "SMTP",
     "admin_proxy": "Proxy",
     "admin_object_storage": "Object Storage",

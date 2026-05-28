@@ -889,6 +889,8 @@ model User {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
+  landingOverridesEdited LandingContentOverride[] @relation("LandingContentUpdater")
+
   @@index([workspaceId])
 }
 
@@ -1435,4 +1437,27 @@ model Activity {
 
   @@index([workspaceId, occurredAt])
   @@index([serverId, occurredAt])
+}
+
+/// Override de strings da landing page — admin pode editar via UI sem rebuild.
+/// Os locales/*.json continuam sendo a fonte default (versionada no git).
+/// Quando existe um override pra (locale, key), o frontend usa o override.
+/// Quando o override é deletado, volta a usar o default.
+model LandingContentOverride {
+  id          Int      @id @default(autoincrement())
+  /// BCP-47: pt-BR | en | es
+  locale      String
+  /// Key i18n no namespace landing — ex: "hero.headline_l1", "seo.title"
+  key         String
+  /// Valor override (texto plano; pode conter formatação aceita por i18next)
+  value       String
+  /// Quem fez a última edição (debug + audit)
+  updatedById Int?
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+
+  updatedBy   User?    @relation("LandingContentUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([locale, key])
+  @@index([locale])
 }

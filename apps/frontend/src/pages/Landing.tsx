@@ -15,6 +15,27 @@ import {
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { PanelBrandLogo } from '@/components/PanelBrandLogo';
 import { useSeoHead, jsonLd } from '@/lib/seo';
+import { api } from '@/lib/api';
+
+/**
+ * Converte `{"hero.headline_l1": "Foo", "seo.title": "Bar"}` em
+ * `{hero: {headline_l1: "Foo"}, seo: {title: "Bar"}}` pra alimentar
+ * `i18n.addResourceBundle` que espera estrutura aninhada.
+ */
+function unflattenKeys(flat: Record<string, string>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [path, value] of Object.entries(flat)) {
+    const parts = path.split('.');
+    let cur: Record<string, unknown> = out;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const k = parts[i]!;
+      if (typeof cur[k] !== 'object' || cur[k] === null) cur[k] = {};
+      cur = cur[k] as Record<string, unknown>;
+    }
+    cur[parts[parts.length - 1]!] = value;
+  }
+  return out;
+}
 
 // ── Animated mini dashboard for hero ───────────────────────────────
 export function HeroDashboard() {
@@ -1220,6 +1241,28 @@ export function Landing({
 }) {
   const { t, i18n } = useTranslation('landing');
   const lang = (i18n.language || 'pt-BR') as 'pt-BR' | 'en' | 'es';
+
+  // Carrega overrides editados pelo admin e mescla no bundle landing
+  // via addResourceBundle (deep=true, overwrite=true). Falha silenciosa
+  // mantém os defaults do JSON. Re-roda quando o idioma muda.
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .getLandingOverrides(lang)
+      .then((r) => {
+        if (cancelled || !r?.overrides) return;
+        const obj = unflattenKeys(r.overrides);
+        i18n.addResourceBundle(lang, 'landing', obj, true, true);
+        // i18next não notifica useTranslation que o bundle mudou — forçamos
+        // re-render via changeLanguage(mesmo). É no-op funcional mas dispara
+        // o subscribe dos hooks.
+        void i18n.changeLanguage(lang);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [lang, i18n]);
   // Canonical = origin sem trailing slash. Como sCenter não usa prefixo
   // de idioma na URL, a mesma URL serve os 3 locales (hreflang no head).
   const origin =

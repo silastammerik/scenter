@@ -1,4 +1,22 @@
 {
+  "landing_content": {
+    "title": "Contenido de la landing",
+    "subtitle": "Editá los textos de la página inicial sin redeploy. Se aplica en tiempo real para todos los visitantes.",
+    "loading": "Cargando…",
+    "retry": "Reintentar",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "saved": "Guardado ✓",
+    "revert": "Restaurar default",
+    "reverted": "Restaurado ✓",
+    "badge_custom": "personalizado",
+    "badge_default": "default",
+    "groups": {
+      "hero": "Hero",
+      "seo": "SEO"
+    },
+    "footer_note": "Los textos default viven en locales/*.json (versionados en git). Al guardar crea un override en DB con precedencia. Restaurar default elimina el override y vuelve al JSON."
+  },
   "users": {
     "title": "Usuarios",
     "subtitle": "Lista global de todos los usuarios registrados, en todos los workspaces.",

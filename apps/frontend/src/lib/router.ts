@@ -45,7 +45,8 @@ export type Route =
   | { section: 'admin-smtp' }
   | { section: 'admin-google-oauth' }
   | { section: 'admin-proxy' }
-  | { section: 'admin-object-storage' };
+  | { section: 'admin-object-storage' }
+  | { section: 'admin-landing' };
 
 const SIMPLE_PATHS: Record<string, Route['section']> = {
   '/': 'home',
@@ -70,6 +71,7 @@ const SIMPLE_PATHS: Record<string, Route['section']> = {
   '/admin/google-oauth': 'admin-google-oauth',
   '/admin/proxy': 'admin-proxy',
   '/admin/object-storage': 'admin-object-storage',
+  '/admin/landing': 'admin-landing',
 };
 
 const SECTION_TO_PATH: Record<Exclude<Route['section'], 'detail' | 'add' | 'activity'>, string> = {
@@ -95,6 +97,7 @@ const SECTION_TO_PATH: Record<Exclude<Route['section'], 'detail' | 'add' | 'acti
   'admin-google-oauth': '/admin/google-oauth',
   'admin-proxy': '/admin/proxy',
   'admin-object-storage': '/admin/object-storage',
+  'admin-landing': '/admin/landing',
 };
 
 /**
