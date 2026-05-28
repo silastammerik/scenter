@@ -970,9 +970,9 @@ function LandingNav({ theme, setTheme, onEnter, onSignup }: { theme: Theme; setT
   const { t } = useTranslation('landing');
   return (
     <header className="sticky top-0 z-30 backdrop-blur-md bg-[#09090b]/70 border-b hairline">
-      <div className="max-w-6xl mx-auto px-6 h-14 flex items-center gap-6">
-        <Wordmark size="md" />
-        <nav className="hidden md:flex items-center gap-5 text-[13px] text-zinc-400 ml-4">
+      <div className="max-w-6xl mx-auto px-6 h-11 flex items-center gap-5">
+        <Wordmark size="sm" />
+        <nav className="hidden md:flex items-center gap-4 text-[12.5px] text-zinc-400 ml-3">
           <a href="#features" className="hover:text-zinc-100">{t('nav.features')}</a>
           <a href="#como-funciona" className="hover:text-zinc-100">{t('nav.how')}</a>
           <a href="#security" className="hover:text-zinc-100">{t('nav.security')}</a>
@@ -982,11 +982,11 @@ function LandingNav({ theme, setTheme, onEnter, onSignup }: { theme: Theme; setT
         <div className="ml-auto flex items-center gap-2">
           <LanguageSwitcher />
           <ThemeToggle theme={theme} setTheme={setTheme} />
-          <Btn variant="ghost" size="md" onClick={onEnter}>
+          <Btn variant="ghost" size="sm" onClick={onEnter}>
             {t('nav.signin')}
           </Btn>
-          <Btn variant="primary" size="md" onClick={onSignup}>
-            {t('nav.create_account')} <I.ArrowR size={13} />
+          <Btn variant="primary" size="sm" onClick={onSignup}>
+            {t('nav.create_account')} <I.ArrowR size={12} />
           </Btn>
         </div>
       </div>
