@@ -28,6 +28,7 @@ import {
 import { setActiveLocale } from '@/lib/router';
 import { api } from '@/lib/api';
 import { getStoredToken } from '@/lib/auth';
+import { hasAppNamespaces, loadAppNamespaces } from '@/i18n';
 
 export function LanguageSwitcher() {
   const { t, i18n } = useTranslation();
@@ -52,6 +53,12 @@ export function LanguageSwitcher() {
       return;
     }
     setOpen(false);
+    // Se já estamos no app (namespaces pesados carregados pro locale atual),
+    // pré-carrega os do novo locale ANTES de trocar — evita flash de keys cruas.
+    // Na landing (sem app ns carregado), pula — não baixa o bundle do app à toa.
+    if (hasAppNamespaces(current)) {
+      await loadAppNamespaces(next);
+    }
     await i18n.changeLanguage(next);
     persistLocale(next);
     setActiveLocale(next);

@@ -23,7 +23,10 @@ import { initReactI18next } from 'react-i18next';
 
 import { DEFAULT_LOCALE, detectInitialLocale, LOCALES } from '@/lib/locale';
 
-// Locales estáticos — cada arquivo é um namespace.
+// Namespaces EAGER — só os que as telas iniciais (landing/login/signup/install)
+// usam. Os pesados do app (dashboard, server, settings, admin, etc.) são
+// lazy-loaded com o chunk do Dashboard via `loadAppNamespaces` — tira ~200KB
+// de JSON do bundle inicial da landing.
 import ptBRCommon from '@/locales/pt-BR/common.json';
 import enCommon from '@/locales/en/common.json';
 import esCommon from '@/locales/es/common.json';
@@ -33,36 +36,12 @@ import esAuth from '@/locales/es/auth.json';
 import ptBRLanding from '@/locales/pt-BR/landing.json';
 import enLanding from '@/locales/en/landing.json';
 import esLanding from '@/locales/es/landing.json';
-import ptBRSettings from '@/locales/pt-BR/settings.json';
-import enSettings from '@/locales/en/settings.json';
-import esSettings from '@/locales/es/settings.json';
-import ptBRDashboard from '@/locales/pt-BR/dashboard.json';
-import enDashboard from '@/locales/en/dashboard.json';
-import esDashboard from '@/locales/es/dashboard.json';
-import ptBRServer from '@/locales/pt-BR/server.json';
-import enServer from '@/locales/en/server.json';
-import esServer from '@/locales/es/server.json';
-import ptBRVulns from '@/locales/pt-BR/vulnerabilities.json';
-import enVulns from '@/locales/en/vulnerabilities.json';
-import esVulns from '@/locales/es/vulnerabilities.json';
-import ptBRBackups from '@/locales/pt-BR/backups.json';
-import enBackups from '@/locales/en/backups.json';
-import esBackups from '@/locales/es/backups.json';
-import ptBRHubs from '@/locales/pt-BR/hubs.json';
-import enHubs from '@/locales/en/hubs.json';
-import esHubs from '@/locales/es/hubs.json';
-import ptBRHelp from '@/locales/pt-BR/help.json';
-import enHelp from '@/locales/en/help.json';
-import esHelp from '@/locales/es/help.json';
-import ptBRAdmin from '@/locales/pt-BR/admin.json';
-import enAdmin from '@/locales/en/admin.json';
-import esAdmin from '@/locales/es/admin.json';
 
 void i18n.use(initReactI18next).init({
   resources: {
-    'pt-BR': { common: ptBRCommon, auth: ptBRAuth, landing: ptBRLanding, settings: ptBRSettings, dashboard: ptBRDashboard, server: ptBRServer, vulnerabilities: ptBRVulns, backups: ptBRBackups, hubs: ptBRHubs, help: ptBRHelp, admin: ptBRAdmin },
-    en: { common: enCommon, auth: enAuth, landing: enLanding, settings: enSettings, dashboard: enDashboard, server: enServer, vulnerabilities: enVulns, backups: enBackups, hubs: enHubs, help: enHelp, admin: enAdmin },
-    es: { common: esCommon, auth: esAuth, landing: esLanding, settings: esSettings, dashboard: esDashboard, server: esServer, vulnerabilities: esVulns, backups: esBackups, hubs: esHubs, help: esHelp, admin: esAdmin },
+    'pt-BR': { common: ptBRCommon, auth: ptBRAuth, landing: ptBRLanding },
+    en: { common: enCommon, auth: enAuth, landing: enLanding },
+    es: { common: esCommon, auth: esAuth, landing: esLanding },
   },
   lng: detectInitialLocale(),
   fallbackLng: DEFAULT_LOCALE,
@@ -80,5 +59,37 @@ void i18n.use(initReactI18next).init({
   saveMissing: false,
   debug: false,
 });
+
+// ── Namespaces do app (lazy) ────────────────────────────────────────────
+// Carregados sob demanda (1 chunk por idioma) quando o usuário entra no app.
+// Cada `app.ts` reexporta os JSONs pesados; o Vite gera um chunk separado.
+const appBundleLoaders: Record<string, () => Promise<{ default: Record<string, Record<string, unknown>> }>> = {
+  'pt-BR': () => import('@/locales/pt-BR/app'),
+  en: () => import('@/locales/en/app'),
+  es: () => import('@/locales/es/app'),
+};
+
+const loadedAppLocales = new Set<string>();
+
+/** True se os namespaces do app já foram carregados pra esse locale. */
+export function hasAppNamespaces(locale: string): boolean {
+  return loadedAppLocales.has(locale);
+}
+
+/**
+ * Carrega (uma vez por locale) os namespaces pesados do app e os registra no
+ * i18next. Idempotente. Chamado junto do lazy import do Dashboard, e na troca
+ * de idioma quando já estamos no app.
+ */
+export async function loadAppNamespaces(locale: string): Promise<void> {
+  const loader = appBundleLoaders[locale] ?? appBundleLoaders[DEFAULT_LOCALE]!;
+  const key = appBundleLoaders[locale] ? locale : DEFAULT_LOCALE;
+  if (loadedAppLocales.has(key)) return;
+  const mod = await loader();
+  for (const [ns, resources] of Object.entries(mod.default)) {
+    i18n.addResourceBundle(key, ns, resources, true, true);
+  }
+  loadedAppLocales.add(key);
+}
 
 export default i18n;

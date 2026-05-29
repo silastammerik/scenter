@@ -5,7 +5,17 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 // PoC. Isso tira o Dashboard inteiro (+admin +feature screens) do bundle
 // inicial da landing.
 import { Landing } from '@/pages/Landing';
-const Dashboard = lazy(() => import('@/pages/Dashboard').then((m) => ({ default: m.Dashboard })));
+import { loadAppNamespaces } from '@/i18n';
+import { getActiveLocale } from '@/lib/router';
+// Dashboard + namespaces i18n do app carregam JUNTOS (gated pelo Suspense) —
+// garante que as traduções pesadas (server/dashboard/admin/...) estão prontas
+// antes do Dashboard renderizar, sem flash de keys cruas.
+const Dashboard = lazy(() =>
+  Promise.all([
+    import('@/pages/Dashboard'),
+    loadAppNamespaces(getActiveLocale()),
+  ]).then(([m]) => ({ default: m.Dashboard })),
+);
 const Login = lazy(() => import('@/pages/Login').then((m) => ({ default: m.Login })));
 const Signup = lazy(() => import('@/pages/Signup').then((m) => ({ default: m.Signup })));
 const InstallApprove = lazy(() =>
