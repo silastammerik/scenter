@@ -4,6 +4,7 @@ import { I } from '@/components/icons';
 // PanelLogo é usado só dentro de ServerDetail agora.
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { NotificationsBell } from '@/components/NotificationsBell';
+import { CommandPalette } from '@/components/CommandPalette';
 import {
   HexMark,
   Kbd,
@@ -381,6 +382,7 @@ function TopBar({
   onLanding,
   liveConnected,
   onMobileMenuOpen,
+  onOpenSearch,
 }: {
   theme: Theme;
   setTheme: (t: Theme) => void;
@@ -388,6 +390,8 @@ function TopBar({
   liveConnected: boolean;
   /** Abre o drawer da sidebar no mobile — botão hamburger só aparece < md. */
   onMobileMenuOpen: () => void;
+  /** Abre o command palette (busca global). */
+  onOpenSearch: () => void;
 }) {
   const { t } = useTranslation('dashboard');
   const { user, logout } = useAuth();
@@ -430,13 +434,26 @@ function TopBar({
       </button>
       {/* Search bar — full em desktop, só ícone em mobile pra economizar espaço. */}
       <div className="ml-2 flex-1 max-w-[520px] hidden sm:block">
-        <div className="h-8 flex items-center gap-2 px-2.5 rounded-md border hairline bg-white/[.02] text-[13px] text-zinc-400">
+        <button
+          type="button"
+          onClick={onOpenSearch}
+          className="w-full h-8 flex items-center gap-2 px-2.5 rounded-md border hairline bg-white/[.02] text-[13px] text-zinc-400 hover:text-zinc-200 hover:bg-white/[.04] transition-colors"
+        >
           <I.Search size={13} />
-          <span className="flex-1 truncate">{t('topbar.search_placeholder')}</span>
+          <span className="flex-1 truncate text-left">{t('topbar.search_placeholder')}</span>
           <Kbd>⌘</Kbd>
           <Kbd>K</Kbd>
-        </div>
+        </button>
       </div>
+      {/* Botão de busca compacto no mobile (a barra full fica oculta < sm). */}
+      <button
+        type="button"
+        onClick={onOpenSearch}
+        className="sm:hidden ml-1 h-8 w-8 grid place-items-center rounded-md border hairline bg-white/[.02] text-zinc-400 hover:text-zinc-200"
+        aria-label={t('topbar.search_placeholder')}
+      >
+        <I.Search size={15} />
+      </button>
       <div className="ml-auto flex items-center gap-1.5 md:gap-2">
         <div
           className={`hidden md:inline-flex items-center gap-1.5 px-2 h-7 rounded-md border hairline text-[11px] font-mono ${
@@ -684,6 +701,19 @@ export function Dashboard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefs.notificationsBrowserEnabled]);
   const { route, navigate } = useRouter();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  // ⌘K / Ctrl+K abre a busca global (command palette). Também `/` quando o
+  // foco não está num input.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const { servers, error: serversError, reload, liveConnected } = useServers();
   // Contagem live pra badges do sidebar:
   //   findings   — CVEs classificadas (sem unknown) pendentes
@@ -767,6 +797,12 @@ export function Dashboard({
           onLanding={onLanding}
           liveConnected={liveConnected}
           onMobileMenuOpen={() => setMobileNavOpen(true)}
+          onOpenSearch={() => setPaletteOpen(true)}
+        />
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+          onNavigate={(r) => navigate(r)}
         />
         <PlanRibbon />
         <main className="flex-1 overflow-auto nice-scroll">

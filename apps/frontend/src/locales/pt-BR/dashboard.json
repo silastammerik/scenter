@@ -1,4 +1,13 @@
 {
+  "search": {
+    "title": "Busca global",
+    "group_nav": "Navegação",
+    "group_servers": "Servidores",
+    "group_accounts": "Contas e domínios",
+    "hint": "Digite pra buscar servidores, contas e domínios…",
+    "searching": "Buscando…",
+    "empty": "Nada encontrado."
+  },
   "auth": {
     "inactivity_logout": "Sessão encerrada por inatividade (15 min sem interação). Entre novamente."
   },

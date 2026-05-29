@@ -30,6 +30,7 @@ import {
   publicLandingContentRouter,
 } from '@/routes/landingContent';
 import { landingSsrRouter } from '@/routes/landingSsr';
+import { searchRouter } from '@/routes/search';
 import {
   collectionQueue,
   proxyProbeQueue,
@@ -38,6 +39,7 @@ import {
 } from '@/jobs/queues';
 import { startPurgeLoop } from '@/jobs/purgeActivities';
 import { startScheduledShellLoop } from '@/jobs/scheduledShell';
+import { startAgentOfflineSweepLoop } from '@/jobs/agentOfflineSweep';
 import { errorHandler } from '@/middlewares/errorHandler';
 import { requireAuth } from '@/middlewares/requireAuth';
 
@@ -120,6 +122,7 @@ app.use('/api/auth', authRouter);
 // todas as sub-rotas específicas (alert-rules etc.).
 app.use('/api/servers/:id/alert-rules', serverAlertRulesRouter);
 app.use('/api/install', installRouter);
+app.use('/api/search', requireAuth, searchRouter);
 app.use('/api/servers', requireAuth, serversRouter);
 app.use('/api/agent', agentRouter);
 app.use('/agent', agentAssetsRouter);
@@ -183,6 +186,7 @@ app.listen(PORT, async () => {
   await startProxyProbeWorker();
   startPurgeLoop();
   startScheduledShellLoop();
+  startAgentOfflineSweepLoop();
   startCveSyncLoop();
   startExpireTrialsLoop();
   startPurgeSignupVerificationsLoop();

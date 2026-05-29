@@ -216,7 +216,13 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+export interface SearchResults {
+  servers: { id: string; label: string; hostname: string; group: string | null }[];
+  accounts: { user: string; domain: string; serverId: string; serverLabel: string }[];
+}
+
 export const api = {
+  search: (q: string) => request<SearchResults>(`/api/search?q=${encodeURIComponent(q)}`),
   listServers: () => request<ServerDTO[]>('/api/servers'),
   getServer: (id: string) => request<ServerDTO>(`/api/servers/${id}`),
   createServer: (input: CreateServerInput) =>

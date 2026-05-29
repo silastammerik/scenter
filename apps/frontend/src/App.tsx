@@ -142,17 +142,6 @@ function Shell() {
     };
   }, []);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setView((v) => (v === 'landing' ? 'dashboard' : 'landing'));
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
   const goDashboard = () => {
     if (APP_URL && isMarketingHost()) {
       location.href = APP_URL;

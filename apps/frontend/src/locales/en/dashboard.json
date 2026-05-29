@@ -1,4 +1,13 @@
 {
+  "search": {
+    "title": "Global search",
+    "group_nav": "Navigation",
+    "group_servers": "Servers",
+    "group_accounts": "Accounts & domains",
+    "hint": "Type to search servers, accounts and domains…",
+    "searching": "Searching…",
+    "empty": "Nothing found."
+  },
   "auth": {
     "inactivity_logout": "Session ended due to inactivity (15 min without interaction). Please sign in again."
   },
