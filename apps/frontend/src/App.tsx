@@ -1,10 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+// Landing fica EAGER — é o first paint do marketing host (scenter.cloud),
+// onde o LCP importa. As demais páginas são code-split: só baixam quando
+// o usuário entra no fluxo do app (dashboard/login/signup/install) ou na
+// PoC. Isso tira o Dashboard inteiro (+admin +feature screens) do bundle
+// inicial da landing.
 import { Landing } from '@/pages/Landing';
-import { Dashboard } from '@/pages/Dashboard';
-import { Login } from '@/pages/Login';
-import { Signup } from '@/pages/Signup';
-import { InstallApprove } from '@/pages/InstallApprove';
-import { HeroPoc } from '@/pages/HeroPoc';
+const Dashboard = lazy(() => import('@/pages/Dashboard').then((m) => ({ default: m.Dashboard })));
+const Login = lazy(() => import('@/pages/Login').then((m) => ({ default: m.Login })));
+const Signup = lazy(() => import('@/pages/Signup').then((m) => ({ default: m.Signup })));
+const InstallApprove = lazy(() =>
+  import('@/pages/InstallApprove').then((m) => ({ default: m.InstallApprove })),
+);
+const HeroPoc = lazy(() => import('@/pages/HeroPoc').then((m) => ({ default: m.HeroPoc })));
 import { ToastProvider } from '@/components/Toast';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { EntitlementsProvider } from '@/lib/EntitlementsContext';
@@ -252,12 +259,26 @@ function Shell() {
   );
 }
 
+/** Fallback enquanto um chunk lazy (Dashboard/Login/etc.) é baixado. */
+function ChunkLoading() {
+  return (
+    <div className="min-h-screen grid place-items-center text-zinc-500 font-mono text-[12px]">
+      carregando…
+    </div>
+  );
+}
+
 export function App() {
   return (
     <AuthProvider>
       <EntitlementsProvider>
         <ToastProvider>
-          <Shell />
+          {/* Boundary única cobre todos os componentes lazy renderizados
+              dentro do Shell. Landing é eager, então o marketing host não
+              suspende — só o app (dashboard/login) baixa chunk sob demanda. */}
+          <Suspense fallback={<ChunkLoading />}>
+            <Shell />
+          </Suspense>
         </ToastProvider>
       </EntitlementsProvider>
     </AuthProvider>
