@@ -24,8 +24,21 @@ import { applyTheme, applyAccent, applyDisplayFont } from '@/lib/preferences';
 // servidor e re-aplica se necessário (mesmo tema → no-op).
 if (typeof window !== 'undefined') {
   let dark = true;
-  let accent = '#f97316';
+  let accent = '#06b6d4'; // default = cor da marca (ciano). Era #f97316 (laranja),
+  //                          o que causava flash laranja→ciano no 1º paint.
   let displayFont = 'Lilita One';
+  // Brand accent cacheado (org default, escrito por App.tsx após /api/brand).
+  // Aplicado SINCRONAMENTE aqui — antes era só num useEffect (depois do paint),
+  // por isso piscava. Lido antes do pref do usuário pra que o pref ainda vença.
+  try {
+    const braw = localStorage.getItem('scenter:brand:v1');
+    if (braw) {
+      const b = JSON.parse(braw);
+      if (typeof b?.accent === 'string') accent = b.accent;
+    }
+  } catch {
+    // ignora
+  }
   try {
     const raw = localStorage.getItem('scenter:preferences:v1');
     if (raw) {

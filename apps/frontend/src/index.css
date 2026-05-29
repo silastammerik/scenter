@@ -46,9 +46,11 @@
 }
 
 :root {
-  --accent: #f97316;
-  --accent-2: #fb923c;
-  --accent-soft: rgba(249, 115, 22, 0.14);
+  /* Default = cor da marca (ciano #06b6d4). Era laranja #f97316 — divergia do
+     brand e causava flash no 1º paint antes do applyBrand. */
+  --accent: #06b6d4;
+  --accent-2: #22d3ee;
+  --accent-soft: rgba(6, 182, 212, 0.14);
   --ok: #10b981;
   --warn: #f59e0b;
   --crit: #f43f5e;
