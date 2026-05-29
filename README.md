@@ -1,6 +1,6 @@
 # sCenter
 
-> **Retome o controle da sua frota Linux.**
+> **Retome o controle de seus servidores.**
 >
 > Um painel pra toda a frota: CPU, disco e load em tempo real, CVEs cruzadas
 > com NVD + CISA KEV, backups auditados e alertas que disparam antes do
@@ -51,6 +51,22 @@ painel — mas **o produto não depende disso**: roda em qualquer distro Linux.
 - 3 idiomas nativos (pt-BR / en / es) com detecção automática
 - Billing AbacatePay (PIX e cartão), trial Pro, plano gratuito permanente
 - API v1 com OpenAPI spec + API keys
+- **Editor de textos da landing no admin** — overrides por idioma sobre os
+  defaults dos JSONs, refletidos na hora (inclusive no HTML server-rendered)
+
+### Performance & SEO (landing)
+- **SSR leve do hero** — o backend renderiza o hero (LCP) como HTML real a
+  partir de `override(banco) ?? default(json)`, pintado antes do JS; React
+  hidrata sem flash (boot inline via `window.__LANDING_BOOT__`). Cache em
+  Redis, invalidado no save do admin.
+- **Code-split** (landing/app via `React.lazy`) + **i18n lazy** (só
+  common/auth/landing eager; namespaces do app sob demanda) — bundle inicial
+  da landing ~64% menor.
+- **Fontes self-hosted** (Geist woff2 variable), non-blocking, consistentes
+  cross-OS; tema/accent aplicados sincronamente no boot (sem flashes).
+- SEO: `<noscript>` com hierarquia textual, JSON-LD (Organization/WebSite/
+  SoftwareApplication), canonical + hreflang, og:image PNG, robots, sitemap.
+- **PageSpeed:** Desempenho 100 (desktop) / 99 (mobile), SEO 100/100.
 
 ## Tech stack
 
@@ -63,8 +79,9 @@ painel — mas **o produto não depende disso**: roda em qualquer distro Linux.
 | Tipos | `@repo/types` (workspace package compartilhado) |
 | Agent | Bash puro (sem dependências exóticas), funciona em qualquer distro Linux |
 | Deploy | Docker (compose pra VM, manifest pra k8s no futuro) atrás de Cloudflare Tunnel |
-| Auth | Sessão httpOnly + Google OAuth opcional |
+| Auth | Cookies HttpOnly (access 15min + refresh 7d com rotação de jti) · blacklist/cutoff no Redis · "sair de todos os dispositivos" · auto-logout por inatividade · Google OAuth opcional |
 | Email | SMTP genérico com templates i18n |
+| Edge | Cloudflare: Always HTTPS + HSTS, www→apex, security headers, robots gerenciado |
 
 ## Estrutura do repo
 
@@ -76,8 +93,8 @@ scenter/
 │   │   ├── src/
 │   │   │   ├── assets/  # agent.sh + install.sh (servidos pela API)
 │   │   │   ├── jobs/    # CVE sync, expire trials, purge activities, scheduled shell
-│   │   │   ├── lib/     # core: alerts, CVEs, backups, probes, billing, email
-│   │   │   ├── routes/  # REST endpoints + /v1 público
+│   │   │   ├── lib/     # core: alerts, CVEs, backups, probes, billing, email, landingHtml (SSR)
+│   │   │   ├── routes/  # REST endpoints + /v1 público + /_render/landing (SSR)
 │   │   │   └── scripts/ # CVE backfill, seed plans
 │   │   ├── Dockerfile
 │   │   └── .env.docker.example
@@ -86,7 +103,7 @@ scenter/
 │       ├── src/
 │       │   ├── components/  # ui shared
 │       │   ├── features/    # screens decompostos do Dashboard
-│       │   ├── locales/     # pt-BR / en / es (13+ namespaces)
+│       │   ├── locales/     # pt-BR / en / es (11 namespaces; app.ts = bundle lazy)
 │       │   ├── pages/       # Landing, Dashboard, Login, Signup, InstallApprove
 │       │   └── lib/         # AuthContext, api client, i18n setup
 │       ├── Dockerfile
@@ -173,8 +190,12 @@ pnpm --filter @repo/frontend exec tsc --noEmit     # type-check só do front
 - [x] Device-code install flow
 - [x] Billing AbacatePay + entitlements
 - [x] Docker compose pra VM
-- [x] Landing reposicionada
-- [ ] Slices restantes do Dashboard.tsx monolítico (Security, ActivityDetail, Help, Admin, Settings)
+- [x] Landing reposicionada + reescrita pra conversão
+- [x] Decomposição do `Dashboard.tsx` monolítico (Security, ActivityDetail, Help, Admin, Settings)
+- [x] Auth endurecido (cookies HttpOnly + refresh rotation + logout-everywhere)
+- [x] Editor de textos da landing no admin
+- [x] SEO + Performance da landing (SSR do hero, code-split, i18n lazy, self-host fonts) — 100/99
+- [ ] Migrar backend de `pnpm dev` (host) pro container Docker (robustez do SSR)
 - [ ] Deploy k8s (manifests a partir do compose)
 - [ ] API v1 pública estável + SDK
 - [ ] Mobile push notifications
