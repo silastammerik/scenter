@@ -4,7 +4,7 @@ import { App } from '@/App';
 import '@/index.css';
 // i18n: init síncrono — preenche i18next.language antes do primeiro render.
 // Deve vir ANTES de qualquer componente que use `useTranslation`.
-import '@/i18n';
+import i18n from '@/i18n';
 import {
   applyHreflangTags,
   applyHtmlLang,
@@ -71,6 +71,39 @@ if (typeof window !== 'undefined') {
     history.replaceState(null, '', canonical);
   }
   applyHreflangTags(effective, rest);
+}
+
+// SSR boot — o backend (landingSsr) injeta `window.__LANDING_BOOT__` com os
+// overrides do admin pro locale renderizado. Mesclamos no i18n ANTES do 1º
+// render pra que o React pinte exatamente o mesmo texto do #ssr-hero pré-pintado
+// (sem flash, sem precisar do fetch que a Landing faz). A Landing ainda revalida
+// via fetch depois (idempotente).
+declare global {
+  interface Window {
+    __LANDING_BOOT__?: { locale: string; overrides: Record<string, string> };
+  }
+}
+if (typeof window !== 'undefined' && window.__LANDING_BOOT__) {
+  const boot = window.__LANDING_BOOT__;
+  try {
+    if (boot.overrides && Object.keys(boot.overrides).length > 0) {
+      // unflatten: {"hero.subline": "x"} → {hero: {subline: "x"}}
+      const nested: Record<string, unknown> = {};
+      for (const [path, value] of Object.entries(boot.overrides)) {
+        const parts = path.split('.');
+        let cur = nested;
+        for (let i = 0; i < parts.length - 1; i++) {
+          const k = parts[i]!;
+          if (typeof cur[k] !== 'object' || cur[k] === null) cur[k] = {};
+          cur = cur[k] as Record<string, unknown>;
+        }
+        cur[parts[parts.length - 1]!] = value;
+      }
+      i18n.addResourceBundle(boot.locale, 'landing', nested, true, true);
+    }
+  } catch {
+    // boot malformado — segue com os defaults do bundle
+  }
 }
 
 const rootElement = document.getElementById('root');

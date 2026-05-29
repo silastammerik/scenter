@@ -29,6 +29,7 @@ import {
   adminLandingContentRouter,
   publicLandingContentRouter,
 } from '@/routes/landingContent';
+import { landingSsrRouter } from '@/routes/landingSsr';
 import {
   collectionQueue,
   proxyProbeQueue,
@@ -127,6 +128,9 @@ app.use('/agent', agentAssetsRouter);
 // genérico pra que /api/admin/landing-content não caia no catch-all.
 app.use('/api/landing-content', publicLandingContentRouter);
 app.use('/api/admin/landing-content', adminLandingContentRouter);
+// SSR leve da landing (hero pré-pintado). nginx do front faz proxy do `/` do
+// marketing host pra cá. Público, sem auth.
+app.use('/_render/landing', landingSsrRouter);
 // Admin routes — every handler is gated by requireRole('admin') inside.
 app.use('/api/admin', adminRouter);
 app.use('/api/alerts', alertsRouter);

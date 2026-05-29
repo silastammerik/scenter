@@ -70,6 +70,10 @@ services:
     image: scenter/frontend:local
     container_name: scenter-frontend
     restart: unless-stopped
+    extra_hosts:
+      # nginx faz proxy do `/` do marketing host pro backend (SSR do hero).
+      # Backend roda no HOST (:3010), então o container o alcança via host-gateway.
+      - 'host.docker.internal:host-gateway'
     ports:
       # Cloudflare Tunnel mapeia app.scenter.cloud → :8080 do host.
       # 5174 fica livre pro vite dev rodar paralelamente quando você

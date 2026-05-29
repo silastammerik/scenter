@@ -12,6 +12,7 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import { HttpError, ValidationError } from '@/lib/errors';
+import { invalidatePattern } from '@/lib/cache';
 import { requireAuth, requireRole } from '@/middlewares/requireAuth';
 import {
   deleteLandingOverride,
@@ -101,6 +102,8 @@ adminLandingContentRouter.put(
         value,
         updatedById: req.user.uid,
       });
+      // Invalida o HTML SSR cacheado — edição aparece na próxima request.
+      await invalidatePattern('landing:html:*');
       res.json({ ok: true, ...result });
     } catch (err) {
       next(err);
@@ -125,6 +128,7 @@ adminLandingContentRouter.delete(
         throw new HttpError(400, `key desconhecida`);
       }
       await deleteLandingOverride(locale, key);
+      await invalidatePattern('landing:html:*');
       res.json({ ok: true });
     } catch (err) {
       next(err);

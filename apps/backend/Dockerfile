@@ -42,7 +42,10 @@ RUN cd apps/backend && pnpm build
 # `pnpm deploy` resolve symlinks do .pnpm/ e produz um diretório auto-contido
 # com node_modules de PROD only. É o que o k8s/docker precisa — sem
 # referências cross-workspace.
-RUN cd apps/backend && pnpm deploy --filter=backend --prod /deploy
+# `--legacy`: pnpm v10 (vem do corepack pnpm@latest) mudou o default de deploy
+# pra exigir inject-workspace-packages. --legacy mantém o comportamento antigo
+# (deploy sem injeção), que é o que precisamos aqui.
+RUN cd apps/backend && pnpm deploy --legacy --filter=backend --prod /deploy
 
 # ── Stage 2: runtime ─────────────────────────────────────────────────
 FROM node:22-alpine AS runtime
@@ -62,6 +65,11 @@ RUN addgroup -g 1001 -S scenter && adduser -u 1001 -S scenter -G scenter
 COPY --from=builder --chown=scenter:scenter /deploy ./
 COPY --from=builder --chown=scenter:scenter /repo/apps/backend/dist ./dist
 COPY --from=builder --chown=scenter:scenter /repo/apps/backend/prisma ./prisma
+
+# Locales do frontend (landing.json) — fonte dos textos DEFAULT que o SSR do
+# hero usa (override ?? default). Lidos via fs por landingDefaults.ts em
+# /app/locales. Copiados direto do build context (não do builder).
+COPY --chown=scenter:scenter apps/frontend/src/locales ./locales
 
 USER scenter
 

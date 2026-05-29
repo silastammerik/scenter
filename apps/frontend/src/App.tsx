@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 // Landing fica EAGER — é o first paint do marketing host (scenter.cloud),
 // onde o LCP importa. As demais páginas são code-split: só baixam quando
 // o usuário entra no fluxo do app (dashboard/login/signup/install) ou na
@@ -52,6 +52,14 @@ function Shell() {
   const { prefs, setPref, reset } = usePreferences();
   const { user, loading } = useAuth();
   const [view, setView] = useState<View>(() => defaultView());
+
+  // SSR: remove o #ssr-hero (hero pré-pintado pelo backend) assim que o React
+  // monta — o React já renderizou seu próprio hero no #root com o mesmo texto
+  // (mesclado via __LANDING_BOOT__). useLayoutEffect roda antes do paint →
+  // swap imperceptível, sem duplicar o hero.
+  useLayoutEffect(() => {
+    document.getElementById('ssr-hero')?.remove();
+  }, []);
   // Modo "criar conta" no auth screen. Toggle local — não persiste em
   // URL pra evitar bookmark de signup que confunde. /signup vira
   // shortcut acessado via link do Login.
