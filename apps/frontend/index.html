@@ -112,22 +112,26 @@
          só Geist (corpo) + Geist Mono (código). As decorativas (Changa, Lilita,
          Anton, Fraunces, Boldonse, etc.) são do seletor de display-font do APP.
          Vale self-host do Geist + lazy-load das decorativas só dentro do app. -->
+    <!-- Geist self-hosted — preload da que pinta o headline (LCP). crossorigin
+         é obrigatório no preload de fonte mesmo same-origin. -->
+    <link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- Google Fonts segue só pras famílias decorativas do app (não-bloqueante). -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="preload"
       as="style"
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800;900&family=Geist+Mono:wght@400;500;600&family=Changa:wght@400;500;600;700;800&family=Lilita+One&family=Bricolage+Grotesque:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Archivo+Black&family=Anton&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500;1,9..144,700&family=Boldonse&family=Familjen+Grotesk:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Changa:wght@400;500;600;700;800&family=Lilita+One&family=Bricolage+Grotesque:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Archivo+Black&family=Anton&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500;1,9..144,700&family=Boldonse&family=Familjen+Grotesk:wght@500;600;700&display=swap"
     />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800;900&family=Geist+Mono:wght@400;500;600&family=Changa:wght@400;500;600;700;800&family=Lilita+One&family=Bricolage+Grotesque:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Archivo+Black&family=Anton&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500;1,9..144,700&family=Boldonse&family=Familjen+Grotesk:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Changa:wght@400;500;600;700;800&family=Lilita+One&family=Bricolage+Grotesque:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Archivo+Black&family=Anton&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500;1,9..144,700&family=Boldonse&family=Familjen+Grotesk:wght@500;600;700&display=swap"
       rel="stylesheet"
       media="print"
       onload="this.media='all'"
     />
     <noscript>
       <link
-        href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800;900&family=Geist+Mono:wght@400;500;600&family=Changa:wght@400;500;600;700;800&family=Lilita+One&family=Bricolage+Grotesque:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Archivo+Black&family=Anton&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500;1,9..144,700&family=Boldonse&family=Familjen+Grotesk:wght@500;600;700&display=swap"
+        href="https://fonts.googleapis.com/css2?family=Changa:wght@400;500;600;700;800&family=Lilita+One&family=Bricolage+Grotesque:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Archivo+Black&family=Anton&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500;1,9..144,700&family=Boldonse&family=Familjen+Grotesk:wght@500;600;700&display=swap"
         rel="stylesheet"
       />
     </noscript>

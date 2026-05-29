@@ -1,5 +1,27 @@
 @import 'tailwindcss';
 
+/* ── Fontes self-hosted ──────────────────────────────────────────────────
+   Geist + Geist Mono servidas do próprio domínio (/fonts/*.woff2), não mais
+   via fonts.gstatic.com. Motivo: o Google Fonts pode ser bloqueado (Safari
+   ITP, bloqueadores de privacidade) — foi o que fazia o headline cair pro
+   fallback do SO no Mac e divergir do Windows. Self-host = carrega sempre,
+   render idêntico em qualquer SO, e remove 1 conexão cross-origin (melhora
+   FCP). Variable fonts: um arquivo cobre todos os pesos (100–900). */
+@font-face {
+  font-family: 'Geist';
+  src: url('/fonts/Geist-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('/fonts/GeistMono-Variable.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 @custom-variant dark (&:where(.dark, .dark *));
 @custom-variant light (&:where(.light, .light *));
 
