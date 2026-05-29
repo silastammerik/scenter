@@ -1295,7 +1295,7 @@ export function Landing({
   });
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen landing-display">
       {/* Skip-to-content — visível só no foco (tab). Crítico pra navegação
           por teclado/screen reader: pula o nav e vai direto ao h1. */}
       <a

@@ -177,6 +177,19 @@ input[type='number']::-webkit-inner-spin-button {
   font-style: normal;
 }
 
+/* Landing — fonte de display FIXA (independe da preferência do usuário e
+   da Lilita One, que carregava de forma inconsistente entre SOs: no Mac caía
+   pro fallback system-ui/San Francisco e no Windows renderizava chunky).
+   Geist (peso 800) já é carregada pelo body, é limpa/sóbria e renderiza
+   idêntica em qualquer SO. Escopado ao subtree da landing — não afeta o
+   seletor de display-font do app. */
+.landing-display {
+  --display-font: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --display-weight: 800;
+  --display-tracking: -0.03em;
+  --display-line: 0.95;
+}
+
 /* Hex mark animation */
 @keyframes hexSpin {
   from {
