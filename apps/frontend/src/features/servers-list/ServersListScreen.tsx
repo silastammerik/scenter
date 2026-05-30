@@ -136,17 +136,23 @@ export function ServersListScreen({
     }
   };
 
+  // Servidores OFFLINE sempre primeiro — chave de ordenação PRIMÁRIA, acima
+  // de qualquer sort escolhido (nome, CPU, etc.). É o estado mais crítico, o
+  // user quer ver "o que sumiu" no topo sem precisar caçar.
+  const offlineRank = (s: ServerDTO) => (s.agent.installed && !s.agent.online ? 0 : 1);
+
   const visibleServers = useMemo(() => {
     const arr = [...baseServers];
-    // sortKey null = ordem default por **nome do servidor (asc)**.
-    if (!sortKey) {
-      arr.sort((a, b) =>
-        (a.label ?? '').localeCompare(b.label ?? '', 'pt-BR', { sensitivity: 'base' }),
-      );
-      return arr;
-    }
     const dir = sortDir === 'asc' ? 1 : -1;
     arr.sort((a, b) => {
+      // 1ª chave: offline no topo.
+      const oa = offlineRank(a);
+      const ob = offlineRank(b);
+      if (oa !== ob) return oa - ob;
+      // 2ª chave: o sort escolhido (ou nome asc se nenhum).
+      if (!sortKey) {
+        return (a.label ?? '').localeCompare(b.label ?? '', 'pt-BR', { sensitivity: 'base' });
+      }
       const va = sortValue(a, sortKey);
       const vb = sortValue(b, sortKey);
       if (va == null && vb == null) return 0;

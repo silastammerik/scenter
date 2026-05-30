@@ -44,6 +44,13 @@ export function HomeScreen({
   const totalServers = servers.length;
   const healthy = servers.filter((s) => !s.lastError && s.latestSnapshot).length;
   const errors = servers.filter((s) => !!s.lastError).length;
+  // Offline (agent instalado sem heartbeat) sempre no topo do card — sort
+  // estável, então a ordem original é preservada entre os não-offline.
+  const sortedServers = [...servers].sort(
+    (a, b) =>
+      (a.agent.installed && !a.agent.online ? 0 : 1) -
+      (b.agent.installed && !b.agent.online ? 0 : 1),
+  );
   const lastCheckedMs = servers.reduce<number | null>((latest, s) => {
     if (!s.lastCheckedAt) return latest;
     const ts = new Date(s.lastCheckedAt).getTime();
@@ -284,7 +291,7 @@ export function HomeScreen({
                   </tr>
                 </thead>
                 <tbody>
-                  {servers.slice(0, 12).map((dto) => {
+                  {sortedServers.slice(0, 12).map((dto) => {
                     const d = dtoToDisplay(dto);
                     const snap = dto.latestSnapshot;
                     const serverAlerts = alertsByServer.get(dto.id) ?? [];
