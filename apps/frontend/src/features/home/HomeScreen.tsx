@@ -358,8 +358,13 @@ export function HomeScreen({
                       >
                         <td className="px-3 py-2 font-mono">
                           <div className="flex items-center gap-2 min-w-0">
-                            <StatusDot kind={d.status} />
+                            <StatusDot kind={d.status} pulse={isOffline} />
                             <span className="truncate">{d.short}</span>
+                            {isOffline && (
+                              <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                                {t('servers_list.status_offline')}
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td className="px-3 py-2 font-mono text-[12px]">
