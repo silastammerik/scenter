@@ -302,8 +302,11 @@ export function HomeScreen({
                         : serverAlerts.length > 0
                           ? 'info'
                           : null;
-                    const rowAccent =
-                      sevHighest === 'critical'
+                    // Offline = mais crítico → linha em vermelho (barra + fundo).
+                    const isOffline = dto.agent.installed && !dto.agent.online;
+                    const rowAccent = isOffline
+                      ? 'border-l-2 border-l-rose-500 bg-rose-500/[.06]'
+                      : sevHighest === 'critical'
                         ? 'border-l-2 border-l-rose-500/70'
                         : sevHighest === 'warning'
                           ? 'border-l-2 border-l-amber-500/70'
@@ -349,7 +352,9 @@ export function HomeScreen({
                       <tr
                         key={dto.id}
                         onClick={() => onOpenServer(dto)}
-                        className={`border-b hairline last:border-b-0 hover:bg-white/[.025] cursor-pointer ${rowAccent}`}
+                        className={`border-b hairline last:border-b-0 cursor-pointer ${
+                          isOffline ? 'hover:bg-rose-500/[.1]' : 'hover:bg-white/[.025]'
+                        } ${rowAccent}`}
                       >
                         <td className="px-3 py-2 font-mono">
                           <div className="flex items-center gap-2 min-w-0">
