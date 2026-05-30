@@ -6,7 +6,11 @@ import type { Server, ServerDTO, ServerStatus } from '@repo/types';
 // the UI doesn't blow up — they'll come from the SSH probe / agent later.
 export function dtoToDisplay(dto: ServerDTO): Server {
   const snap = dto.latestSnapshot;
-  const status: ServerStatus = dto.lastError ? 'crit' : snap ? 'ok' : 'idle';
+  // Agent instalado mas sem heartbeat dentro do threshold = OFFLINE. É o
+  // estado mais crítico (servidor sumiu), então sobrepõe o status de saúde —
+  // antes um offline com snapshot antigo aparecia 'ok' (verde) na lista.
+  const offline = dto.agent.installed && !dto.agent.online;
+  const status: ServerStatus = offline || dto.lastError ? 'crit' : snap ? 'ok' : 'idle';
   // load averages can exceed 1.0 on multi-core servers; clamping to 100 is
   // a reasonable display proxy until we know cpu count from a real probe.
   const cpu = snap?.loadAvg1 != null ? Math.min(100, Math.round(snap.loadAvg1 * 100)) : 0;

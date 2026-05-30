@@ -57,16 +57,20 @@ export function ServersListScreen({
     return c;
   }, [alerts]);
 
-  const baseServers =
-    filter === 'problems' ? servers.filter((s) => (alertsByServer.get(s.id)?.length ?? 0) > 0) : servers;
+  // Um servidor é "problema" se tem alerta aberto OU está offline (agent
+  // instalado mas sem heartbeat) OU teve erro de coleta. Offline entra mesmo
+  // antes do sweep abrir o alerta agent_offline — é o estado mais crítico.
+  const isProblem = (s: ServerDTO) =>
+    (alertsByServer.get(s.id)?.length ?? 0) > 0 ||
+    (s.agent.installed && !s.agent.online) ||
+    !!s.lastError;
 
-  // Conta só servidores da lista atual que têm alerta — `alertsByServer.size`
-  // sozinho inclui IDs órfãos (servidor deletado mas alerta ainda no cache),
-  // o que fazia "com problemas" passar de "todos".
-  const problemsCount = servers.reduce(
-    (n, s) => n + ((alertsByServer.get(s.id)?.length ?? 0) > 0 ? 1 : 0),
-    0,
-  );
+  const baseServers = filter === 'problems' ? servers.filter(isProblem) : servers;
+
+  // Conta só servidores da lista atual — `alertsByServer.size` sozinho inclui
+  // IDs órfãos (servidor deletado mas alerta ainda no cache), o que fazia
+  // "com problemas" passar de "todos".
+  const problemsCount = servers.reduce((n, s) => n + (isProblem(s) ? 1 : 0), 0);
 
   // Sort state — chave + direção. Clicar no mesmo header inverte; clicar
   // em outro header reseta pra asc. Default: ordem original (createdAt).
@@ -318,9 +322,16 @@ export function ServersListScreen({
                     >
                       <td className="px-3 py-2 font-mono">
                         <div className="flex items-center gap-2 min-w-0">
-                          <StatusDot kind={d.status} />
+                          <StatusDot kind={d.status} pulse={dto.agent.installed && !dto.agent.online} />
                           <div className="flex flex-col min-w-0">
-                            <span className="text-zinc-100 truncate">{dto.label}</span>
+                            <span className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-zinc-100 truncate">{dto.label}</span>
+                              {dto.agent.installed && !dto.agent.online && (
+                                <span className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-mono uppercase tracking-wider bg-rose-500/15 text-rose-300 border border-rose-500/30">
+                                  {t('servers_list.status_offline')}
+                                </span>
+                              )}
+                            </span>
                             <span className="text-[11px] text-zinc-500 truncate">
                               {dto.hostname}{dto.port ? `:${dto.port}` : ''}
                             </span>

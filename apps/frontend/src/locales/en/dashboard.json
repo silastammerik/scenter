@@ -177,6 +177,7 @@
     }
   },
   "servers_list": {
+    "status_offline": "offline",
     "title": "Servers",
     "registered_one": "{{count}} registered",
     "registered_other": "{{count}} registered",
