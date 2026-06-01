@@ -9,7 +9,7 @@
 # Debian, Ubuntu, Alma, Rocky, Arch, etc.
 set -uo pipefail
 
-AGENT_VERSION="0.7.22"
+AGENT_VERSION="0.8.0"
 TOKEN_FILE=/etc/scenter/agent.token
 BASE_FILE=/etc/scenter/base
 
@@ -1742,18 +1742,55 @@ run_tool() {
         watch_pid=$!
       fi
 
-      case "$mgr" in
-        apt)
-          DEBIAN_FRONTEND=noninteractive timeout 600 apt-get update -y >"$logfile" 2>&1 || exit_code=$?
-          DEBIAN_FRONTEND=noninteractive timeout 1200 apt-get -y \
-            -o Dpkg::Options::='--force-confdef' \
-            -o Dpkg::Options::='--force-confold' \
-            install --only-upgrade "$pkg" >>"$logfile" 2>&1 || exit_code=$?
-          ;;
-        dnf) timeout 1200 dnf -y upgrade "$pkg" >"$logfile" 2>&1 || exit_code=$? ;;
-        yum) timeout 1200 yum -y update "$pkg" >"$logfile" 2>&1 || exit_code=$? ;;
-        zypper) timeout 1200 zypper --non-interactive update "$pkg" >"$logfile" 2>&1 || exit_code=$? ;;
-      esac
+      # simulate=true → só DRY-RUN técnico (apt-get -s / tsflags=test / --dry-run):
+      # mostra o que aplicaria e o exit code, sem alterar nada. Caso contrário,
+      # primeiro VALIDA com a simulação e só aplica se ela passar (exit 0); se a
+      # simulação falhar, aborta sem tocar no sistema.
+      local simulate sim_code
+      simulate=$(printf '%s' "$params" | sed -n 's/.*"simulate"[[:space:]]*:[[:space:]]*\(true\).*/\1/p')
+
+      # apt: refresh do índice antes de simular/aplicar (precisão).
+      if [ "$mgr" = "apt" ]; then
+        DEBIAN_FRONTEND=noninteractive timeout 600 apt-get update -y >"$logfile" 2>&1 || true
+      else
+        : > "$logfile"
+      fi
+
+      _scenter_pkg_sim() {
+        case "$mgr" in
+          apt) DEBIAN_FRONTEND=noninteractive timeout 600 apt-get -s install --only-upgrade "$pkg" ;;
+          dnf) timeout 900 dnf -y upgrade "$pkg" --setopt tsflags=test ;;
+          yum) timeout 900 yum -y update "$pkg" --setopt tsflags=test ;;
+          zypper) timeout 900 zypper --non-interactive update --dry-run "$pkg" ;;
+        esac
+      }
+      _scenter_pkg_apply() {
+        case "$mgr" in
+          apt) DEBIAN_FRONTEND=noninteractive timeout 1200 apt-get -y \
+                 -o Dpkg::Options::='--force-confdef' \
+                 -o Dpkg::Options::='--force-confold' \
+                 install --only-upgrade "$pkg" ;;
+          dnf) timeout 1200 dnf -y upgrade "$pkg" ;;
+          yum) timeout 1200 yum -y update "$pkg" ;;
+          zypper) timeout 1200 zypper --non-interactive update "$pkg" ;;
+        esac
+      }
+
+      if [ "$simulate" = "true" ]; then
+        echo "== DRY-RUN (simulação) do upgrade de '$pkg' — nada será alterado ==" >>"$logfile"
+        _scenter_pkg_sim >>"$logfile" 2>&1 || exit_code=$?
+      else
+        echo "== validação (dry-run) antes de aplicar '$pkg' ==" >>"$logfile"
+        _scenter_pkg_sim >>"$logfile" 2>&1
+        sim_code=$?
+        if [ "$sim_code" != "0" ]; then
+          echo "== simulação FALHOU (exit $sim_code) — abortando, sistema NÃO foi alterado ==" >>"$logfile"
+          exit_code=$sim_code
+        else
+          echo "== simulação OK — aplicando '$pkg' ==" >>"$logfile"
+          _scenter_pkg_apply >>"$logfile" 2>&1 || exit_code=$?
+        fi
+      fi
       exit_code=${exit_code:-0}
 
       sleep 2
@@ -1770,8 +1807,9 @@ run_tool() {
       rm -f "$PKG_STATE_FILE" 2>/dev/null || true
       date +%s > "$PKG_REFRESH_FILE" 2>/dev/null || true
 
-      printf '{"ok":%s,"manager":%s,"package":%s,"exitCode":%s,"head":%s,"tail":%s}' \
+      printf '{"ok":%s,"simulated":%s,"manager":%s,"package":%s,"exitCode":%s,"head":%s,"tail":%s}' \
         "$( [ "$exit_code" = "0" ] && printf 'true' || printf 'false' )" \
+        "$( [ "$simulate" = "true" ] && printf 'true' || printf 'false' )" \
         "$(jstr "$mgr")" \
         "$(jstr "$pkg")" \
         "$(jnum "$exit_code")" \
