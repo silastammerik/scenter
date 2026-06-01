@@ -1,4 +1,25 @@
 {
+  "cve_policy": {
+    "title": "Auto-aplicación de CVEs",
+    "subtitle": "Elegí si sCenter debe aplicar solo las actualizaciones de seguridad que cierran CVEs, y qué severidades entran en esa automatización.",
+    "onboarding_subtitle": "¡Bienvenido! Definí cómo sCenter maneja las vulnerabilidades de tus servidores. Podés cambiarlo después cuando quieras.",
+    "toggle_label": "Aplicar updates de CVE automáticamente",
+    "toggle_hint": "Cuando está activo, sCenter aplica vía agent los updates de seguridad de las severidades elegidas — sin que hagas clic en cada uno.",
+    "severities_label": "Qué severidades aplicar",
+    "severities_hint": "Recomendado empezar solo con Críticas. Cuantas más severidades, más updates corren solos.",
+    "sev": { "critical": "Crítica", "high": "Alta", "medium": "Media", "low": "Baja" },
+    "kev_note": "Incluye CVEs en explotación activa (CISA KEV) — siempre tratadas como críticas.",
+    "warning": "⚠️ La automatización corre apt/dnf upgrade en los paquetes afectados, sin confirmación manual. Empezá conservador (solo críticas) y ampliá con confianza.",
+    "skip": "Saltar por ahora",
+    "save": "Guardar política",
+    "saving": "Guardando…",
+    "loading": "cargando…",
+    "saved": "Política guardada.",
+    "banner_title": "Configurá tu política de auto-update de CVEs",
+    "banner_body": "Definí si sCenter aplica solo las actualizaciones de seguridad — y cuáles.",
+    "banner_dismiss": "Ahora no",
+    "banner_cta": "Configurar"
+  },
   "search": {
     "title": "Búsqueda global",
     "group_nav": "Navegación",

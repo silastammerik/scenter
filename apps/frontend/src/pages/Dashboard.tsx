@@ -36,6 +36,7 @@ import { AlertsScreen } from '@/features/alerts/AlertsScreen';
 import { SecurityScreen } from '@/features/security/SecurityScreen';
 import { ActivityDetailScreen } from '@/features/activity-detail/ActivityDetailScreen';
 import { SettingsScreen } from '@/features/settings/SettingsScreen';
+import { CveAutoApplyScreen } from '@/features/settings/CveAutoApplyScreen';
 import { HelpScreen } from '@/features/help/HelpScreen';
 import {
   AISettingsScreen,
@@ -71,6 +72,7 @@ export type DashboardSection =
   | 'alerts'
   | 'help'
   | 'settings'
+  | 'cve-policy'
   | 'billing'
   | 'admin-ai'
   | 'admin-users'
@@ -714,6 +716,33 @@ export function Dashboard({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Onboarding da política de auto-update de CVEs: busca a política; se ainda
+  // não foi configurada, redireciona pra tela 1x por sessão + libera o banner.
+  const [cveConfigured, setCveConfigured] = useState<boolean | null>(null);
+  const [cveBannerDismissed, setCveBannerDismissed] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .getCveAutoApply()
+      .then((p) => {
+        if (cancelled) return;
+        setCveConfigured(p.configured);
+        if (!p.configured) {
+          const KEY = 'scenter:cve_onboard_redirected';
+          if (!sessionStorage.getItem(KEY)) {
+            sessionStorage.setItem(KEY, '1');
+            navigate({ section: 'cve-policy' });
+          }
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const { servers, error: serversError, reload, liveConnected } = useServers();
   // Contagem live pra badges do sidebar:
   //   findings   — CVEs classificadas (sem unknown) pendentes
@@ -806,6 +835,36 @@ export function Dashboard({
         />
         <PlanRibbon />
         <main className="flex-1 overflow-auto nice-scroll">
+          {cveConfigured === false && !cveBannerDismissed && section !== 'cve-policy' && (
+            <div className="m-5 mb-0 rounded-lg border border-[color:var(--accent)]/30 bg-[color:var(--accent-soft)] px-4 py-3 flex items-center gap-3 flex-wrap">
+              <I.Shield size={18} className="text-[color:var(--accent)] shrink-0" />
+              <div className="flex-1 min-w-0">
+                <div className="text-[13.5px] text-zinc-100 font-medium">
+                  {tDashboard('cve_policy.banner_title')}
+                </div>
+                <div className="text-[12px] text-zinc-400 mt-0.5">
+                  {tDashboard('cve_policy.banner_body')}
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setCveBannerDismissed(true)}
+                  className="text-[12px] text-zinc-500 hover:text-zinc-300 px-2 py-1"
+                >
+                  {tDashboard('cve_policy.banner_dismiss')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => navigate({ section: 'cve-policy' })}
+                  className="text-[12.5px] font-medium px-3 py-1.5 rounded-md text-zinc-950"
+                  style={{ background: 'var(--accent)' }}
+                >
+                  {tDashboard('cve_policy.banner_cta')}
+                </button>
+              </div>
+            </div>
+          )}
           {serversError && (
             <div className="m-5 rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[12.5px] text-rose-200 font-mono">
               backend offline: {serversError}
@@ -857,6 +916,15 @@ export function Dashboard({
           )}
           {section === 'settings' && (
             <SettingsScreen prefs={prefs} setPref={setPref} resetPrefs={resetPrefs} />
+          )}
+          {section === 'cve-policy' && (
+            <CveAutoApplyScreen
+              onboarding={cveConfigured === false}
+              onSaved={(p) => {
+                setCveConfigured(p.configured);
+                navigate({ section: 'home' });
+              }}
+            />
           )}
           {section === 'billing' && <BillingScreen />}
           {section === 'admin-ai' && <AISettingsScreen />}

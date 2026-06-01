@@ -41,6 +41,19 @@ model Workspace {
    */
   deletedAt   DateTime?
 
+  /**
+   * Política de auto-aplicação de updates de CVE (segurança). Decide se/quais
+   * updates o sCenter aplica sozinho via agent (o engine roda na Fase 2).
+   *   - cveAutoApplyEnabled: liga/desliga a automação.
+   *   - cveAutoApplySeverities: JSON array de VulnSeverity (ex: ["critical"])
+   *     — só updates de segurança nessas severidades são aplicados.
+   *   - cveAutoApplyConfiguredAt: null = usuário NUNCA definiu a política
+   *     (gate do onboarding: redirect/banner aparecem até configurar).
+   */
+  cveAutoApplyEnabled      Boolean   @default(false)
+  cveAutoApplySeverities   String    @default("[]")
+  cveAutoApplyConfiguredAt DateTime?
+
   users                User[]
   servers              Server[]
   snapshots            Snapshot[]
