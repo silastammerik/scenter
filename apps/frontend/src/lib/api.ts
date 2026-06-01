@@ -296,7 +296,10 @@ export const api = {
     request<AgentTaskDTO>(`/api/servers/${id}/tasks`, { method: 'POST', body: JSON.stringify(input) }),
   getTask: (serverId: string, taskId: number) =>
     request<AgentTaskDTO>(`/api/servers/${serverId}/tasks/${taskId}`),
-  listTasks: (serverId: string) => request<AgentTaskDTO[]>(`/api/servers/${serverId}/tasks`),
+  listTasks: (serverId: string, tool?: string) =>
+    request<AgentTaskDTO[]>(
+      `/api/servers/${serverId}/tasks${tool ? `?tool=${encodeURIComponent(tool)}` : ''}`,
+    ),
   /** Lista tasks rodando (pending/claimed) — light, sem outputLog. */
   listActiveTasks: (serverId: string, tool?: string) => {
     const q = tool ? `?tool=${encodeURIComponent(tool)}` : '';

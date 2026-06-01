@@ -23,6 +23,7 @@ import { ServerOverviewTab } from '@/features/server-detail/tabs/ServerOverviewT
 import { ServerChartsTab } from '@/features/server-detail/tabs/ServerChartsTab';
 import { ServerSecurityTab } from '@/features/server-detail/tabs/ServerSecurityTab';
 import { ServerUpdatesTab } from '@/features/server-detail/tabs/ServerUpdatesTab';
+import { ServerAutoUpdateTab } from '@/features/server-detail/tabs/ServerAutoUpdateTab';
 import { ServerPanelTab } from '@/features/server-detail/tabs/ServerPanelTab';
 import { ServerServicesTab } from '@/features/server-detail/tabs/ServerServicesTab';
 import { ServerIPsTab } from '@/features/server-detail/tabs/ServerIPsTab';
@@ -173,6 +174,7 @@ export function ServerDetail({
     { id: 'charts', label: t('tabs.charts') },
     ...(hasAgent ? [{ id: 'security', label: t('tabs.security') } as TabSpec] : []),
     ...(hasAgent ? [{ id: 'updates', label: t('tabs.updates') } as TabSpec] : []),
+    ...(hasAgent ? [{ id: 'autoupdate', label: t('tabs.autoupdate') } as TabSpec] : []),
     { id: 'services', label: t('tabs.services'), count: servicesCount },
     ...(hasPanel ? [{ id: 'ips', label: t('tabs.ips'), count: ipsCount } as TabSpec] : []),
     ...(hasAgent ? [{ id: 'terminal', label: t('tabs.terminal') } as TabSpec] : []),
@@ -597,6 +599,7 @@ export function ServerDetail({
         <ServerSecurityTab serverId={dto.id} osRelease={snap?.osRelease ?? null} />
       )}
       {tab === 'updates' && <ServerUpdatesTab serverId={dto.id} />}
+      {tab === 'autoupdate' && <ServerAutoUpdateTab serverId={dto.id} />}
       {snap && tab === 'panel' && (
         <ServerPanelTab snap={snap} panelKind={primaryPanelKind} />
       )}

@@ -817,10 +817,11 @@ router.get('/:id/tasks', async (req: Request, res: Response, next: NextFunction)
     if (!publicId) throw new ValidationError('id inválido');
     const _ownCheck = await loadOwnedServer(req, publicId);
     const id = _ownCheck.id;
+    const tool = typeof req.query.tool === 'string' ? req.query.tool : null;
     const tasks = await prisma.agentTask.findMany({
-      where: { serverId: id, workspaceId: workspaceId(req) },
+      where: { serverId: id, workspaceId: workspaceId(req), ...(tool ? { tool } : {}) },
       orderBy: { createdAt: 'desc' },
-      take: 50,
+      take: tool ? 100 : 50,
     });
     res.json(tasks.map(taskToDTO));
   } catch (err) {
