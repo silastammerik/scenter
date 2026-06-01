@@ -76,6 +76,7 @@
     "account": "Account",
     "preferences": "Preferences",
     "alerts": "Alerts",
+    "autoupdate": "Auto-update",
     "api": "API"
   },
   "browserNotif": {

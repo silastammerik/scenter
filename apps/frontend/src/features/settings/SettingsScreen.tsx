@@ -21,8 +21,9 @@ import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { useAuth } from '@/lib/AuthContext';
 import { api } from '@/lib/api';
 import { AlertRulesScreen } from '@/features/settings/AlertRulesScreen';
+import { CveAutoApplyScreen } from '@/features/settings/CveAutoApplyScreen';
 
-type SettingsTab = 'general' | 'account' | 'preferences' | 'alerts' | 'api';
+type SettingsTab = 'general' | 'account' | 'preferences' | 'alerts' | 'autoupdate' | 'api';
 
 export function SettingsScreen({
   prefs,
@@ -40,7 +41,7 @@ export function SettingsScreen({
   const [tab, setTab] = useState<SettingsTab>(() => {
     if (typeof location === 'undefined') return 'general';
     const h = location.hash.replace(/^#/, '');
-    return (['general', 'account', 'preferences', 'alerts', 'api'] as SettingsTab[]).includes(h as SettingsTab)
+    return (['general', 'account', 'preferences', 'alerts', 'autoupdate', 'api'] as SettingsTab[]).includes(h as SettingsTab)
       ? (h as SettingsTab)
       : 'general';
   });
@@ -57,6 +58,7 @@ export function SettingsScreen({
     { id: 'account', label: t('tabs.account') },
     { id: 'preferences', label: t('tabs.preferences') },
     { id: 'alerts', label: t('tabs.alerts') },
+    { id: 'autoupdate', label: t('tabs.autoupdate') },
     { id: 'api', label: t('tabs.api') },
   ];
 
@@ -129,6 +131,8 @@ export function SettingsScreen({
       )}
 
       {tab === 'alerts' && <AlertRulesScreen />}
+
+      {tab === 'autoupdate' && <CveAutoApplyScreen embedded />}
 
       {tab === 'api' && (
         <div className="space-y-4">

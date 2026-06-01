@@ -22,10 +22,13 @@ const SEV_TONE: Record<CveSeverity, string> = {
 
 export function CveAutoApplyScreen({
   onboarding = false,
+  embedded = false,
   onSaved,
 }: {
   /** true quando é o fluxo de onboarding (muda copy + botão "pular"). */
   onboarding?: boolean;
+  /** true quando renderizado dentro de Configurações (sem padding/título próprios). */
+  embedded?: boolean;
   /** Notifica o pai (Dashboard) com a política salva — limpa banner/redirect. */
   onSaved?: (p: CveAutoApplyPolicy) => void;
 }) {
@@ -89,13 +92,15 @@ export function CveAutoApplyScreen({
   const noneSelected = sevs.size === 0;
 
   return (
-    <div className="p-5 max-w-2xl mx-auto w-full space-y-4">
+    <div className={embedded ? 'space-y-4' : 'p-5 max-w-2xl mx-auto w-full space-y-4'}>
       <div>
-        <div className="flex items-center gap-2">
-          <I.Shield size={18} className="text-[color:var(--accent)]" />
-          <h1 className="text-[22px] font-medium tracking-tight">{t('title')}</h1>
-        </div>
-        <p className="text-[13px] text-zinc-400 mt-1.5 leading-relaxed">
+        {!embedded && (
+          <div className="flex items-center gap-2">
+            <I.Shield size={18} className="text-[color:var(--accent)]" />
+            <h1 className="text-[22px] font-medium tracking-tight">{t('title')}</h1>
+          </div>
+        )}
+        <p className={`text-[13px] text-zinc-400 leading-relaxed ${embedded ? '' : 'mt-1.5'}`}>
           {onboarding ? t('onboarding_subtitle') : t('subtitle')}
         </p>
       </div>
