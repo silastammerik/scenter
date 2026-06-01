@@ -181,6 +181,7 @@ function Sidebar({
     { id: 'backups', label: t('nav.backups'), icon: <I.CloudUp size={15} />, badge: 'ok', feature: 'backups.read', hideWhenLocked: true },
     { id: 'vulnerabilities', label: t('nav.vulnerabilities'), icon: <I.Shield size={15} />, count: vulnsCount, feature: 'security.read' },
     { id: 'security', label: t('nav.security'), icon: <I.Lock size={15} />, count: hardeningCount, feature: 'security.read' },
+    { id: 'cve-policy', label: t('nav.cve_policy'), icon: <I.Refresh size={15} />, feature: 'security.read' },
     { id: 'monitoring', label: t('nav.monitoring'), icon: <I.Activity size={15} />, feature: 'monitoring.probes' },
     { id: 'alerts', label: t('nav.alerts'), icon: <I.Bell size={15} />, count: monitoringAlertsCount, feature: 'monitoring.probes' },
     { id: 'settings', label: t('nav.settings'), icon: <I.Settings size={15} /> },

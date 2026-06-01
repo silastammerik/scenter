@@ -42,6 +42,7 @@
     "backups": "Backups",
     "vulnerabilities": "Vulnerabilidades",
     "security": "Hardening",
+    "cve_policy": "Auto-update CVEs",
     "monitoring": "Monitoramento",
     "alerts": "Alertas",
     "settings": "Configurações",
