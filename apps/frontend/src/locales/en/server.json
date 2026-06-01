@@ -237,6 +237,9 @@
       "refresh_failed": "refresh failed",
       "task_ended_with": "task ended with status {{status}}"
     },
+    "apply_one": "Apply",
+    "apply_one_title": "Apply {{name}}",
+    "apply_one_body": "Update <strong>{{name}}</strong> to <strong>{{available}}</strong> via {{manager}}. Runs non-interactively on the server; output streams live.",
     "row_security_badge": "sec"
   },
   "accounts_tab": {

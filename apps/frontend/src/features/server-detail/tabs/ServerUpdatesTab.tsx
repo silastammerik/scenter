@@ -31,6 +31,8 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
   const [applyOpen, setApplyOpen] = useState(false);
   const [applying, setApplying] = useState(false);
   const [applyConfirmText, setApplyConfirmText] = useState('');
+  // Aplicar UM pacote pontual (fecha um CVE específico) — confirm leve.
+  const [applyOneTarget, setApplyOneTarget] = useState<PackageUpdate | null>(null);
   // Log streaming durante a execução (atualizado por polling da task).
   const [applyLog, setApplyLog] = useState('');
   const [applyResult, setApplyResult] = useState<{
@@ -106,19 +108,22 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
   };
 
   /**
-   * Aplica todos os updates pendentes via task `package_apply_updates`. A
-   * task pode demorar minutos — usamos polling com timeout generoso (30min)
-   * e exibimos o output no modal quando termina. Após sucesso, dispara um
-   * refresh automático pra atualizar a lista.
+   * Executa uma task de apply (`package_apply_updates` = todas, ou
+   * `package_apply_one` = um pacote pontual pra fechar um CVE específico). A
+   * task pode demorar minutos — polling com timeout generoso (30min), output
+   * streamado no TerminalModal, e refresh automático da lista no fim.
    */
-  const applyUpdates = async () => {
+  const runApplyTask = async (
+    tool: 'package_apply_updates' | 'package_apply_one',
+    params?: Record<string, unknown>,
+  ) => {
     if (applying) return;
     setApplying(true);
     setApplyResult(null);
     setApplyLog('');
     setError(null);
     try {
-      const task = await api.enqueueTask(serverId, { tool: 'package_apply_updates' });
+      const task = await api.enqueueTask(serverId, { tool, params });
       const deadline = Date.now() + 30 * 60_000; // 30min
       let t = task;
       // Polling rápido (1.5s) pra capturar chunks de log enquanto a task roda.
@@ -164,6 +169,9 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
       setApplying(false);
     }
   };
+
+  const applyUpdates = () => runApplyTask('package_apply_updates');
+  const applyOne = (name: string) => runApplyTask('package_apply_one', { name });
 
   if (loading) {
     return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">{tk('loading')}</div>;
@@ -303,11 +311,17 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
                   <th className="text-left font-medium px-3 py-2 border-b hairline">{tk('table_current')}</th>
                   <th className="text-left font-medium px-3 py-2 border-b hairline">{tk('table_available')}</th>
                   <th className="text-left font-medium px-3 py-2 border-b hairline">{tk('table_repo')}</th>
+                  <th className="text-right font-medium px-3 py-2 border-b hairline w-24"></th>
                 </tr>
               </thead>
               <tbody>
                 {sorted.map((u) => (
-                  <PackageUpdateRow key={u.name} pkg={u} />
+                  <PackageUpdateRow
+                    key={u.name}
+                    pkg={u}
+                    disabled={applying || refreshing}
+                    onApply={() => setApplyOneTarget(u)}
+                  />
                 ))}
               </tbody>
             </table>
@@ -374,6 +388,43 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
         </Modal>
       )}
 
+      {/* Confirmação leve pra aplicar UM pacote (fecha um CVE pontual). */}
+      {applyOneTarget && !applying && !applyResult && (
+        <Modal
+          onClose={() => setApplyOneTarget(null)}
+          title={tk('apply_one_title', { name: applyOneTarget.name })}
+        >
+          <div className="space-y-3 text-[13px]">
+            <p
+              className="text-zinc-200"
+              dangerouslySetInnerHTML={{
+                __html: tk('apply_one_body', {
+                  name: applyOneTarget.name,
+                  available: applyOneTarget.available,
+                  manager: report.manager,
+                }),
+              }}
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Btn variant="ghost" size="md" onClick={() => setApplyOneTarget(null)}>
+                {tk('modal_cancel')}
+              </Btn>
+              <Btn
+                variant="primary"
+                size="md"
+                onClick={() => {
+                  const name = applyOneTarget.name;
+                  setApplyOneTarget(null);
+                  void applyOne(name);
+                }}
+              >
+                {tk('modal_apply_now')}
+              </Btn>
+            </div>
+          </div>
+        </Modal>
+      )}
+
       {/* Terminal ao vivo durante execução + resultado final.
           Mesmo componente; muda só o header e o footer pra refletir estado. */}
       {(applying || applyResult) && (
@@ -398,10 +449,18 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
   );
 }
 
-function PackageUpdateRow({ pkg }: { pkg: PackageUpdate }) {
+function PackageUpdateRow({
+  pkg,
+  disabled,
+  onApply,
+}: {
+  pkg: PackageUpdate;
+  disabled: boolean;
+  onApply: () => void;
+}) {
   const { t: tk } = useTranslation('server', { keyPrefix: 'updates_tab' });
   return (
-    <tr className="border-b hairline last:border-b-0 hover:bg-white/[.02]">
+    <tr className="border-b hairline last:border-b-0 hover:bg-white/[.02] group">
       <td className="px-3 py-2">
         {pkg.security ? (
           <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded text-[10.5px] font-mono uppercase tracking-wider border border-rose-500/30 bg-rose-500/10 text-rose-200">
@@ -417,6 +476,17 @@ function PackageUpdateRow({ pkg }: { pkg: PackageUpdate }) {
       </td>
       <td className="px-3 py-2 font-mono text-[11.5px] text-zinc-300 break-all">{pkg.available}</td>
       <td className="px-3 py-2 font-mono text-[11.5px] text-zinc-400">{pkg.repo ?? '—'}</td>
+      <td className="px-3 py-2 text-right">
+        <Btn
+          variant={pkg.security ? 'primary' : 'outline'}
+          size="sm"
+          disabled={disabled}
+          onClick={onApply}
+          title={tk('apply_one_title', { name: pkg.name })}
+        >
+          {tk('apply_one')}
+        </Btn>
+      </td>
     </tr>
   );
 }
