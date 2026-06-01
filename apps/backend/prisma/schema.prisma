@@ -53,6 +53,12 @@ model Workspace {
   cveAutoApplyEnabled      Boolean   @default(false)
   cveAutoApplySeverities   String    @default("[]")
   cveAutoApplyConfiguredAt DateTime?
+  /**
+   * Janela de manutenção (Fase 2): o engine aplica 1×/dia na hora UTC abaixo.
+   * cveAutoApplyLastRunAt evita rodar 2× no mesmo dia/janela.
+   */
+  cveAutoApplyHourUtc      Int       @default(3)
+  cveAutoApplyLastRunAt    DateTime?
 
   users                User[]
   servers              Server[]
@@ -956,6 +962,12 @@ model Server {
   agentToken    String?   @unique
   agentLastSeen DateTime?
   agentVersion  String?
+  /**
+   * Auto-apply de CVE (Fase 2): quando o engine encontra updates no escopo
+   * pela 1ª vez nesse servidor, ele só SIMULA (dry-run) e seta isso. Só aplica
+   * de verdade a partir da passada seguinte. null = nunca passou pelo dry-run.
+   */
+  cveAutoApplyDryRunAt DateTime?
 
   snapshots            Snapshot[]
   tasks                AgentTask[]

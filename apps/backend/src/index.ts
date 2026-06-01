@@ -41,6 +41,7 @@ import {
 import { startPurgeLoop } from '@/jobs/purgeActivities';
 import { startScheduledShellLoop } from '@/jobs/scheduledShell';
 import { startAgentOfflineSweepLoop } from '@/jobs/agentOfflineSweep';
+import { startCveAutoApplyEngineLoop } from '@/jobs/cveAutoApplyEngine';
 import { errorHandler } from '@/middlewares/errorHandler';
 import { requireAuth } from '@/middlewares/requireAuth';
 
@@ -189,6 +190,7 @@ app.listen(PORT, async () => {
   startPurgeLoop();
   startScheduledShellLoop();
   startAgentOfflineSweepLoop();
+  startCveAutoApplyEngineLoop();
   startCveSyncLoop();
   startExpireTrialsLoop();
   startPurgeSignupVerificationsLoop();

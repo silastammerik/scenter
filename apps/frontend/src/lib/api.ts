@@ -225,13 +225,14 @@ export type CveSeverity = 'critical' | 'high' | 'medium' | 'low';
 export interface CveAutoApplyPolicy {
   enabled: boolean;
   severities: CveSeverity[];
+  hourUtc: number;
   configured: boolean;
 }
 
 export const api = {
   search: (q: string) => request<SearchResults>(`/api/search?q=${encodeURIComponent(q)}`),
   getCveAutoApply: () => request<CveAutoApplyPolicy>('/api/cve-auto-apply'),
-  setCveAutoApply: (input: { enabled: boolean; severities: CveSeverity[] }) =>
+  setCveAutoApply: (input: { enabled: boolean; severities: CveSeverity[]; hourUtc: number }) =>
     request<CveAutoApplyPolicy>('/api/cve-auto-apply', {
       method: 'PUT',
       body: JSON.stringify(input),

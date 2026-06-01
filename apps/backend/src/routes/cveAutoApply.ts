@@ -23,6 +23,7 @@ cveAutoApplyRouter.get('/', async (req: Request, res: Response, next: NextFuncti
 const putBody = z.object({
   enabled: z.boolean(),
   severities: z.array(z.enum(['critical', 'high', 'medium', 'low'])).max(4),
+  hourUtc: z.number().int().min(0).max(23).optional(),
 });
 
 cveAutoApplyRouter.put('/', async (req: Request, res: Response, next: NextFunction) => {

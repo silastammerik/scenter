@@ -1141,7 +1141,9 @@ export type ActivityKind =
   | 'snapshot_first'          // 1ª coleta de dados desse servidor
   | 'alert_opened'            // threshold engine abriu um alerta
   | 'alert_resolved'          // threshold engine fechou um alerta
-  | 'cpanel_update_available'; // nova versão patch do cPanel disponível
+  | 'cpanel_update_available' // nova versão patch do cPanel disponível
+  | 'cve_autoapply_dryrun'    // engine simulou (1ª vez) o que aplicaria
+  | 'cve_autoapply_applied';  // engine aplicou updates de CVE automaticamente
 
 export type ActivitySeverity = 'ok' | 'info' | 'warn' | 'crit';
 
