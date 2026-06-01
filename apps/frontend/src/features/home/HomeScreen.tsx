@@ -184,6 +184,7 @@ export function HomeScreen({
                 label={t('home.kpis.cves_pending')}
                 value="—"
                 sub={t('home.kpis.awaiting_integration')}
+                onClick={() => onSection('vulnerabilities')}
               />
             );
           }
@@ -239,6 +240,7 @@ export function HomeScreen({
               lineColor={sparkColor}
               trend={showKev ? t('home.kpis.trend_kev') : t('home.kpis.trend_dash')}
               tone={cardTone}
+              onClick={() => onSection('vulnerabilities')}
             />
           );
         })()}
