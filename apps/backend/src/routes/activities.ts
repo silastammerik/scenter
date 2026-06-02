@@ -14,6 +14,7 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/middlewares/requireAuth';
 import { toActivityDTO } from '@/lib/activities';
+import { getEntitlements, hasFeature } from '@/lib/entitlements';
 import { getSystemSettings } from '@/lib/systemSettings';
 import { workspaceId } from '@/lib/tenant';
 import type { UserPreferences } from '@repo/types';
@@ -89,7 +90,11 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
       take: limit,
       include: { server: { select: { label: true, publicId: true } } },
     });
-    res.json(rows.map((r) => toActivityDTO(r, r.server.label, r.server.publicId)));
+    const ent = await getEntitlements(wid);
+    const maskSecurity = !hasFeature(ent, 'security.read');
+    res.json(
+      rows.map((r) => toActivityDTO(r, r.server.label, r.server.publicId, { maskSecurity })),
+    );
   } catch (err) {
     next(err);
   }
@@ -150,7 +155,9 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
       res.status(404).json({ error: 'atividade não encontrada' });
       return;
     }
-    res.json(toActivityDTO(row, row.server.label, row.server.publicId));
+    const ent = await getEntitlements(wid);
+    const maskSecurity = !hasFeature(ent, 'security.read');
+    res.json(toActivityDTO(row, row.server.label, row.server.publicId, { maskSecurity }));
   } catch (err) {
     next(err);
   }

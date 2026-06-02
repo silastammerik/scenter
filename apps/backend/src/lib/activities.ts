@@ -1,6 +1,12 @@
 import type { ActivityDTO, ActivityKind, ActivitySeverity } from '@repo/types';
 import { prisma } from '@/lib/prisma';
 import { eventBus } from '@/lib/eventBus';
+import {
+  SECURITY_RULE_IDS,
+  MASKED_SECURITY_TITLE,
+  MASKED_SECURITY_MESSAGE,
+  MASKED_SECURITY_RESOLVED_TITLE,
+} from '@/lib/alerts';
 
 export interface CreateActivityInput {
   workspaceId: number;
@@ -63,6 +69,7 @@ export function toActivityDTO(
   },
   serverLabel: string,
   serverPublicId: string,
+  opts?: { maskSecurity?: boolean },
 ): ActivityDTO {
   let data: Record<string, unknown> | null = null;
   if (row.dataJson) {
@@ -73,6 +80,31 @@ export function toActivityDTO(
       data = null;
     }
   }
+
+  // Mascaramento de segurança (Free, sem security.read): atividades de
+  // alerta de segurança mostram que houve a questão, sem o detalhe. O
+  // ruleId vem do `data` (gravado desde sempre), então cobre o histórico.
+  const ruleId = typeof data?.ruleId === 'string' ? (data.ruleId as string) : null;
+  const isSecurityActivity =
+    (row.kind === 'alert_opened' || row.kind === 'alert_resolved') &&
+    ruleId != null &&
+    SECURITY_RULE_IDS.has(ruleId);
+
+  if (opts?.maskSecurity && isSecurityActivity) {
+    const resolved = row.kind === 'alert_resolved';
+    return {
+      id: row.publicId,
+      serverId: serverPublicId,
+      serverLabel,
+      kind: row.kind as ActivityKind,
+      severity: row.severity as ActivitySeverity,
+      title: resolved ? MASKED_SECURITY_RESOLVED_TITLE : MASKED_SECURITY_TITLE,
+      detail: resolved ? null : MASKED_SECURITY_MESSAGE,
+      data: null, // não vaza ruleId/severity/found do detalhe
+      occurredAt: row.occurredAt.toISOString(),
+    };
+  }
+
   return {
     id: row.publicId,
     serverId: serverPublicId,
