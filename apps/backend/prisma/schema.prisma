@@ -170,6 +170,13 @@ model BillingSettings {
   webhookId      String?
   environment    String   @default("dev")
   active         Boolean  @default(false)
+  /**
+   * Oferta de trial Pro pós-signup. `trialEnabled=false` (default) =
+   * signup vai direto pro Free e o botão "Iniciar trial" não aparece.
+   * Admin liga em /admin → Billing. `trialDays` = duração do trial.
+   */
+  trialEnabled   Boolean  @default(false)
+  trialDays      Int      @default(14)
   updatedAt      DateTime @updatedAt
   updatedBy      String?
 }
@@ -297,6 +304,12 @@ model WorkspaceSubscription {
   planId                Int
   status                String    @default("active")
   trialEndsAt           DateTime?
+  /**
+   * Quando o workspace iniciou seu (único) trial Pro. NULL = nunca usou,
+   * elegível à oferta. Setado por POST /billing/trial/start — guarda
+   * anti-abuso (1 trial por workspace).
+   */
+  trialUsedAt           DateTime?
   currentPeriodEnd      DateTime?
   /**
    * Plano "alvo" de um checkout em curso — preenchido pelo

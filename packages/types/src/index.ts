@@ -1409,6 +1409,21 @@ export interface BillingMeResponse {
     servers: number;
     maxServers: number | null;
   };
+  /**
+   * Oferta de trial Pro pós-signup. `available=true` → mostrar botão
+   * "Iniciar trial Pro de N dias" (workspace no Free, nunca usou trial,
+   * e admin habilitou). `days` = duração configurada.
+   */
+  trial: {
+    available: boolean;
+    days: number;
+  };
+}
+
+export interface StartTrialResponse {
+  ok: true;
+  status: 'trialing';
+  trialEndsAt: string;
 }
 
 // ─── Signup verification ─────────────────────────────────────────────
@@ -1635,6 +1650,8 @@ export interface BillingSettingsDTO {
   environment: 'dev' | 'live';
   active: boolean;
   webhookEndpointUrl: string; // URL pública pra registrar no dashboard do AbacatePay
+  trialEnabled: boolean; // oferta de trial Pro pós-signup ligada/desligada
+  trialDays: number; // duração do trial em dias
   updatedAt: string | null;
   updatedBy: string | null;
 }
@@ -1645,6 +1662,8 @@ export interface BillingSettingsUpdateInput {
   webhookId?: string | null;
   environment?: 'dev' | 'live';
   active?: boolean;
+  trialEnabled?: boolean;
+  trialDays?: number;
 }
 
 // ─── Billing checkout (workspace user) ───────────────────────────────

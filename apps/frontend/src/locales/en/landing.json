@@ -1,7 +1,7 @@
 {
   "seo": {
     "title": "sCenter — Take back control of your servers",
-    "description": "Linux fleet monitor for SysAdmins and DevOps. Cross-references every host with NVD + CISA KEV and surfaces the critical CVE before the exploit. Free trial."
+    "description": "Linux fleet monitor for SysAdmins and DevOps. Cross-references every host with NVD + CISA KEV and surfaces the critical CVE before the exploit. Free to start."
   },
   "nav": {
     "skip_to_content": "Skip to content",
@@ -177,7 +177,7 @@
     "eyebrow": "pricing",
     "headline_l1": "Start free.",
     "headline_l2": "Pay when you need more.",
-    "subline": "14-day Pro trial on every signup. Pay early to lock in, or let it expire and stay on Free.",
+    "subline": "Start on Free and upgrade when you need more. No card required to sign up.",
     "currency_label": "BRL · payment via AbacatePay (card or PIX)",
     "plans": [
       {
@@ -199,7 +199,7 @@
         "name": "Pro",
         "price_cents": 9990,
         "price_label": "/month",
-        "highlight": "14 days free on signup",
+        "highlight": "Full operations",
         "badge": "Most popular",
         "features": [
           "Up to 20 servers",
@@ -212,7 +212,7 @@
           "HTTP/TCP/DNS/SSL expiry probes",
           "Consolidated backups"
         ],
-        "cta": "Start trial"
+        "cta": "Get Pro"
       },
       {
         "code": "business",
@@ -247,7 +247,7 @@
   "cta": {
     "headline_l1": "Stop guessing.",
     "headline_l2": "Start seeing.",
-    "subline": "14 days free on Pro. No card required to start. Works on any Linux server — with optional modules for cPanel, Plesk and DirectAdmin.",
+    "subline": "Free to start, no card required. Works on any Linux server — with optional modules for cPanel, Plesk and DirectAdmin.",
     "create": "Create account",
     "signin": "Sign in",
     "copy_aria": "Copy"

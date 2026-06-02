@@ -62,6 +62,8 @@ function BillingConfigSection() {
   const [webhookSecret, setWebhookSecret] = useState(MASKED);
   const [environment, setEnvironment] = useState<'dev' | 'live'>('dev');
   const [active, setActive] = useState(false);
+  const [trialEnabled, setTrialEnabled] = useState(false);
+  const [trialDays, setTrialDays] = useState(14);
 
   const reload = useCallback(async () => {
     try {
@@ -71,6 +73,8 @@ function BillingConfigSection() {
       setWebhookSecret(s.webhookSecretSet ? MASKED : '');
       setEnvironment(s.environment);
       setActive(s.active);
+      setTrialEnabled(s.trialEnabled);
+      setTrialDays(s.trialDays);
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -94,6 +98,8 @@ function BillingConfigSection() {
         webhookSecret,
         environment,
         active,
+        trialEnabled,
+        trialDays,
       });
       setSettings(after);
       setApiKey(after.apiKeySet ? MASKED : '');
@@ -160,6 +166,36 @@ function BillingConfigSection() {
               <div className="text-[11.5px] text-zinc-500">{t('active_hint')}</div>
             </span>
           </label>
+
+          {/* Oferta de trial Pro pós-signup */}
+          <div className="pt-3 border-t hairline space-y-3">
+            <label className="flex items-center gap-3 text-[13px] text-zinc-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={trialEnabled}
+                onChange={(e) => setTrialEnabled(e.target.checked)}
+                className="w-4 h-4 accent-amber-500"
+              />
+              <span className="flex-1">
+                <div>{t('trial_enabled_label')}</div>
+                <div className="text-[11.5px] text-zinc-500">{t('trial_enabled_hint')}</div>
+              </span>
+            </label>
+            <div className={trialEnabled ? '' : 'opacity-50 pointer-events-none'}>
+              <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
+                {t('trial_days_label')}
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={90}
+                value={trialDays}
+                onChange={(e) => setTrialDays(Math.max(1, Math.min(90, Number(e.target.value) || 1)))}
+                className="w-28 h-9 rounded-md border hairline bg-[#070709] text-zinc-100 px-3 text-[12.5px] font-mono outline-none focus:ring-1 focus:ring-amber-500/40"
+              />
+              <p className="text-[11px] text-zinc-500 mt-1">{t('trial_days_hint')}</p>
+            </div>
+          </div>
 
           <div>
             <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">

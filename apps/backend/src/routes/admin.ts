@@ -1362,6 +1362,8 @@ async function loadBillingSettings(): Promise<{
   webhookId: string | null;
   environment: 'dev' | 'live';
   active: boolean;
+  trialEnabled: boolean;
+  trialDays: number;
   updatedAt: Date | null;
   updatedBy: string | null;
 }> {
@@ -1372,6 +1374,8 @@ async function loadBillingSettings(): Promise<{
     webhookId: row?.webhookId ?? null,
     environment: row?.environment === 'live' ? 'live' : 'dev',
     active: row?.active ?? false,
+    trialEnabled: row?.trialEnabled ?? false,
+    trialDays: row?.trialDays ?? 14,
     updatedAt: row?.updatedAt ?? null,
     updatedBy: row?.updatedBy ?? null,
   };
@@ -1387,6 +1391,8 @@ function toBillingSettingsDTO(s: Awaited<ReturnType<typeof loadBillingSettings>>
     webhookId: s.webhookId,
     environment: s.environment,
     active: s.active,
+    trialEnabled: s.trialEnabled,
+    trialDays: s.trialDays,
     webhookEndpointUrl: publicWebhookUrl(req),
     updatedAt: s.updatedAt?.toISOString() ?? null,
     updatedBy: s.updatedBy,
@@ -1409,6 +1415,8 @@ const billingPatchSchema = z.object({
   webhookId: z.string().max(120).nullable().optional(),
   environment: z.enum(['dev', 'live']).optional(),
   active: z.boolean().optional(),
+  trialEnabled: z.boolean().optional(),
+  trialDays: z.number().int().min(1).max(90).optional(),
 });
 
 router.put('/billing-settings', async (req: Request, res: Response, next: NextFunction) => {
@@ -1440,6 +1448,8 @@ router.put('/billing-settings', async (req: Request, res: Response, next: NextFu
     if (parsed.data.webhookId !== undefined) data.webhookId = parsed.data.webhookId;
     if (parsed.data.environment !== undefined) data.environment = parsed.data.environment;
     if (parsed.data.active !== undefined) data.active = parsed.data.active;
+    if (parsed.data.trialEnabled !== undefined) data.trialEnabled = parsed.data.trialEnabled;
+    if (parsed.data.trialDays !== undefined) data.trialDays = parsed.data.trialDays;
 
     const email = (req as Request & { user?: { email?: string } }).user?.email ?? 'admin';
     data.updatedBy = email;

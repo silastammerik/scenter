@@ -212,26 +212,27 @@ router.post('/google', async (req: Request, res: Response, next: NextFunction) =
       }
     }
 
-    // 3) Auto-signup — cria Workspace + User + Subscription trial.
+    // 3) Auto-signup — cria Workspace + User + Subscription Free.
+    //    Sem trial automático: o usuário entra no Free e pode iniciar um
+    //    trial Pro depois (POST /billing/trial/start), se o admin habilitou.
     let workspaceId: number;
     if (!user) {
       if (!profile.emailVerified) {
         throw new HttpError(400, 'Google não verificou este email');
       }
-      const proPlan = await prisma.plan.findUnique({ where: { code: 'pro' } });
-      if (!proPlan) throw new HttpError(500, 'catálogo de planos não inicializado');
+      const freePlan = await prisma.plan.findUnique({ where: { code: 'free' } });
+      if (!freePlan) throw new HttpError(500, 'catálogo de planos não inicializado');
 
       const workspaceName = profile.name || profile.email.split('@')[0] || 'Workspace';
       const slug = await uniqueSlug(slugify(workspaceName));
-      const trialEndsAt = new Date(Date.now() + SIGNUP_TRIAL_DAYS * 24 * 60 * 60 * 1000);
 
       const created = await prisma.$transaction(async (tx) => {
         const workspace = await tx.workspace.create({
           data: {
             name: workspaceName,
             slug,
-            plan: 'pro',
-            serverLimit: proPlan.maxServers,
+            plan: 'free',
+            serverLimit: freePlan.maxServers,
           },
         });
         const newUser = await tx.user.create({
@@ -249,9 +250,8 @@ router.post('/google', async (req: Request, res: Response, next: NextFunction) =
         await tx.workspaceSubscription.create({
           data: {
             workspaceId: workspace.id,
-            planId: proPlan.id,
-            status: 'trialing',
-            trialEndsAt,
+            planId: freePlan.id,
+            status: 'active',
             lifetime: false,
           },
         });
@@ -420,8 +420,6 @@ router.post('/logout-all', requireAuth, async (req: Request, res: Response, next
 //   • catálogo de planos não inicializado? 500.
 //   • SMTP desativado? 503 (não persiste — sem email não vai chegar).
 
-const SIGNUP_TRIAL_DAYS = 14;
-
 const signupSchema = z.object({
   name: z.string().trim().min(2).max(120),
   workspaceName: z.string().trim().min(2).max(120),
@@ -518,13 +516,11 @@ router.post('/signup/verify', async (req: Request, res: Response, next: NextFunc
     const existingUser = await prisma.user.findUnique({ where: { email: emailLower } });
     if (existingUser) throw new ConflictError('email já cadastrado');
 
-    // Trial Pro de 14 dias no signup. O usuário pode acelerar a
-    // conversão clicando "Assinar Pro agora" antes do trial acabar —
-    // o checkout grava em `pendingPlanId` e o webhook
-    // `subscription.completed` flipa o status pra `active`, mantendo
-    // o planId (que já era Pro).
-    const proPlan = await prisma.plan.findUnique({ where: { code: 'pro' } });
-    if (!proPlan) throw new HttpError(500, 'catálogo de planos não inicializado');
+    // Signup entra no Free. Sem trial automático — a oferta de trial Pro
+    // é opcional (admin habilita) e disparada depois via
+    // POST /billing/trial/start. Upgrade pago continua via checkout.
+    const freePlan = await prisma.plan.findUnique({ where: { code: 'free' } });
+    if (!freePlan) throw new HttpError(500, 'catálogo de planos não inicializado');
 
     let rec;
     try {
@@ -535,15 +531,14 @@ router.post('/signup/verify', async (req: Request, res: Response, next: NextFunc
     }
 
     const slug = await uniqueSlug(slugify(rec.workspaceName));
-    const trialEndsAt = new Date(Date.now() + SIGNUP_TRIAL_DAYS * 24 * 60 * 60 * 1000);
 
     const { workspace, user } = await prisma.$transaction(async (tx) => {
       const workspace = await tx.workspace.create({
         data: {
           name: rec.workspaceName,
           slug,
-          plan: 'pro',
-          serverLimit: proPlan.maxServers,
+          plan: 'free',
+          serverLimit: freePlan.maxServers,
         },
       });
       const user = await tx.user.create({
@@ -558,9 +553,8 @@ router.post('/signup/verify', async (req: Request, res: Response, next: NextFunc
       await tx.workspaceSubscription.create({
         data: {
           workspaceId: workspace.id,
-          planId: proPlan.id,
-          status: 'trialing',
-          trialEndsAt,
+          planId: freePlan.id,
+          status: 'active',
           lifetime: false,
         },
       });

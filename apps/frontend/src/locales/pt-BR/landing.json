@@ -1,7 +1,7 @@
 {
   "seo": {
     "title": "sCenter — Retome o controle de seus servidores",
-    "description": "Monitor de fleet Linux pra SysAdmin e DevOps. Cruza cada host com NVD + CISA KEV e alerta sobre a CVE crítica antes do exploit. Trial grátis."
+    "description": "Monitor de fleet Linux pra SysAdmin e DevOps. Cruza cada host com NVD + CISA KEV e alerta sobre a CVE crítica antes do exploit. Grátis pra começar."
   },
   "nav": {
     "skip_to_content": "Pular para o conteúdo",
@@ -177,7 +177,7 @@
     "eyebrow": "preços",
     "headline_l1": "Comece grátis.",
     "headline_l2": "Pague quando precisar de mais.",
-    "subline": "Trial Pro de 14 dias em todo signup. Pague antes pra acelerar a conversão, ou deixe expirar e continue no Free.",
+    "subline": "Comece no Free e faça upgrade quando precisar de mais. Sem cartão pra criar conta.",
     "currency_label": "BRL · pagamento via AbacatePay (cartão ou PIX)",
     "plans": [
       {
@@ -199,7 +199,7 @@
         "name": "Pro",
         "price_cents": 9990,
         "price_label": "/mês",
-        "highlight": "14 dias grátis no signup",
+        "highlight": "Operação completa",
         "badge": "Mais popular",
         "features": [
           "Até 20 servidores",
@@ -212,7 +212,7 @@
           "Probes HTTP/TCP/DNS/SSL expiry",
           "Backups consolidados"
         ],
-        "cta": "Iniciar trial"
+        "cta": "Assinar Pro"
       },
       {
         "code": "business",
@@ -247,7 +247,7 @@
   "cta": {
     "headline_l1": "Pare de adivinhar.",
     "headline_l2": "Comece a ver.",
-    "subline": "14 dias grátis no Pro. Sem cartão pra começar. Funciona em qualquer servidor Linux — com módulos opcionais pra cPanel, Plesk e DirectAdmin.",
+    "subline": "Grátis pra começar, sem cartão. Funciona em qualquer servidor Linux — com módulos opcionais pra cPanel, Plesk e DirectAdmin.",
     "create": "Criar conta",
     "signin": "Entrar",
     "copy_aria": "Copiar"

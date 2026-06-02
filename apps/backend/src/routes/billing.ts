@@ -13,7 +13,7 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/middlewares/requireAuth';
-import { getEntitlements } from '@/lib/entitlements';
+import { getEntitlements, invalidate as invalidateEntitlements } from '@/lib/entitlements';
 import { abacate, BillingNotConfigured, AbacateApiError } from '@/lib/abacatepay/client';
 import { ValidationError, HttpError } from '@/lib/errors';
 import type { CheckoutSubscriptionResponse } from '@repo/types';
@@ -86,14 +86,27 @@ router.get('/addons', async (_req: Request, res: Response, next: NextFunction) =
 router.get('/me', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const wid = req.user!.wid;
-    const [sub, ent, serverCount] = await Promise.all([
+    const [sub, ent, serverCount, billingSettings] = await Promise.all([
       prisma.workspaceSubscription.findUnique({
         where: { workspaceId: wid },
         include: { plan: true },
       }),
       getEntitlements(wid),
       prisma.server.count({ where: { workspaceId: wid } }),
+      prisma.billingSettings.findUnique({ where: { id: 1 } }),
     ]);
+
+    // Oferta de trial Pro: disponível só se o admin habilitou, o workspace
+    // nunca usou trial, está no Free e não é lifetime. `ent.plan.code` já
+    // reflete soft-downgrade (trial expirado → free).
+    const trialEnabled = billingSettings?.trialEnabled ?? false;
+    const trialDays = billingSettings?.trialDays ?? 14;
+    const trialAvailable =
+      trialEnabled &&
+      !sub?.trialUsedAt &&
+      !sub?.lifetime &&
+      ent.plan.code === 'free';
+
     res.json({
       subscription: sub
         ? {
@@ -110,6 +123,7 @@ router.get('/me', requireAuth, async (req: Request, res: Response, next: NextFun
         servers: serverCount,
         maxServers: ent.plan.maxServers,
       },
+      trial: { available: trialAvailable, days: trialDays },
     });
   } catch (err) {
     next(err);
@@ -395,5 +409,81 @@ router.post(
     }
   },
 );
+
+// ── Iniciar trial Pro (opt-in pós-signup) ──────────────────────────
+/**
+ * Promove o workspace pro plano Pro em modo `trialing` por N dias
+ * (N vem de BillingSettings.trialDays). Diferente do checkout, não toca
+ * no gateway — é concessão interna. Guardas:
+ *   • trial precisa estar habilitado pelo admin (`trialEnabled`);
+ *   • workspace só pode usar 1 trial na vida (`trialUsedAt`);
+ *   • não disponível pra quem já é lifetime ou já saiu do Free.
+ * Quando o trial expira, `expireTrials` + o soft-downgrade do
+ * entitlements derrubam de volta pro Free automaticamente.
+ */
+router.post('/trial/start', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const wid = req.user!.wid;
+    const [settings, sub, proPlan, freePlan] = await Promise.all([
+      prisma.billingSettings.findUnique({ where: { id: 1 } }),
+      prisma.workspaceSubscription.findUnique({ where: { workspaceId: wid }, include: { plan: true } }),
+      prisma.plan.findUnique({ where: { code: 'pro' } }),
+      prisma.plan.findUnique({ where: { code: 'free' } }),
+    ]);
+
+    if (!settings?.trialEnabled) {
+      throw new ValidationError('trial Pro indisponível no momento');
+    }
+    if (!proPlan || !freePlan) {
+      throw new HttpError(500, 'catálogo de planos não inicializado');
+    }
+    if (sub?.lifetime) {
+      throw new ValidationError('seu workspace já tem assinatura lifetime');
+    }
+    if (sub?.trialUsedAt) {
+      throw new ValidationError('seu workspace já utilizou o trial');
+    }
+    // Só libera trial pra quem está efetivamente no Free.
+    if (sub && sub.plan.code !== 'free') {
+      throw new ValidationError('trial disponível apenas para workspaces no plano Free');
+    }
+
+    const trialDays = settings.trialDays > 0 ? settings.trialDays : 14;
+    const now = new Date();
+    const trialEndsAt = new Date(now.getTime() + trialDays * 24 * 60 * 60 * 1000);
+
+    await prisma.$transaction(async (tx) => {
+      await tx.workspaceSubscription.upsert({
+        where: { workspaceId: wid },
+        update: {
+          planId: proPlan.id,
+          status: 'trialing',
+          trialEndsAt,
+          trialUsedAt: now,
+          cancelAtPeriodEnd: false,
+          canceledAt: null,
+        },
+        create: {
+          workspaceId: wid,
+          planId: proPlan.id,
+          status: 'trialing',
+          trialEndsAt,
+          trialUsedAt: now,
+          lifetime: false,
+        },
+      });
+      // Mantém o legacy field Workspace.plan + serverLimit em dia.
+      await tx.workspace.update({
+        where: { id: wid },
+        data: { plan: 'pro', serverLimit: proPlan.maxServers },
+      });
+    });
+
+    await invalidateEntitlements(wid);
+    res.json({ ok: true, status: 'trialing', trialEndsAt: trialEndsAt.toISOString() });
+  } catch (err) {
+    next(err);
+  }
+});
 
 export default router;

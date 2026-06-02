@@ -235,6 +235,17 @@ export function BillingScreen() {
                         ? `Assinar ${p.name} agora`
                         : `Concluir assinatura ${p.name}`
                       : `Assinar ${p.name}`;
+                    // Oferta de trial Pro: só no card Pro, pra quem está no
+                    // Free e é elegível (admin habilitou + nunca usou).
+                    const showTrial = p.code === 'pro' && me.trial.available;
+                    if (showTrial) {
+                      return (
+                        <div className="space-y-2">
+                          <TrialButton days={me.trial.days} />
+                          <SubscribeButton planCode={p.code} planName={p.name} label={label} />
+                        </div>
+                      );
+                    }
                     return <SubscribeButton planCode={p.code} planName={p.name} label={label} />;
                   })()}
                 </div>
@@ -326,6 +337,42 @@ function prettifyFeature(code: string): string {
     '*': 'Tudo incluso',
   };
   return map[code] ?? code;
+}
+
+/**
+ * Botão "Iniciar trial Pro" — concessão interna (sem gateway). Promove
+ * o workspace pro Pro em modo trialing por N dias. Recarrega a tela ao
+ * concluir pra refletir o novo plano/uso.
+ */
+function TrialButton({ days }: { days: number }) {
+  const [loading, setLoading] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const onClick = async () => {
+    setLoading(true);
+    setErr(null);
+    try {
+      await api.billingStartTrial();
+      window.location.reload();
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => void onClick()}
+        disabled={loading}
+        className="w-full h-9 rounded-md bg-accent text-accent-foreground text-[12.5px] font-medium hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
+      >
+        {loading ? 'ativando trial…' : `Iniciar trial Pro de ${days} dias`}
+      </button>
+      {err && <div className="mt-2 text-[11.5px] text-rose-300 font-mono">{err}</div>}
+    </div>
+  );
 }
 
 /**

@@ -57,6 +57,7 @@ import type {
   BillingEventDetail,
   CheckoutSubscriptionInput,
   CheckoutSubscriptionResponse,
+  StartTrialResponse,
   EmailLogDTO,
   EmailLogsQuery,
   EntitlementsDTO,
@@ -492,6 +493,8 @@ export const api = {
     }),
   billingCheckoutCancel: () =>
     request<{ ok: true }>('/api/billing/checkout/cancel', { method: 'POST' }),
+  billingStartTrial: () =>
+    request<StartTrialResponse>('/api/billing/trial/start', { method: 'POST' }),
 
   // Admin · Billing (AbacatePay)
   adminGetBilling: () => request<BillingSettingsDTO>('/api/admin/billing-settings'),
