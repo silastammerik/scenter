@@ -19,6 +19,10 @@
       "monitoring.probes": {
         "title": "Saiba na hora quando algo sair do ar",
         "body": "Monitore disponibilidade e latência (HTTP/TCP/DNS/expiração de SSL) e seja avisado antes dos seus clientes. Faça upgrade pra ativar os probes."
+      },
+      "autoupdate": {
+        "title": "Mantenha-se protegido no automático",
+        "body": "Deixe o sCenter aplicar as correções de segurança automaticamente, na janela que você definir — sem precisar lembrar. Faça upgrade pra ativar o auto-update."
       }
     }
   },

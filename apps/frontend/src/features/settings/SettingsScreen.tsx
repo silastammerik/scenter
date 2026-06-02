@@ -22,6 +22,8 @@ import { useAuth } from '@/lib/AuthContext';
 import { api } from '@/lib/api';
 import { AlertRulesScreen } from '@/features/settings/AlertRulesScreen';
 import { CveAutoApplyScreen } from '@/features/settings/CveAutoApplyScreen';
+import { useEntitlements } from '@/lib/EntitlementsContext';
+import { FeatureLocked } from '@/components/FeatureGate';
 
 type SettingsTab = 'general' | 'account' | 'preferences' | 'alerts' | 'autoupdate' | 'api';
 
@@ -35,6 +37,7 @@ export function SettingsScreen({
   resetPrefs: () => void;
 }) {
   const { t } = useTranslation('settings');
+  const { has } = useEntitlements();
   // Tab persistida no hash (#general, #account, ...) pra recarregar
   // mantendo o contexto e pra deep-link funcionar (ex.: link "ver chaves"
   // num email → /settings#api).
@@ -132,7 +135,12 @@ export function SettingsScreen({
 
       {tab === 'alerts' && <AlertRulesScreen />}
 
-      {tab === 'autoupdate' && <CveAutoApplyScreen embedded />}
+      {tab === 'autoupdate' &&
+        (has('security.read') ? (
+          <CveAutoApplyScreen embedded />
+        ) : (
+          <FeatureLocked feature="autoupdate" className="" />
+        ))}
 
       {tab === 'api' && (
         <div className="space-y-4">

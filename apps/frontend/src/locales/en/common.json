@@ -19,6 +19,10 @@
       "monitoring.probes": {
         "title": "Know the moment something goes down",
         "body": "Monitor availability and latency (HTTP/TCP/DNS/SSL expiry) and get alerted before your customers do. Upgrade to turn on probes."
+      },
+      "autoupdate": {
+        "title": "Stay protected on autopilot",
+        "body": "Let sCenter apply security fixes automatically, in the window you choose — no need to remember. Upgrade to enable auto-update."
       }
     }
   },

@@ -10,6 +10,8 @@ import { api, type CveAutoApplyPolicy } from '@/lib/api';
 import { Badge, Btn, Card } from '@/components/ui';
 import { I } from '@/components/icons';
 import { TerminalModal } from '@/components/TerminalModal';
+import { useEntitlements } from '@/lib/EntitlementsContext';
+import { FeatureLocked } from '@/components/FeatureGate';
 
 interface TaskRow {
   task: AgentTaskDTO;
@@ -30,6 +32,7 @@ function rowOf(task: AgentTaskDTO): TaskRow {
 
 export function ServerAutoUpdateTab({ serverId }: { serverId: string }) {
   const { t } = useTranslation('server', { keyPrefix: 'autoupdate_tab' });
+  const { has, loading: entLoading } = useEntitlements();
   const [policy, setPolicy] = useState<CveAutoApplyPolicy | null>(null);
   const [tasks, setTasks] = useState<AgentTaskDTO[]>([]);
   const [loading, setLoading] = useState(true);
@@ -46,9 +49,20 @@ export function ServerAutoUpdateTab({ serverId }: { serverId: string }) {
   }, [serverId]);
 
   useEffect(() => {
+    if (entLoading) return;
+    if (!has('security.read')) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     void load();
-  }, [load]);
+  }, [load, has, entLoading]);
+
+  // Auto-update (auto-aplicação de correções de CVE) é recurso de plano
+  // superior — Free não tem security.read.
+  if (!entLoading && !has('security.read')) {
+    return <FeatureLocked feature="autoupdate" />;
+  }
 
   if (loading) {
     return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">{t('loading')}</div>;
