@@ -182,7 +182,7 @@ function Sidebar({
     { id: 'vulnerabilities', label: t('nav.vulnerabilities'), icon: <I.Shield size={15} />, count: vulnsCount, feature: 'security.read' },
     { id: 'security', label: t('nav.security'), icon: <I.Lock size={15} />, count: hardeningCount, feature: 'security.read' },
     { id: 'monitoring', label: t('nav.monitoring'), icon: <I.Activity size={15} />, feature: 'monitoring.probes' },
-    { id: 'alerts', label: t('nav.alerts'), icon: <I.Bell size={15} />, count: monitoringAlertsCount, feature: 'monitoring.probes' },
+    { id: 'alerts', label: t('nav.alerts'), icon: <I.Bell size={15} />, count: monitoringAlertsCount, feature: 'alerts.read' },
     { id: 'settings', label: t('nav.settings'), icon: <I.Settings size={15} /> },
     { id: 'billing', label: t('nav.billing'), icon: <I.CreditCard size={15} /> },
     { id: 'help', label: t('nav.help'), icon: <I.Sparkles size={15} /> },
