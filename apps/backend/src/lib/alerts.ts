@@ -121,16 +121,30 @@ interface DbAlert {
   server?: { label: string; publicId: string } | null;
 }
 
-export function toAlertDTO(row: DbAlert) {
+/**
+ * ruleIds cujos alertas expõem detalhe de segurança. Pra workspaces sem
+ * `security.read` (Free), esses alertas são mascarados: o usuário vê que
+ * HÁ uma questão de segurança (+ severidade), mas não o que é. `category`
+ * do registry não basta — `updates_security` é categoria 'updates'.
+ */
+const SECURITY_RULE_IDS = new Set<string>(['security_fail', 'security_warn', 'updates_security']);
+
+/** Título/mensagem genéricos quando o alerta de segurança é mascarado (pt-BR,
+ *  coerente com o resto do sistema de alertas que é armazenado em pt-BR). */
+const MASKED_SECURITY_TITLE = 'Questão de segurança';
+const MASKED_SECURITY_MESSAGE = 'Há uma questão de segurança neste servidor. Faça upgrade pra ver os detalhes.';
+
+export function toAlertDTO(row: DbAlert, opts?: { maskSecurity?: boolean }) {
+  const mask = opts?.maskSecurity === true && SECURITY_RULE_IDS.has(row.ruleId);
   return {
     id: row.publicId,
     serverId: row.server?.publicId ?? '',
     serverLabel: row.server?.label ?? '',
     ruleId: row.ruleId as AlertRuleId,
     severity: row.severity as AlertSeverity,
-    title: row.title,
-    message: row.message,
-    found: row.found,
+    title: mask ? MASKED_SECURITY_TITLE : row.title,
+    message: mask ? MASKED_SECURITY_MESSAGE : row.message,
+    found: mask ? null : row.found,
     triggeredAt: row.triggeredAt.toISOString(),
     resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
   };

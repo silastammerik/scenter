@@ -1238,7 +1238,10 @@ router.get('/:id/alerts', requireFeature('alerts.read', { serverParam: 'id' }), 
       include: { server: { select: { label: true, publicId: true } } },
     });
     const { toAlertDTO } = await import('@/lib/alerts');
-    res.json(rows.map(toAlertDTO));
+    // Sem security.read (Free) → mascara detalhe dos alertas de segurança.
+    const ent = await getEntitlements(row.workspaceId);
+    const maskSecurity = !hasFeature(ent, 'security.read', row.id);
+    res.json(rows.map((r) => toAlertDTO(r, { maskSecurity })));
   } catch (err) {
     next(err);
   }
