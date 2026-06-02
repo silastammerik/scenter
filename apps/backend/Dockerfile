@@ -71,6 +71,15 @@ COPY --from=builder --chown=scenter:scenter /repo/apps/backend/prisma ./prisma
 # /app/locales. Copiados direto do build context (não do builder).
 COPY --chown=scenter:scenter apps/frontend/src/locales ./locales
 
+# Prisma Client GERADO — o `pnpm deploy --prod` traz só o stub (prisma é devDep,
+# não vem no --prod, e o client gerado por `prisma generate` no builder não é
+# empacotado pelo deploy). Copiamos o client gerado do builder pro mesmo path
+# (.pnpm hash idêntico, mesmo lockfile). ⚠️ Se subir a versão do prisma, o hash
+# muda — atualizar este caminho.
+COPY --from=builder --chown=scenter:scenter \
+  /repo/node_modules/.pnpm/@prisma+client@6.19.3_prisma@6.19.3_typescript@5.9.3__typescript@5.9.3/node_modules/.prisma \
+  /app/node_modules/.pnpm/@prisma+client@6.19.3_prisma@6.19.3_typescript@5.9.3__typescript@5.9.3/node_modules/.prisma
+
 USER scenter
 
 ENV NODE_ENV=production
@@ -83,4 +92,7 @@ EXPOSE 3000
 # `--insecure-http-parser` espelha o `pnpm start` do package.json — alguns
 # agent installs sob proxies de cliente mandam headers fora do padrão que
 # o parser strict do Node rejeita. Sem isso quebra coleta de heartbeat.
-CMD ["sh", "-c", "pnpm prisma migrate deploy && node --insecure-http-parser dist/index.js"]
+# Schema é aplicado via `prisma db push` manualmente (declarativo, sem migration
+# files) — então NÃO rodamos `migrate deploy` no boot (falharia: não há pasta
+# prisma/migrations). Só sobe o servidor.
+CMD ["sh", "-c", "node --insecure-http-parser dist/index.js"]

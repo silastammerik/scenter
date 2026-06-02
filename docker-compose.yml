@@ -31,29 +31,19 @@ services:
     image: scenter/backend:local
     container_name: scenter-backend
     restart: unless-stopped
+    # network_mode: host — o backend compartilha a rede do host. Motivo: o Redis
+    # do host escuta SÓ em 127.0.0.1, inalcançável de um container em bridge.
+    # Com host net, `localhost:6379` (Redis), `localhost:5432` (Postgres) e
+    # `localhost:8080` (frontend, p/ o SSR) funcionam igual ao processo host —
+    # sem reconfigurar Redis nem precisar de .env.docker. Trade-off: sem
+    # isolamento de rede (ok num VM single-tenant). `ports`/`extra_hosts` são
+    # ignorados nesse modo; PORT do .env (=3010) define onde ele escuta.
+    network_mode: host
     env_file:
-      # `.env` tem os valores do dev local (Postgres/Redis em localhost).
-      # `.env.docker` (gitignored) sobrescreve só `DATABASE_URL` e `REDIS_URL`
-      # apontando pra `host.docker.internal` — assim o container alcança
-      # os serviços do host. Compose carrega na ordem e o segundo ganha.
       - apps/backend/.env
-      - apps/backend/.env.docker
-    environment:
-      # Porta interna do container. Mapeamento externo (host:3010 → cont:3000)
-      # configurado em `ports` abaixo.
-      PORT: '3000'
-    extra_hosts:
-      # Linux: permite que `host.docker.internal` resolva pro gateway do
-      # host. Em macOS/Windows isso já vem automático.
-      - 'host.docker.internal:host-gateway'
-    ports:
-      # Mantém porta 3010 no host (mesma que o Cloudflare Tunnel já espera).
-      - '127.0.0.1:3010:3000'
     healthcheck:
-      # /healthz não existe ainda no backend — quando criar, troca o curl.
-      # Por enquanto valida só que a porta responde.
-      # /api/health já existe no backend (src/index.ts), retorna 200 sem auth.
-      test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost:3000/api/health']
+      # PORT=3010 vem do .env. /api/health retorna 200 sem auth.
+      test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost:3010/api/health']
       interval: 30s
       timeout: 5s
       retries: 3
