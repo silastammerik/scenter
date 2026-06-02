@@ -62,7 +62,13 @@
       "self_locked": "Você não pode mudar o seu próprio papel",
       "delete": "Excluir",
       "delete_confirm": "Excluir {{name}} ({{email}})? Esta ação não pode ser desfeita.",
-      "owner_locked": "Não é possível excluir o dono do workspace"
+      "owner_locked": "Não é possível excluir o dono do workspace",
+      "delete_account": "Desativar conta",
+      "delete_account_title": "Desativa a conta (soft-delete do workspace) — reversível",
+      "delete_account_confirm": "Desativar a conta de {{name}} ({{email}})? O workspace e os dados são marcados como excluídos (reversível) e o acesso é bloqueado.",
+      "already_deleted": "Workspace já está excluído",
+      "plan_change_title": "Trocar o plano deste workspace (sem cobrança)",
+      "plan_change_confirm": "Mudar o plano de {{name}} para {{plan}}? Aplica imediatamente, sem cobrança."
     },
     "saving": "salvando…",
     "saved": "atualizado",

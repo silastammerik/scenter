@@ -3,6 +3,7 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import { z } from 'zod';
 import type { AIChatReply, AIListModelsResult, AIProvider, AISettingsDTO, AITestResult } from '@repo/types';
 import { prisma } from '@/lib/prisma';
+import { invalidate as invalidateEntitlements } from '@/lib/entitlements';
 import { requireAuth, requireRole } from '@/middlewares/requireAuth';
 import { ValidationError, HttpError } from '@/lib/errors';
 import { aiChat, aiChatMessages, aiChatStream, listModels, mergeConfig } from '@/lib/ai';
@@ -1152,15 +1153,84 @@ router.delete('/users/:id', async (req: Request, res: Response, next: NextFuncti
     }
     const target = await prisma.user.findUnique({
       where: { id },
-      select: { id: true, role: true },
+      select: { id: true, role: true, workspaceId: true },
     });
     if (!target) throw new ValidationError('usuário não encontrado');
+
+    // Owner = dono do workspace. Como cada conta normalmente é 1 user =
+    // 1 workspace, "excluir o owner" significa desativar a conta inteira:
+    // soft-delete do workspace (deletedAt). Reversível, preserva dados, e
+    // bloqueia login/refresh (guard em auth.ts). O workspace 1 (interno)
+    // é protegido.
     if (target.role === 'owner') {
-      throw new ValidationError(
-        'não é possível excluir o dono do workspace — transfira a propriedade primeiro',
-      );
+      if (target.workspaceId === 1) {
+        throw new ValidationError('o workspace interno não pode ser desativado');
+      }
+      await prisma.workspace.update({
+        where: { id: target.workspaceId },
+        data: { deletedAt: new Date() },
+      });
+      await invalidateEntitlements(target.workspaceId);
+      res.json({ ok: true, softDeletedWorkspace: true });
+      return;
     }
+
+    // Membro não-owner: remove só o registro do usuário; workspace fica.
     await prisma.user.delete({ where: { id } });
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Troca de plano de um usuário (admin override). Plano vive no workspace,
+// então mexe em Workspace.plan + WorkspaceSubscription. Aplica na hora,
+// sem gateway (cortesia). Founder vira lifetime.
+const userPlanSchema = z.object({ planCode: z.string().trim().min(2).max(40) });
+
+router.patch('/users/:id/plan', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = Number.parseInt(req.params.id ?? '', 10);
+    if (!Number.isFinite(id) || id <= 0) throw new ValidationError('id inválido');
+    const parsed = userPlanSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+
+    const user = await prisma.user.findUnique({
+      where: { id },
+      select: { id: true, workspaceId: true },
+    });
+    if (!user) throw new ValidationError('usuário não encontrado');
+
+    const plan = await prisma.plan.findUnique({ where: { code: parsed.data.planCode } });
+    if (!plan || !plan.active) throw new ValidationError('plano não disponível');
+    const isFounder = plan.code === 'founder';
+
+    await prisma.$transaction(async (tx) => {
+      await tx.workspace.update({
+        where: { id: user.workspaceId },
+        data: { plan: plan.code, serverLimit: plan.maxServers },
+      });
+      await tx.workspaceSubscription.upsert({
+        where: { workspaceId: user.workspaceId },
+        update: {
+          planId: plan.id,
+          status: 'active',
+          trialEndsAt: null,
+          lifetime: isFounder,
+          cancelAtPeriodEnd: false,
+          canceledAt: null,
+          pendingPlanId: null,
+        },
+        create: {
+          workspaceId: user.workspaceId,
+          planId: plan.id,
+          status: 'active',
+          lifetime: isFounder,
+        },
+      });
+    });
+
+    await invalidateEntitlements(user.workspaceId);
     res.json({ ok: true });
   } catch (err) {
     next(err);

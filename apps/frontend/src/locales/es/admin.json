@@ -62,7 +62,13 @@
       "self_locked": "No podés cambiar tu propio rol",
       "delete": "Eliminar",
       "delete_confirm": "¿Eliminar a {{name}} ({{email}})? Esta acción no se puede deshacer.",
-      "owner_locked": "No se puede eliminar al dueño del workspace"
+      "owner_locked": "No se puede eliminar al dueño del workspace",
+      "delete_account": "Desactivar cuenta",
+      "delete_account_title": "Desactiva la cuenta (soft-delete del workspace) — reversible",
+      "delete_account_confirm": "¿Desactivar la cuenta de {{name}} ({{email}})? El workspace y los datos se marcan como eliminados (reversible) y se bloquea el acceso.",
+      "already_deleted": "El workspace ya está eliminado",
+      "plan_change_title": "Cambiar el plan de este workspace (sin cargo)",
+      "plan_change_confirm": "¿Cambiar el plan de {{name}} a {{plan}}? Se aplica de inmediato, sin cargo."
     },
     "saving": "guardando…",
     "saved": "actualizado",

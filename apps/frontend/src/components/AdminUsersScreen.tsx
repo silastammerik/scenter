@@ -6,7 +6,9 @@
  *
  * Mutations disponíveis:
  *   • promover/rebaixar role (admin ↔ user)
- *   • excluir usuário (bloqueado pra owner do workspace e self-delete)
+ *   • trocar plano do workspace (admin override, sem cobrança)
+ *   • excluir: owner → soft-delete do workspace (conta); membro → remove user
+ *     (self-delete sempre bloqueado)
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -32,6 +34,9 @@ export function AdminUsersScreen() {
   const [wsFilter, setWsFilter] = useState<WorkspaceFilter>('');
   const [savingId, setSavingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [planSavingId, setPlanSavingId] = useState<number | null>(null);
+  // Catálogo de planos (inclui founder/não-listados) pro dropdown de troca.
+  const [planOptions, setPlanOptions] = useState<{ code: string; name: string }[]>([]);
 
   // Debounce simples na busca — evita refetch a cada tecla.
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -68,6 +73,44 @@ export function AdminUsersScreen() {
     void reload();
   }, [reload]);
 
+  // Carrega o catálogo de planos 1x pro dropdown de troca de plano.
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .adminListPlans()
+      .then((res) => {
+        if (cancelled) return;
+        setPlanOptions(res.plans.map((p) => ({ code: p.code, name: p.name })));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handlePlanChange = useCallback(
+    async (u: AdminUserDTO, planCode: string) => {
+      const current = u.subscription?.planCode ?? u.workspace.planCode;
+      if (planCode === current) return;
+      const planName = planOptions.find((p) => p.code === planCode)?.name ?? planCode;
+      const confirmed = window.confirm(
+        t('actions.plan_change_confirm', { name: u.name, plan: planName }),
+      );
+      if (!confirmed) return;
+      setPlanSavingId(u.id);
+      setError(null);
+      try {
+        await api.adminUpdateUserPlan(u.id, planCode);
+        await reload();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setPlanSavingId(null);
+      }
+    },
+    [planOptions, reload, t],
+  );
+
   const handleRoleToggle = useCallback(
     async (u: AdminUserDTO) => {
       if (auth.user?.id === u.id) return;
@@ -89,22 +132,28 @@ export function AdminUsersScreen() {
   const handleDelete = useCallback(
     async (u: AdminUserDTO) => {
       if (auth.user?.id === u.id) return;
-      if ((u.role as string) === 'owner') return;
-      const confirmed = window.confirm(t('actions.delete_confirm', { name: u.name, email: u.email }));
+      const isOwner = (u.role as string) === 'owner';
+      // Owner → soft-delete da conta/workspace (reversível). Membro → remove user.
+      const confirmed = window.confirm(
+        isOwner
+          ? t('actions.delete_account_confirm', { name: u.name, email: u.email })
+          : t('actions.delete_confirm', { name: u.name, email: u.email }),
+      );
       if (!confirmed) return;
       setDeletingId(u.id);
       setError(null);
       try {
         await api.adminDeleteUser(u.id);
-        setRows((cur) => cur?.filter((r) => r.id !== u.id) ?? null);
-        setTotal((n) => Math.max(0, n - 1));
+        // Recarrega: owner vira workspace "excluído" (linha permanece com badge);
+        // membro some da lista. Reload reflete o estado real.
+        await reload();
       } catch (err) {
         setError(err instanceof Error ? err.message : String(err));
       } finally {
         setDeletingId(null);
       }
     },
-    [auth.user, t],
+    [auth.user, reload, t],
   );
 
   const dateFmt = useMemo(
@@ -249,8 +298,29 @@ export function AdminUsersScreen() {
                       )}
                     </div>
                   </td>
-                  <td className="px-3 py-2 font-mono text-zinc-300">
-                    {u.subscription?.planCode ?? u.workspace.planCode}
+                  <td className="px-3 py-2">
+                    <select
+                      value={u.subscription?.planCode ?? u.workspace.planCode}
+                      disabled={planSavingId === u.id}
+                      onChange={(e) => void handlePlanChange(u, e.target.value)}
+                      title={t('actions.plan_change_title')}
+                      className="h-7 rounded border hairline bg-[#070709] text-zinc-200 px-1.5 text-[11.5px] font-mono outline-none focus:ring-1 focus:ring-amber-500/40 disabled:opacity-40"
+                    >
+                      {/* Garante que o plano atual apareça mesmo se sumir do catálogo. */}
+                      {!planOptions.some((p) => p.code === (u.subscription?.planCode ?? u.workspace.planCode)) && (
+                        <option value={u.subscription?.planCode ?? u.workspace.planCode}>
+                          {u.subscription?.planCode ?? u.workspace.planCode}
+                        </option>
+                      )}
+                      {planOptions.map((p) => (
+                        <option key={p.code} value={p.code}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                    {planSavingId === u.id && (
+                      <span className="ml-2 text-[10.5px] text-zinc-500 font-mono">{t('saving')}</span>
+                    )}
                   </td>
                   <td className="px-3 py-2 text-[11.5px]">
                     <span
@@ -319,21 +389,25 @@ export function AdminUsersScreen() {
                       </button>
                       <button
                         type="button"
-                        disabled={
-                          isSelf || (u.role as string) === 'owner' || deletingId === u.id || savingId === u.id
-                        }
+                        disabled={isSelf || deletingId === u.id || savingId === u.id || !!u.workspace.deletedAt}
                         onClick={() => void handleDelete(u)}
                         title={
                           isSelf
                             ? t('actions.self_locked')
-                            : (u.role as string) === 'owner'
-                              ? t('actions.owner_locked')
-                              : undefined
+                            : u.workspace.deletedAt
+                              ? t('actions.already_deleted')
+                              : (u.role as string) === 'owner'
+                                ? t('actions.delete_account_title')
+                                : t('actions.delete')
                         }
                         className="text-[11.5px] px-2 py-1 rounded border border-rose-500/30 text-rose-200 hover:bg-rose-500/10 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
                       >
                         <I.X size={11} />
-                        {deletingId === u.id ? t('deleting') : t('actions.delete')}
+                        {deletingId === u.id
+                          ? t('deleting')
+                          : (u.role as string) === 'owner'
+                            ? t('actions.delete_account')
+                            : t('actions.delete')}
                       </button>
                     </div>
                   </td>

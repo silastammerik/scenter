@@ -116,12 +116,17 @@ router.post('/login', async (req: Request, res: Response, next: NextFunction) =>
     if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
     const { email, password } = parsed.data;
 
-    const user = await prisma.user.findUnique({ where: { email: email.toLowerCase() } });
+    const user = await prisma.user.findUnique({
+      where: { email: email.toLowerCase() },
+      include: { workspace: { select: { deletedAt: true } } },
+    });
     if (!user) throw new InvalidCredentialsError();
     // Conta criada apenas via Google OAuth — sem senha local.
     if (!user.passwordHash) throw new InvalidCredentialsError();
     const ok = await verifyPassword(password, user.passwordHash);
     if (!ok) throw new InvalidCredentialsError();
+    // Workspace desativado pelo admin (soft-delete) — bloqueia acesso.
+    if (user.workspace.deletedAt) throw new HttpError(403, 'esta conta foi desativada');
 
     const dto = toUserDTO(user);
     const { legacyToken } = issueAuthCookies(res, {
@@ -261,6 +266,12 @@ router.post('/google', async (req: Request, res: Response, next: NextFunction) =
       workspaceId = created.workspace.id;
     } else {
       workspaceId = user.workspaceId;
+      // Workspace desativado pelo admin (soft-delete) — bloqueia acesso.
+      const ws = await prisma.workspace.findUnique({
+        where: { id: workspaceId },
+        select: { deletedAt: true },
+      });
+      if (ws?.deletedAt) throw new HttpError(403, 'esta conta foi desativada');
       // Atualiza avatar a cada login (Google pode ter trocado).
       if (profile.picture && profile.picture !== user.avatarUrl) {
         await prisma.user.update({
@@ -343,11 +354,18 @@ router.post('/refresh', async (req: Request, res: Response, next: NextFunction) 
       throw new HttpError(401, 'sessão revogada');
     }
 
-    // Valida que o user ainda existe e não foi desativado.
-    const user = await prisma.user.findUnique({ where: { id: decoded.uid } });
+    // Valida que o user ainda existe e o workspace não foi desativado.
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.uid },
+      include: { workspace: { select: { deletedAt: true } } },
+    });
     if (!user) {
       clearAuthCookies(res);
       throw new HttpError(401, 'usuário inexistente');
+    }
+    if (user.workspace.deletedAt) {
+      clearAuthCookies(res);
+      throw new HttpError(401, 'conta desativada');
     }
 
     // Rotação: blacklista o jti antigo e emite par novo.

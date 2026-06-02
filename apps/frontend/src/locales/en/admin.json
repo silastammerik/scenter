@@ -62,7 +62,13 @@
       "self_locked": "You can't change your own role",
       "delete": "Delete",
       "delete_confirm": "Delete {{name}} ({{email}})? This action cannot be undone.",
-      "owner_locked": "Cannot delete the workspace owner"
+      "owner_locked": "Cannot delete the workspace owner",
+      "delete_account": "Deactivate account",
+      "delete_account_title": "Deactivates the account (workspace soft-delete) — reversible",
+      "delete_account_confirm": "Deactivate {{name}}'s account ({{email}})? The workspace and data are marked deleted (reversible) and access is blocked.",
+      "already_deleted": "Workspace already deleted",
+      "plan_change_title": "Change this workspace's plan (no charge)",
+      "plan_change_confirm": "Change {{name}}'s plan to {{plan}}? Applies immediately, no charge."
     },
     "saving": "saving…",
     "saved": "updated",

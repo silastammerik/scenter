@@ -565,6 +565,11 @@ export const api = {
     }),
   adminDeleteUser: (id: number) =>
     request<{ ok: true }>(`/api/admin/users/${id}`, { method: 'DELETE' }),
+  adminUpdateUserPlan: (id: number, planCode: string) =>
+    request<{ ok: true }>(`/api/admin/users/${id}/plan`, {
+      method: 'PATCH',
+      body: JSON.stringify({ planCode }),
+    }),
 
   // Admin · Plans
   adminListPlans: () => request<AdminPlansResponse>('/api/admin/plans'),
