@@ -87,9 +87,15 @@ export function UpgradeBadge({ feature, label, className }: UpgradeBadgeProps) {
 }
 
 interface FeatureLockedProps {
-  /** Título custom — default vem do i18n (`common:feature_locked.title`). */
+  /**
+   * Código da feature bloqueada (ex: 'security.read'). Quando informado,
+   * usa a copy persuasiva específica em `common:feature_locked.by_feature.<code>`
+   * (cai no texto genérico se não houver). Title/body explícitos vencem.
+   */
+  feature?: string;
+  /** Título custom — vence o lookup por feature. */
   title?: string;
-  /** Corpo custom — default vem do i18n. */
+  /** Corpo custom — vence o lookup por feature. */
   body?: string;
   /** Wrapper className — default `p-5 max-w-2xl`. */
   className?: string;
@@ -97,21 +103,27 @@ interface FeatureLockedProps {
 
 /**
  * Estado de "recurso bloqueado pelo plano" — card amigável com CTA de
- * upgrade. Use no lugar de mostrar o erro 402 cru quando o user não tem
- * a feature. Renderize após um pré-check com `useEntitlements().has(code)`:
+ * upgrade e copy orientada a benefício (atrai o upgrade em vez de só
+ * dizer "é Pro"). Use no lugar de mostrar o erro 402 cru quando o user
+ * não tem a feature. Renderize após um pré-check com `has(code)`:
  *
- *   if (!has('security.read')) return <FeatureLocked />;
+ *   if (!has('security.read')) return <FeatureLocked feature="security.read" />;
  */
-export function FeatureLocked({ title, body, className }: FeatureLockedProps) {
+export function FeatureLocked({ feature, title, body, className }: FeatureLockedProps) {
   const { t } = useTranslation('common', { keyPrefix: 'feature_locked' });
+  // Copy específica por feature, com fallback no texto genérico.
+  const resolvedTitle =
+    title ?? (feature ? t(`by_feature.${feature}.title`, { defaultValue: t('title') }) : t('title'));
+  const resolvedBody =
+    body ?? (feature ? t(`by_feature.${feature}.body`, { defaultValue: t('body') }) : t('body'));
   return (
     <div className={className ?? 'p-5 max-w-2xl'}>
       <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.04] p-6 text-center space-y-3">
         <div className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-amber-500/10 text-amber-300 ring-1 ring-amber-500/30">
           <I.Lock size={18} />
         </div>
-        <div className="text-[16px] font-medium text-zinc-100">{title ?? t('title')}</div>
-        <p className="text-[13px] text-zinc-400 leading-relaxed max-w-md mx-auto">{body ?? t('body')}</p>
+        <div className="text-[16px] font-medium text-zinc-100">{resolvedTitle}</div>
+        <p className="text-[13px] text-zinc-400 leading-relaxed max-w-md mx-auto">{resolvedBody}</p>
         <div className="pt-1">
           <button
             type="button"

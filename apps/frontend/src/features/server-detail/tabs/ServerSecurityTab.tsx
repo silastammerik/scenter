@@ -106,7 +106,7 @@ export function ServerSecurityTab({
 
   // Sem a feature no plano → estado de upgrade (não chama a API, sem erro cru).
   if (!entLoading && !has('security.read')) {
-    return <FeatureLocked />;
+    return <FeatureLocked feature="security.read" />;
   }
 
   if (loading) {

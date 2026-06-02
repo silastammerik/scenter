@@ -185,7 +185,7 @@ export function SecurityScreen({
 
   // Sem a feature no plano → estado de upgrade (sem disparar os fetches).
   if (!entLoading && !has('security.read')) {
-    return <FeatureLocked />;
+    return <FeatureLocked feature="security.read" />;
   }
 
   return (

@@ -116,7 +116,7 @@ export function MonitoringScreen() {
 
       {/* Probes é feature de plano superior (monitoring.probes). */}
       {tab === 'probes' && !entLoading && !has('monitoring.probes') && (
-        <FeatureLocked className="max-w-2xl" />
+        <FeatureLocked feature="monitoring.probes" className="max-w-2xl" />
       )}
 
       {tab === 'probes' && has('monitoring.probes') && (

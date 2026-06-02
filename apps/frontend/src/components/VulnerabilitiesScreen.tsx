@@ -155,7 +155,7 @@ export function VulnerabilitiesScreen({
   }
 
   if (!allowed) {
-    return <FeatureLocked title={t('paywall.title')} body={t('paywall.body')} />;
+    return <FeatureLocked feature="security.read" />;
   }
 
   return (

@@ -80,7 +80,7 @@ export function BackupsScreen() {
 
   // Sem a feature no plano → estado de upgrade (sem chamar a API).
   if (!entLoading && !has('backups.read')) {
-    return <FeatureLocked />;
+    return <FeatureLocked feature="backups.read" />;
   }
 
   return (

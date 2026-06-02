@@ -6,7 +6,21 @@
   "feature_locked": {
     "title": "This is a higher-plan feature",
     "body": "This feature isn't included in your current plan. Upgrade to unlock it.",
-    "upgrade": "Upgrade plan"
+    "upgrade": "Upgrade plan",
+    "by_feature": {
+      "security.read": {
+        "title": "Your security deserves attention",
+        "body": "There are hardening issues and vulnerabilities (CVEs) on this environment you're not tracking. Upgrade and keep your servers protected."
+      },
+      "backups.read": {
+        "title": "Don't find a broken backup too late",
+        "body": "Without the consolidated view, a failed backup can go unnoticed until you need to restore. Upgrade and track every server in one place."
+      },
+      "monitoring.probes": {
+        "title": "Know the moment something goes down",
+        "body": "Monitor availability and latency (HTTP/TCP/DNS/SSL expiry) and get alerted before your customers do. Upgrade to turn on probes."
+      }
+    }
   },
   "actions": {
     "save": "Save",

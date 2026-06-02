@@ -6,7 +6,21 @@
   "feature_locked": {
     "title": "Recurso de um plano superior",
     "body": "Este recurso não está incluído no seu plano atual. Faça upgrade pra desbloquear.",
-    "upgrade": "Fazer upgrade"
+    "upgrade": "Fazer upgrade",
+    "by_feature": {
+      "security.read": {
+        "title": "Sua segurança merece atenção",
+        "body": "Há falhas de hardening e vulnerabilidades (CVEs) neste ambiente que você está deixando de acompanhar. Faça upgrade e mantenha seus servidores protegidos."
+      },
+      "backups.read": {
+        "title": "Não descubra um backup quebrado tarde demais",
+        "body": "Sem a visão consolidada, uma falha de backup pode passar despercebida até você precisar restaurar. Faça upgrade e acompanhe todos os servidores num só lugar."
+      },
+      "monitoring.probes": {
+        "title": "Saiba na hora quando algo sair do ar",
+        "body": "Monitore disponibilidade e latência (HTTP/TCP/DNS/expiração de SSL) e seja avisado antes dos seus clientes. Faça upgrade pra ativar os probes."
+      }
+    }
   },
   "actions": {
     "save": "Salvar",
