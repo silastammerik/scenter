@@ -15,7 +15,8 @@ import { Badge, Btn, Card, StatusDot, Tabs, type TabSpec } from '@/components/ui
 import { I } from '@/components/icons';
 import { PanelLogo } from '@/components/PanelLogo';
 import { Modal } from '@/components/Modal';
-import { FeatureGate, UpgradeBadge } from '@/components/FeatureGate';
+import { FeatureGate, FeatureLocked, UpgradeBadge } from '@/components/FeatureGate';
+import { useEntitlements } from '@/lib/EntitlementsContext';
 import { dtoToDisplay } from '@/lib/displayServer';
 import { formatAge, useNowTick } from '@/hooks/useServers';
 // Tabs
@@ -53,6 +54,7 @@ export function ServerDetail({
   onTabChange?: (tab: string) => void;
 }) {
   const { t } = useTranslation('server');
+  const { has } = useEntitlements();
   // Mapeia abas antigas (URLs salvos antes da unificação Contas+PHP) para
   // a nova aba "panel". Mantém retrocompat sem precisar de redirect.
   const normalizeTab = (s: string | undefined): string => {
@@ -606,8 +608,18 @@ export function ServerDetail({
       {snap && tab === 'services' && <ServerServicesTab snap={snap} />}
       {snap && tab === 'ips' && <ServerIPsTab snap={snap} />}
       {snap && tab === 'dns' && <ServerDnsTab snap={snap} />}
-      {tab === 'terminal' && <ServerTerminalTab dto={dto} />}
-      {tab === 'probes' && <ServerProxyProbesTab dto={dto} />}
+      {tab === 'terminal' &&
+        (has('agent.shell') ? (
+          <ServerTerminalTab dto={dto} />
+        ) : (
+          <FeatureLocked feature="agent.shell" />
+        ))}
+      {tab === 'probes' &&
+        (has('monitoring.probes') ? (
+          <ServerProxyProbesTab dto={dto} />
+        ) : (
+          <FeatureLocked feature="monitoring.probes" />
+        ))}
       {tab === 'alerts' && <ServerAlertsTab serverPublicId={dto.id} />}
       {tab === 'activity' && <ServerActivityTab serverPublicId={dto.id} />}
 

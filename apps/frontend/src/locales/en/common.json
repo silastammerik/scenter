@@ -23,6 +23,10 @@
       "autoupdate": {
         "title": "Stay protected on autopilot",
         "body": "Let sCenter apply security fixes automatically, in the window you choose — no need to remember. Upgrade to enable auto-update."
+      },
+      "agent.shell": {
+        "title": "Run commands right on the server",
+        "body": "Run shell commands from the web — ad-hoc or scheduled — without opening SSH by hand. Upgrade to unlock the terminal."
       }
     }
   },
