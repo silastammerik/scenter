@@ -22,67 +22,87 @@ export interface ReconcileResult {
   resolvedAlerts: { ruleId: string; title: string }[];
 }
 
+/**
+ * Namespace arbitrário pro advisory lock do Postgres. Combina com o
+ * serverId pra formar uma chave (ns, serverId) e serializar reconcile
+ * concorrente do MESMO servidor — heartbeats que chegam quase juntos
+ * passariam os dois pelo "já existe aberto?" antes de qualquer create,
+ * duplicando o alerta. `pg_advisory_xact_lock` é liberado no fim da
+ * transação (commit/rollback), sem risco de lock vazado.
+ */
+const ALERT_LOCK_NS = 4711;
+
 export async function reconcileAlerts(
   serverId: number,
   workspaceId: number,
   violations: RuleViolation[],
 ): Promise<ReconcileResult> {
   const now = new Date();
-  // Alertas atualmente abertos pra esse servidor.
-  const open = await prisma.alert.findMany({
-    where: { serverId, resolvedAt: null },
-    select: { id: true, ruleId: true, title: true },
-  });
-  const openByRule = new Map(open.map((a) => [a.ruleId, a]));
-  const seenRuleIds = new Set<string>();
-  let opened = 0;
-  let unchanged = 0;
-  const openedAlerts: ReconcileResult['openedAlerts'] = [];
+  return prisma.$transaction(async (tx) => {
+    // Lock por servidor — heartbeats concorrentes do mesmo server esperam
+    // em fila aqui, eliminando a race que duplicava alertas.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ALERT_LOCK_NS}, ${serverId})`;
 
-  for (const v of violations) {
-    seenRuleIds.add(v.ruleId);
-    if (openByRule.has(v.ruleId)) {
-      unchanged++;
-      continue;
-    }
-    // Nova violação — abre alerta.
-    await prisma.alert.create({
-      data: {
-        workspaceId,
-        serverId,
+    // Alertas atualmente abertos pra esse servidor.
+    const open = await tx.alert.findMany({
+      where: { serverId, resolvedAt: null },
+      select: { id: true, ruleId: true, title: true },
+    });
+    const openByRule = new Map(open.map((a) => [a.ruleId, a]));
+    const seenRuleIds = new Set<string>();
+    // Guarda extra: evita criar 2x o mesmo ruleId se as violations vierem
+    // com duplicata na mesma rodada.
+    const createdRuleIds = new Set<string>();
+    let opened = 0;
+    let unchanged = 0;
+    const openedAlerts: ReconcileResult['openedAlerts'] = [];
+
+    for (const v of violations) {
+      seenRuleIds.add(v.ruleId);
+      if (openByRule.has(v.ruleId) || createdRuleIds.has(v.ruleId)) {
+        unchanged++;
+        continue;
+      }
+      // Nova violação — abre alerta.
+      await tx.alert.create({
+        data: {
+          workspaceId,
+          serverId,
+          ruleId: v.ruleId,
+          severity: v.severity,
+          title: v.title,
+          message: v.message,
+          found: v.found,
+          triggeredAt: now,
+        },
+      });
+      createdRuleIds.add(v.ruleId);
+      opened++;
+      openedAlerts.push({
         ruleId: v.ruleId,
         severity: v.severity,
         title: v.title,
         message: v.message,
-        found: v.found,
-        triggeredAt: now,
-      },
-    });
-    opened++;
-    openedAlerts.push({
-      ruleId: v.ruleId,
-      severity: v.severity,
-      title: v.title,
-      message: v.message,
-    });
-  }
-
-  // Resolvido = estava aberto mas não está mais nas violations.
-  const toResolve = open.filter((a) => !seenRuleIds.has(a.ruleId));
-  let resolved = 0;
-  const resolvedAlerts: ReconcileResult['resolvedAlerts'] = [];
-  if (toResolve.length > 0) {
-    const res = await prisma.alert.updateMany({
-      where: { id: { in: toResolve.map((a) => a.id) } },
-      data: { resolvedAt: now },
-    });
-    resolved = res.count;
-    for (const a of toResolve) {
-      resolvedAlerts.push({ ruleId: a.ruleId, title: a.title });
+      });
     }
-  }
 
-  return { opened, resolved, unchanged, openedAlerts, resolvedAlerts };
+    // Resolvido = estava aberto mas não está mais nas violations.
+    const toResolve = open.filter((a) => !seenRuleIds.has(a.ruleId));
+    let resolved = 0;
+    const resolvedAlerts: ReconcileResult['resolvedAlerts'] = [];
+    if (toResolve.length > 0) {
+      const res = await tx.alert.updateMany({
+        where: { id: { in: toResolve.map((a) => a.id) } },
+        data: { resolvedAt: now },
+      });
+      resolved = res.count;
+      for (const a of toResolve) {
+        resolvedAlerts.push({ ruleId: a.ruleId, title: a.title });
+      }
+    }
+
+    return { opened, resolved, unchanged, openedAlerts, resolvedAlerts };
+  });
 }
 
 // ── Serialization helpers (DB row → DTO) ──────────────────────────────────
