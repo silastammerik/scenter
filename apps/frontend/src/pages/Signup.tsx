@@ -147,9 +147,9 @@ export function Signup({ onGoToLogin }: SignupProps) {
         className="relative rounded-xl border hairline surface-1 p-7 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.6)]"
       >
         <div className="flex items-center gap-3 mb-5">
-          <HexMark size={32} />
+          <HexMark size={44} />
           <div>
-            <div className="display text-[24px] leading-none">sCenter</div>
+            <div className="display text-[32px] leading-none">sCenter</div>
             <div className="text-[11px] text-zinc-500 font-mono mt-1">
               {step === 'form' ? t('tagline_signup_form') : t('tagline_signup_code')}
             </div>

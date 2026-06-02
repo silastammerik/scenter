@@ -592,7 +592,7 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
         ruleConfigs: await loadAlertRuleConfigs(server.workspaceId, server.id),
       };
       const violations = evaluateAllRules(ruleCtx);
-      const recon = await reconcileAlerts(server.id, violations);
+      const recon = await reconcileAlerts(server.id, server.workspaceId, violations);
       if (recon.opened > 0 || recon.resolved > 0) {
         eventBus.emitEvent({
           type: 'alerts:changed',

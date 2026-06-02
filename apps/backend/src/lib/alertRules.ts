@@ -164,7 +164,7 @@ function evaluateOtherDisks(ctx: RuleContext): RuleViolation | null {
   return null;
 }
 
-function evaluateAgentOffline(ctx: RuleContext): RuleViolation | null {
+export function evaluateAgentOffline(ctx: RuleContext): RuleViolation | null {
   if (!isEnabled(ctx, 'agent_offline')) return null;
   if (!ctx.agentInstalled || !ctx.agentLastSeen) return null;
   const elapsedMs = ctx.now.getTime() - ctx.agentLastSeen.getTime();

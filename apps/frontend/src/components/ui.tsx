@@ -28,8 +28,8 @@ export function HexMark({ size = 28, animated = true }: { size?: number; animate
 }
 
 export function Wordmark({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
-  const text = size === 'lg' ? 'text-xl' : size === 'sm' ? 'text-sm' : 'text-[15px]';
-  const px = size === 'lg' ? 32 : size === 'sm' ? 18 : 22;
+  const text = size === 'lg' ? 'text-3xl' : size === 'sm' ? 'text-sm' : 'text-[15px]';
+  const px = size === 'lg' ? 44 : size === 'sm' ? 18 : 22;
   return (
     <span className="inline-flex items-center gap-2">
       <HexMark size={px} />
@@ -78,6 +78,7 @@ export function Sparkline({
   stroke = 'currentColor',
   area = false,
   opacity = 0.9,
+  fluid = false,
 }: {
   data: number[];
   w?: number;
@@ -85,6 +86,13 @@ export function Sparkline({
   stroke?: string;
   area?: boolean;
   opacity?: number;
+  /**
+   * Quando true, o SVG preenche a largura do container (width="100%") em vez
+   * de travar em `w` pixels. `w`/`h` continuam definindo o sistema de
+   * coordenadas via viewBox. Usado no mock da landing pra não estourar o
+   * card no mobile. Default false: callers existentes seguem com largura fixa.
+   */
+  fluid?: boolean;
 }) {
   const min = Math.min(...data);
   const max = Math.max(...data);
@@ -97,7 +105,13 @@ export function Sparkline({
   const areaPath = area ? `${path} L${w},${h} L0,${h} Z` : null;
   const id = useMemo(() => `spk${Math.random().toString(36).slice(2, 8)}`, []);
   return (
-    <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="block">
+    <svg
+      width={fluid ? '100%' : w}
+      height={h}
+      viewBox={`0 0 ${w} ${h}`}
+      preserveAspectRatio={fluid ? 'none' : undefined}
+      className="block"
+    >
       {area && areaPath && (
         <>
           <defs>

@@ -91,8 +91,8 @@ export function HeroDashboard() {
           </Badge>
         </div>
 
-        <div className="grid grid-cols-12 gap-3 p-3 bg-zinc-950/40">
-          <div className="col-span-2 space-y-1">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 p-3 bg-zinc-950/40">
+          <div className="hidden md:block md:col-span-2 space-y-1">
             {navItems.map((l, i) => (
               <div
                 key={l}
@@ -107,7 +107,7 @@ export function HeroDashboard() {
             ))}
           </div>
 
-          <div className="col-span-7 space-y-3">
+          <div className="md:col-span-7 space-y-3 min-w-0">
             <div className="grid grid-cols-3 gap-3">
               <KpiTile
                 label={t('hero_demo.kpi_servers')}
@@ -170,7 +170,7 @@ export function HeroDashboard() {
             </div>
           </div>
 
-          <div className="col-span-3 space-y-1.5">
+          <div className="md:col-span-3 space-y-1.5">
             <div className="text-[10px] uppercase tracking-wider text-zinc-500 mb-2 px-1">
               {t('hero_demo.activity')}
             </div>
@@ -222,7 +222,7 @@ function KpiTile({
         {delta && <div className="text-[10px] font-mono text-zinc-500 mb-0.5">{delta}</div>}
       </div>
       <div className="mt-1 -mx-1 opacity-90" style={{ color: lineCol }}>
-        <Sparkline data={line} w={140} h={20} stroke="currentColor" area />
+        <Sparkline data={line} w={140} h={20} stroke="currentColor" area fluid />
       </div>
     </div>
   );
@@ -263,86 +263,6 @@ function TrustStrip() {
         ))}
       </div>
     </div>
-  );
-}
-
-function ProblemSection() {
-  const { t } = useTranslation('landing');
-  const tabs = t('problem.tabs', { returnObjects: true }) as Array<{
-    id: string;
-    label: string;
-    body: string;
-  }>;
-  const bullets = t('problem.bullets', { returnObjects: true }) as Array<[string, string]>;
-  const [tabId, setTabId] = useState<string>(tabs[0]?.id ?? 'paineis');
-  const current = tabs.find((x) => x.id === tabId) ?? tabs[0];
-  return (
-    <section className="max-w-6xl mx-auto px-6 py-24">
-      <div className="grid lg:grid-cols-2 gap-12 items-center">
-        <div>
-          <div className="text-[12px] uppercase tracking-[.2em] text-[color:var(--accent)] font-mono mb-4">
-            {t('problem.eyebrow')}
-          </div>
-          <h2 className="display text-5xl lg:text-6xl leading-[1.05]">
-            {t('problem.headline_l1_prefix')} <span className="display-em">{t('problem.headline_l1_em')}</span>
-            <br />
-            {t('problem.headline_l2_prefix')} <span className="display-em">{t('problem.headline_l2_em1')}</span>{' '}
-            {t('problem.headline_l2_mid')} <span className="display-em">{t('problem.headline_l2_em2')}</span>{' '}
-            {t('problem.headline_l2_suffix')}
-          </h2>
-          <p className="mt-6 text-zinc-400 text-[15px] leading-relaxed max-w-md">
-            {t('problem.body_prefix')} <span className="text-zinc-200">{t('problem.body_suffix')}</span>
-          </p>
-          <div className="mt-8 grid grid-cols-2 gap-4 max-w-md">
-            {bullets.map(([k, v]) => (
-              <div key={k} className="border-l hairline pl-3">
-                <div className="font-mono text-[13px] text-zinc-200">{k}</div>
-                <div className="text-[12px] text-zinc-500">{v}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="rounded-lg border hairline overflow-hidden surface-1">
-          <div
-            role="tablist"
-            aria-label={t('problem.eyebrow')}
-            className="flex items-center gap-1 px-3 h-9 border-b hairline bg-white/[.02]"
-          >
-            {tabs.map((x) => (
-              <button
-                key={x.id}
-                type="button"
-                role="tab"
-                id={`problem-tab-${x.id}`}
-                aria-selected={tabId === x.id}
-                aria-controls={`problem-panel-${x.id}`}
-                tabIndex={tabId === x.id ? 0 : -1}
-                onClick={() => setTabId(x.id)}
-                className={`px-2.5 h-7 rounded text-[11.5px] font-mono transition-colors focus-visible:outline-2 focus-visible:outline-[color:var(--accent)] focus-visible:outline-offset-1 ${
-                  tabId === x.id ? 'bg-white/[.06] text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'
-                }`}
-              >
-                {x.label}
-              </button>
-            ))}
-          </div>
-          <pre
-            id={`problem-panel-${current?.id ?? ''}`}
-            role="tabpanel"
-            aria-labelledby={`problem-tab-${current?.id ?? ''}`}
-            className="px-5 py-6 font-mono text-[13px] leading-relaxed text-zinc-300 whitespace-pre-wrap min-h-[260px]"
-          >
-            {current?.body}
-            <span aria-hidden="true" className="inline-block w-1.5 h-3.5 align-text-bottom ml-0.5 -mb-0.5 bg-[color:var(--accent)] animate-pulse" />
-          </pre>
-          <div className="px-5 py-3 border-t hairline text-[11px] font-mono text-zinc-500 flex justify-between">
-            <span>{t('problem.terminal_path')}</span>
-            <span className="text-rose-400">{t('problem.terminal_status')}</span>
-          </div>
-        </div>
-      </div>
-    </section>
   );
 }
 
@@ -791,7 +711,34 @@ interface PlanCopy {
 
 function PricingSection({ onSignup }: { onSignup: () => void }) {
   const { t } = useTranslation('landing');
-  const plans = t('pricing.plans', { returnObjects: true }) as PlanCopy[];
+  const copyPlans = t('pricing.plans', { returnObjects: true }) as PlanCopy[];
+
+  // Preço vem do banco (fonte de verdade) — o copy do JSON só carrega a
+  // estrutura/bullets. Sobrescrevemos `price_cents` pelo valor de
+  // /api/billing/plans casando por `code`, mas só quando o copy tem preço
+  // numérico (cards "sob consulta" com price_cents:null seguem intactos).
+  const [dbPrices, setDbPrices] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let cancelled = false;
+    void api
+      .billingPlans()
+      .then((rows) => {
+        if (cancelled) return;
+        const map: Record<string, number> = {};
+        for (const r of rows) map[r.code] = r.monthlyPriceCents;
+        setDbPrices(map);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const plans = copyPlans.map((p) =>
+    p.price_cents != null && dbPrices[p.code] != null
+      ? { ...p, price_cents: dbPrices[p.code]! }
+      : p,
+  );
   return (
     <section id="precos" className="border-t hairline">
       <div className="max-w-6xl mx-auto px-6 py-24">
@@ -966,7 +913,7 @@ function Footer() {
     <footer className="border-t hairline">
       <div className="max-w-6xl mx-auto px-6 py-12 grid grid-cols-2 md:grid-cols-5 gap-8">
         <div className="col-span-2">
-          <Wordmark size="md" />
+          <Wordmark size="lg" />
           <p className="mt-3 text-[13px] text-zinc-500 max-w-xs">{t('footer.tagline')}</p>
           <div className="mt-4 text-[11px] font-mono text-zinc-600">
             {t('footer.version_label', { version: __APP_VERSION__ })}
@@ -1001,8 +948,8 @@ function LandingNav({ theme, setTheme, onEnter, onSignup }: { theme: Theme; setT
   const { t } = useTranslation('landing');
   return (
     <header className="sticky top-0 z-30 backdrop-blur-md bg-[#09090b]/70 border-b hairline">
-      <div className="max-w-6xl mx-auto px-6 h-11 flex items-center gap-5">
-        <Wordmark size="sm" />
+      <div className="max-w-6xl mx-auto px-6 h-16 flex items-center gap-5">
+        <Wordmark size="lg" />
         <nav className="hidden md:flex items-center gap-4 text-[12.5px] text-zinc-400 ml-3">
           <a href="#features" className="hover:text-zinc-100">{t('nav.features')}</a>
           <a href="#como-funciona" className="hover:text-zinc-100">{t('nav.how')}</a>
@@ -1288,6 +1235,9 @@ export function Landing({
         url: 'https://scenter.cloud',
         operatingSystem: 'Linux (cPanel, Plesk, DirectAdmin)',
         applicationCategory: 'BusinessApplication',
+        // Preço "entry paid" pro rich snippet — manter alinhado ao preço do
+        // plano Pro no banco (hoje R$99,90). Estático de propósito: JSON-LD
+        // é gerado no head, não vale acoplar à chamada de /api/billing/plans.
         price: '99.90',
         priceCurrency: 'BRL',
       }),
@@ -1308,7 +1258,6 @@ export function Landing({
       <main id="main">
       <Hero onEnter={onEnter} onSignup={onSignup} />
       <TrustStrip />
-      <ProblemSection />
       <HowSection />
       <SecuritySection />
       <FeaturesSection />

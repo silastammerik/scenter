@@ -19,7 +19,7 @@
     "headline_l1": "Retome o",
     "headline_l2_prefix": "controle",
     "headline_l2_suffix": "de seus servidores.",
-    "subline": "Um painel pra toda a frota: CPU, disco e load em tempo real, CVEs cruzadas com NVD + CISA KEV, backups auditados e alertas que disparam antes do incidente. Chega de logar servidor a servidor pra saber o que está acontecendo.",
+    "subline": "CVE crítica saiu há 4 horas. Disco bateu 95% às 3 da manhã. O backup nem rodou ontem. Ferramentas genéricas não cruzam vulnerabilidade com seu inventário, logs estão em 8 lugares, e quando o alerta chega o exploit já está rodando. sCenter inverte isso: monitora, cruza com NVD + CISA KEV e te avisa — antes do incidente virar problema.",
     "modules_label": "módulos opcionais",
     "cta_create": "Criar conta — é grátis",
     "cta_signin": "Entrar",
@@ -57,43 +57,6 @@
       ["41m", "ok", "Cert SSL renovado · 87 dias até expirar"],
       ["1h", "warn", "RAM 91% · srv-prod-09 · acima do limite (90%)"],
       ["3h", "ok", "Hardening aplicado · PermitRootLogin prohibit-password"]
-    ]
-  },
-  "problem": {
-    "eyebrow": "o problema",
-    "headline_l1_prefix": "Você descobre",
-    "headline_l1_em": "quando já é tarde",
-    "headline_l2_prefix": "—",
-    "headline_l2_em1": "o ticket",
-    "headline_l2_mid": "ou",
-    "headline_l2_em2": "o cliente",
-    "headline_l2_suffix": "te avisa primeiro.",
-    "body_prefix": "CVE crítica saiu há 4 horas. Disco bateu 95% às 3 da manhã. O backup nem rodou ontem. Ferramentas genéricas não cruzam vulnerabilidade com seu inventário, logs estão em 8 lugares, e quando o alerta chega o exploit já está rodando.",
-    "body_suffix": "sCenter inverte isso: monitora, cruza com NVD + CISA KEV e te avisa — antes do incidente virar problema.",
-    "bullets": [
-      ["CVE-2024-3094", "ativa no seu kernel"],
-      ["srv-prod-14", "disco em 95%"],
-      ["srv-mail-01", "backup falhou ontem"],
-      ["12 alertas", "sem destinatário"]
-    ],
-    "terminal_path": "~/scenter",
-    "terminal_status": "incidentes pendentes · você ainda não sabe",
-    "tabs": [
-      {
-        "id": "cves",
-        "label": "cves.md",
-        "body": "## CVEs ativas no seu inventário (NVD + CISA KEV)\n- CVE-2024-3094 · xz backdoor · srv-prod-02, srv-prod-09\n- CVE-2024-21626 · runc escape · srv-mail-01\n- CVE-2024-9264 · Grafana RCE · srv-prod-14\n\nExploit público: 3 de 3. Tempo até patch: ???"
-      },
-      {
-        "id": "recursos",
-        "label": "recursos.txt",
-        "body": "srv-prod-14 → disco  95% · cresceu 12 GB nas últimas 24h\nsrv-prod-02 → load 18.4 · 4 vCPU · 3h acima do limite\nsrv-mail-01 → RAM   91% · OOM em 2 processos\nsrv-prod-09 → agent offline há 47 min"
-      },
-      {
-        "id": "backups",
-        "label": "backups.csv",
-        "body": "srv-prod-02 → S3 Magalu · 12,4 GB · ok\nsrv-prod-14 → ?       · ?       · falhou ontem\nsrv-mail-01 → local  · 22 GB · sem Object Lock\nsrv-prod-09 → B2      · sem retention configurada"
-      }
     ]
   },
   "how": {
@@ -224,10 +187,10 @@
         "price_label": "Grátis pra sempre",
         "highlight": "Pra quem está começando",
         "features": [
-          "1 servidor",
+          "Até 3 servidores",
           "Monitoramento (CPU, RAM, disco)",
-          "Agent + heartbeat 60s",
-          "Inventário básico"
+          "Alertas e thresholds básicos",
+          "Agent + heartbeat 60s"
         ],
         "cta": "Criar conta grátis"
       },
@@ -252,19 +215,18 @@
         "cta": "Iniciar trial"
       },
       {
-        "code": "founder",
-        "name": "Founder",
-        "price_cents": null,
-        "price_label": "Sob convite",
-        "highlight": "Early adopters · lifetime",
+        "code": "business",
+        "name": "Business",
+        "price_cents": 19990,
+        "price_label": "/mês",
+        "highlight": "Pra quem opera em escala",
         "features": [
           "Servidores ilimitados",
-          "Todas as features (atuais e futuras)",
-          "Sem renovação · pra sempre",
-          "Acesso direto ao fundador",
-          "Voto em roadmap"
+          "Tudo do Pro",
+          "Ideal pra agências e times de infra",
+          "Volume maior? Fale com a gente"
         ],
-        "cta": "Falar com a gente"
+        "cta": "Assinar Business"
       }
     ]
   },

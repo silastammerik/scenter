@@ -25,17 +25,22 @@ const FREE_FEATURES = [
   'monitoring.read', // ver métricas do servidor (load/cpu/ram/disk)
   'agent.read', // ver dados que o agent reporta
   'agent.install', // instalar agent no servidor
+  'alerts.read', // alertas/thresholds básicos — Free "útil de verdade"
 ] as const;
 
 const PRO_FEATURES = [
   ...FREE_FEATURES,
   'agent.shell', // comandos shell custom via agent
   'agent.shell.schedule', // agendar shell via cron do sCenter
-  'alerts.read', // alertas/thresholds
   'security.read', // audit de segurança
   'backups.read', // backups consolidados
   'monitoring.probes', // proxy probes (ping/HTTP)
 ] as const;
+
+// Business = mesmas features do Pro, diferença é só escala (servidores
+// ilimitados). Mantemos como alias explícito pra deixar claro no código
+// que a fronteira de features Pro↔Business é intencionalmente igual.
+const BUSINESS_FEATURES = PRO_FEATURES;
 
 // Founder = wildcard. Não listamos features uma por uma porque o owner
 // do sCenter precisa de tudo, inclusive features futuras.
@@ -58,14 +63,14 @@ export async function ensureBillingCatalog() {
   // **inexistentes**. Edições feitas pelo admin em /admin/plans (preço,
   // limite, features, etc.) permanecem entre restarts. Pra reset
   // explícito, use `prisma.plan.update` direto via script.
-  const [, , founder] = await Promise.all([
+  const [, , , founder] = await Promise.all([
     prisma.plan.upsert({
       where: { code: 'free' },
       update: {},
       create: {
         code: 'free',
         name: 'Free',
-        maxServers: 1,
+        maxServers: 3,
         features: [...FREE_FEATURES],
         monthlyPriceCents: 0,
         publiclyListed: true,
@@ -80,8 +85,20 @@ export async function ensureBillingCatalog() {
         name: 'Pro',
         maxServers: 20,
         features: [...PRO_FEATURES],
-        // Preço placeholder — admin define em /admin/plans.
-        monthlyPriceCents: 0,
+        monthlyPriceCents: 9990, // R$99,90/mês
+        publiclyListed: true,
+        active: true,
+      },
+    }),
+    prisma.plan.upsert({
+      where: { code: 'business' },
+      update: {},
+      create: {
+        code: 'business',
+        name: 'Business',
+        maxServers: null, // ilimitado — diferencial do Pro é escala
+        features: [...BUSINESS_FEATURES],
+        monthlyPriceCents: 19990, // R$199,90/mês
         publiclyListed: true,
         active: true,
       },
@@ -156,7 +173,7 @@ export async function ensureBillingCatalog() {
   }
 
   // eslint-disable-next-line no-console
-  console.log('[seedPlans] catálogo OK — free / pro / founder + addons cpanel/plesk');
+  console.log('[seedPlans] catálogo OK — free / pro / business / founder + addons cpanel/plesk');
 }
 
 // Executa direto quando rodado via tsx.

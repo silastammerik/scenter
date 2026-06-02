@@ -19,7 +19,7 @@
     "headline_l1": "Retomá el",
     "headline_l2_prefix": "control",
     "headline_l2_suffix": "de tus servidores.",
-    "subline": "Un panel para toda la flota: CPU, disco y load en tiempo real, CVEs cruzadas con NVD + CISA KEV, backups auditados y alertas que disparan antes del incidente. Basta de loguearte servidor por servidor para ver qué está pasando.",
+    "subline": "Una CVE crítica salió hace 4 horas. El disco llegó al 95% a las 3 de la mañana. El backup de ayer ni siquiera corrió. Las herramientas genéricas no cruzan la vulnerabilidad con tu inventario, los logs están en 8 lugares, y cuando llega la alerta el exploit ya está corriendo. sCenter da vuelta a eso: monitorea, cruza con NVD + CISA KEV y te avisa — antes de que el incidente se vuelva un problema.",
     "modules_label": "módulos opcionales",
     "cta_create": "Crear cuenta — es gratis",
     "cta_signin": "Entrar",
@@ -57,43 +57,6 @@
       ["41m", "ok", "Cert SSL renovado · 87 días hasta expirar"],
       ["1h", "warn", "RAM 91% · srv-prod-09 · sobre el límite (90%)"],
       ["3h", "ok", "Hardening aplicado · PermitRootLogin prohibit-password"]
-    ]
-  },
-  "problem": {
-    "eyebrow": "el problema",
-    "headline_l1_prefix": "Te enterás",
-    "headline_l1_em": "cuando ya es tarde",
-    "headline_l2_prefix": "—",
-    "headline_l2_em1": "el ticket",
-    "headline_l2_mid": "o",
-    "headline_l2_em2": "el cliente",
-    "headline_l2_suffix": "te avisa primero.",
-    "body_prefix": "Una CVE crítica salió hace 4 horas. El disco llegó al 95% a las 3 AM. El backup ni siquiera corrió ayer. Las herramientas genéricas no cruzan vulnerabilidades con tu inventario, los logs viven en 8 lugares, y cuando llega la alerta el exploit ya está corriendo.",
-    "body_suffix": "sCenter da vuelta eso: monitorea, cruza con NVD + CISA KEV y te avisa — antes de que el incidente sea problema.",
-    "bullets": [
-      ["CVE-2024-3094", "activa en tu kernel"],
-      ["srv-prod-14", "disco al 95%"],
-      ["srv-mail-01", "backup falló ayer"],
-      ["12 alertas", "sin destinatario"]
-    ],
-    "terminal_path": "~/scenter",
-    "terminal_status": "incidentes pendientes · todavía no lo sabés",
-    "tabs": [
-      {
-        "id": "cves",
-        "label": "cves.md",
-        "body": "## CVEs activas en tu inventario (NVD + CISA KEV)\n- CVE-2024-3094 · xz backdoor · srv-prod-02, srv-prod-09\n- CVE-2024-21626 · runc escape · srv-mail-01\n- CVE-2024-9264 · Grafana RCE · srv-prod-14\n\nExploit público: 3 de 3. Tiempo hasta el parche: ???"
-      },
-      {
-        "id": "recursos",
-        "label": "recursos.txt",
-        "body": "srv-prod-14 → disco  95% · creció 12 GB en las últimas 24h\nsrv-prod-02 → load 18.4 · 4 vCPU · 3h sobre el límite\nsrv-mail-01 → RAM   91% · OOM en 2 procesos\nsrv-prod-09 → agent offline hace 47 min"
-      },
-      {
-        "id": "backups",
-        "label": "backups.csv",
-        "body": "srv-prod-02 → S3 Magalu · 12,4 GB · ok\nsrv-prod-14 → ?       · ?       · falló ayer\nsrv-mail-01 → local  · 22 GB · sin Object Lock\nsrv-prod-09 → B2      · sin retention configurada"
-      }
     ]
   },
   "how": {
@@ -224,10 +187,10 @@
         "price_label": "Gratis para siempre",
         "highlight": "Para arrancar",
         "features": [
-          "1 servidor",
+          "Hasta 3 servidores",
           "Monitoreo (CPU, RAM, disco)",
-          "Agent + heartbeat 60s",
-          "Inventario básico"
+          "Alertas y thresholds básicos",
+          "Agent + heartbeat 60s"
         ],
         "cta": "Crear cuenta gratis"
       },
@@ -252,19 +215,18 @@
         "cta": "Iniciar trial"
       },
       {
-        "code": "founder",
-        "name": "Founder",
-        "price_cents": null,
-        "price_label": "Por invitación",
-        "highlight": "Early adopters · lifetime",
+        "code": "business",
+        "name": "Business",
+        "price_cents": 19990,
+        "price_label": "/mes",
+        "highlight": "Para operar a escala",
         "features": [
           "Servidores ilimitados",
-          "Todas las features (actuales y futuras)",
-          "Sin renovación · para siempre",
-          "Línea directa con el fundador",
-          "Voto en el roadmap"
+          "Todo del Pro",
+          "Ideal para agencias y equipos de infra",
+          "¿Más volumen? Hablá con nosotros"
         ],
-        "cta": "Hablá con nosotros"
+        "cta": "Suscribir Business"
       }
     ]
   },

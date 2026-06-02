@@ -24,6 +24,7 @@ export interface ReconcileResult {
 
 export async function reconcileAlerts(
   serverId: number,
+  workspaceId: number,
   violations: RuleViolation[],
 ): Promise<ReconcileResult> {
   const now = new Date();
@@ -47,6 +48,7 @@ export async function reconcileAlerts(
     // Nova violação — abre alerta.
     await prisma.alert.create({
       data: {
+        workspaceId,
         serverId,
         ruleId: v.ruleId,
         severity: v.severity,

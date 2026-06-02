@@ -231,11 +231,11 @@ function Sidebar({
               aria-label={t('sidebar.home_aria')}
               className="hidden md:block"
             >
-              <HexMark size={22} />
+              <HexMark size={28} />
             </button>
             <div className="flex md:hidden items-center gap-2 flex-1">
               <button type="button" onClick={onLanding} className="flex items-center gap-2 hover:opacity-80">
-                <Wordmark size="sm" />
+                <Wordmark size="md" />
               </button>
               <button
                 type="button"
@@ -250,7 +250,7 @@ function Sidebar({
         ) : (
           <div className="flex items-center gap-2 flex-1">
             <button type="button" onClick={onLanding} className="flex items-center gap-2 hover:opacity-80">
-              <Wordmark size="sm" />
+              <Wordmark size="md" />
             </button>
             <button
               type="button"
@@ -432,7 +432,7 @@ function TopBar({
         className="md:hidden flex items-center hover:opacity-80 shrink-0"
         aria-label={t('topbar.home_aria')}
       >
-        <Wordmark size="sm" />
+        <Wordmark size="md" />
       </button>
       {/* Search bar — full em desktop, só ícone em mobile pra economizar espaço. */}
       <div className="ml-2 flex-1 max-w-[520px] hidden sm:block">

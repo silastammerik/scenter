@@ -19,7 +19,7 @@
     "headline_l1": "Take back",
     "headline_l2_prefix": "control",
     "headline_l2_suffix": "of your servers.",
-    "subline": "One dashboard for the entire fleet: real-time CPU, disk and load, CVEs cross-referenced with NVD + CISA KEV, audited backups and alerts that fire before the incident. Stop logging into one server at a time to figure out what's going on.",
+    "subline": "A critical CVE dropped 4 hours ago. Disk hit 95% at 3 a.m. Yesterday's backup never ran. Generic tools don't cross-reference vulnerabilities with your inventory, logs are scattered across 8 places, and by the time the alert lands the exploit is already running. sCenter flips that: it monitors, cross-references with NVD + CISA KEV and warns you — before the incident becomes a problem.",
     "modules_label": "optional modules",
     "cta_create": "Create account — it's free",
     "cta_signin": "Sign in",
@@ -57,43 +57,6 @@
       ["41m", "ok", "SSL cert renewed · 87 days to expiry"],
       ["1h", "warn", "RAM 91% · srv-prod-09 · above threshold (90%)"],
       ["3h", "ok", "Hardening applied · PermitRootLogin prohibit-password"]
-    ]
-  },
-  "problem": {
-    "eyebrow": "the problem",
-    "headline_l1_prefix": "You find out",
-    "headline_l1_em": "when it's too late",
-    "headline_l2_prefix": "—",
-    "headline_l2_em1": "the ticket",
-    "headline_l2_mid": "or",
-    "headline_l2_em2": "the customer",
-    "headline_l2_suffix": "tells you first.",
-    "body_prefix": "A critical CVE dropped 4 hours ago. Disk hit 95% at 3am. The backup didn't even run yesterday. Generic tools don't match vulnerabilities against your inventory, logs live in 8 places, and by the time the alert arrives the exploit is already running.",
-    "body_suffix": "sCenter flips that: it monitors, cross-references NVD + CISA KEV and tells you — before the incident becomes a problem.",
-    "bullets": [
-      ["CVE-2024-3094", "active on your kernel"],
-      ["srv-prod-14", "disk at 95%"],
-      ["srv-mail-01", "backup failed yesterday"],
-      ["12 alerts", "no recipient"]
-    ],
-    "terminal_path": "~/scenter",
-    "terminal_status": "pending incidents · you don't know yet",
-    "tabs": [
-      {
-        "id": "cves",
-        "label": "cves.md",
-        "body": "## Active CVEs in your inventory (NVD + CISA KEV)\n- CVE-2024-3094 · xz backdoor · srv-prod-02, srv-prod-09\n- CVE-2024-21626 · runc escape · srv-mail-01\n- CVE-2024-9264 · Grafana RCE · srv-prod-14\n\nPublic exploit: 3 of 3. Time to patch: ???"
-      },
-      {
-        "id": "recursos",
-        "label": "resources.txt",
-        "body": "srv-prod-14 → disk  95% · grew 12 GB in the last 24h\nsrv-prod-02 → load 18.4 · 4 vCPU · 3h over the limit\nsrv-mail-01 → RAM   91% · OOM on 2 processes\nsrv-prod-09 → agent offline for 47 min"
-      },
-      {
-        "id": "backups",
-        "label": "backups.csv",
-        "body": "srv-prod-02 → S3 Magalu · 12.4 GB · ok\nsrv-prod-14 → ?       · ?       · failed yesterday\nsrv-mail-01 → local  · 22 GB · no Object Lock\nsrv-prod-09 → B2      · no retention configured"
-      }
     ]
   },
   "how": {
@@ -224,10 +187,10 @@
         "price_label": "Free forever",
         "highlight": "For getting started",
         "features": [
-          "1 server",
+          "Up to 3 servers",
           "Monitoring (CPU, RAM, disk)",
-          "Agent + 60s heartbeat",
-          "Basic inventory"
+          "Basic alerts & thresholds",
+          "Agent + 60s heartbeat"
         ],
         "cta": "Create free account"
       },
@@ -252,19 +215,18 @@
         "cta": "Start trial"
       },
       {
-        "code": "founder",
-        "name": "Founder",
-        "price_cents": null,
-        "price_label": "By invitation",
-        "highlight": "Early adopters · lifetime",
+        "code": "business",
+        "name": "Business",
+        "price_cents": 19990,
+        "price_label": "/month",
+        "highlight": "For operating at scale",
         "features": [
           "Unlimited servers",
-          "All features (current and future)",
-          "No renewal · forever",
-          "Direct line to the founder",
-          "Vote on the roadmap"
+          "Everything in Pro",
+          "Ideal for agencies and infra teams",
+          "Higher volume? Talk to us"
         ],
-        "cta": "Talk to us"
+        "cta": "Get Business"
       }
     ]
   },

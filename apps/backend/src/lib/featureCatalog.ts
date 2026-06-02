@@ -136,7 +136,7 @@ export const VALID_FEATURE_CODES: ReadonlySet<string> = new Set(
  * /signup usa pro/founder). Não podem ser deletados nem desativados
  * pela UI; podem ter preço/limites/features editados.
  */
-export const CORE_PLAN_CODES: ReadonlySet<string> = new Set(['free', 'pro', 'founder']);
+export const CORE_PLAN_CODES: ReadonlySet<string> = new Set(['free', 'pro', 'business', 'founder']);
 
 export function isValidFeature(code: string): boolean {
   return code === WILDCARD_FEATURE || VALID_FEATURE_CODES.has(code);
