@@ -129,10 +129,13 @@ interface DbAlert {
  */
 const SECURITY_RULE_IDS = new Set<string>(['security_fail', 'security_warn', 'updates_security']);
 
-/** Título/mensagem genéricos quando o alerta de segurança é mascarado (pt-BR,
- *  coerente com o resto do sistema de alertas que é armazenado em pt-BR). */
-const MASKED_SECURITY_TITLE = 'Questão de segurança';
-const MASKED_SECURITY_MESSAGE = 'Há uma questão de segurança neste servidor. Faça upgrade pra ver os detalhes.';
+/** Título/mensagem do alerta de segurança mascarado (pt-BR, coerente com o
+ *  resto do sistema de alertas, armazenado em pt-BR). Tom provocador: deixa
+ *  claro que há um problema e que o detalhe está bloqueado no Free, pra
+ *  estimular o upgrade. */
+const MASKED_SECURITY_TITLE = '🔒 Questão de segurança detectada';
+const MASKED_SECURITY_MESSAGE =
+  'Encontramos uma questão de segurança neste servidor, mas os detalhes não aparecem no plano Free. Faça upgrade pra ver exatamente o que é e como corrigir.';
 
 export function toAlertDTO(row: DbAlert, opts?: { maskSecurity?: boolean }) {
   const mask = opts?.maskSecurity === true && SECURITY_RULE_IDS.has(row.ruleId);
