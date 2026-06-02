@@ -2,11 +2,12 @@
  * Cadastro público em 2 etapas:
  *
  *   1. Form  → POST /api/auth/signup    → backend manda email com código
- *   2. Code  → POST /api/auth/signup/verify → cria Workspace+User+Trial,
+ *   2. Code  → POST /api/auth/signup/verify → cria Workspace+User no Free,
  *               token volta e o auto-login acontece.
  *
  * Resend disponível com countdown (anti-abuse) — limite 3x server-side.
- * Trial: 14 dias Pro com tudo liberado, sem cartão.
+ * Signup entra no Free (sem trial automático). Trial Pro é opt-in pós-signup
+ * via /billing, quando o admin habilita.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
