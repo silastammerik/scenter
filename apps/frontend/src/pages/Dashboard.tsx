@@ -717,10 +717,14 @@ export function Dashboard({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  // Onboarding da política de auto-update de CVEs: busca a política; se ainda
-  // não foi configurada, redireciona pra tela 1x por sessão + libera o banner.
+  // Política de auto-update de CVEs: busca o estado pra exibir o banner
+  // (dispensável) quando ainda não foi configurada. SEM redirect forçado —
+  // pós-login cai na home; configurar é opcional. O banner só aparece pra
+  // quem tem `security.read` (Pro+); Free não lida com CVEs.
   const [cveConfigured, setCveConfigured] = useState<boolean | null>(null);
   const [cveBannerDismissed, setCveBannerDismissed] = useState(false);
+  // `has` pra gatear o banner de CVE por feature (security.read = Pro+).
+  const { has } = useEntitlements();
   useEffect(() => {
     let cancelled = false;
     void api
@@ -728,19 +732,11 @@ export function Dashboard({
       .then((p) => {
         if (cancelled) return;
         setCveConfigured(p.configured);
-        if (!p.configured) {
-          const KEY = 'scenter:cve_onboard_redirected';
-          if (!sessionStorage.getItem(KEY)) {
-            sessionStorage.setItem(KEY, '1');
-            navigate({ section: 'cve-policy' });
-          }
-        }
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const { servers, error: serversError, reload, liveConnected } = useServers();
@@ -835,7 +831,7 @@ export function Dashboard({
         />
         <PlanRibbon />
         <main className="flex-1 overflow-auto nice-scroll">
-          {cveConfigured === false && !cveBannerDismissed && section !== 'cve-policy' && (
+          {cveConfigured === false && !cveBannerDismissed && section !== 'cve-policy' && has('security.read') && (
             <div className="m-5 mb-0 rounded-lg border border-[color:var(--accent)]/30 bg-[color:var(--accent-soft)] px-4 py-3 flex items-center gap-3 flex-wrap">
               <I.Shield size={18} className="text-[color:var(--accent)] shrink-0" />
               <div className="flex-1 min-w-0">
