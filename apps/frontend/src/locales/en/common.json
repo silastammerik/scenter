@@ -3,6 +3,11 @@
     "name": "sCenter",
     "tagline": "Central dashboard for cPanel & Plesk servers"
   },
+  "feature_locked": {
+    "title": "This is a higher-plan feature",
+    "body": "This feature isn't included in your current plan. Upgrade to unlock it.",
+    "upgrade": "Upgrade plan"
+  },
   "actions": {
     "save": "Save",
     "cancel": "Cancel",

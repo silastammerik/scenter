@@ -3,6 +3,11 @@
     "name": "sCenter",
     "tagline": "Painel central de servidores cPanel & Plesk"
   },
+  "feature_locked": {
+    "title": "Recurso de um plano superior",
+    "body": "Este recurso não está incluído no seu plano atual. Faça upgrade pra desbloquear.",
+    "upgrade": "Fazer upgrade"
+  },
   "actions": {
     "save": "Salvar",
     "cancel": "Cancelar",

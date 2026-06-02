@@ -21,6 +21,8 @@ import { HelpLink } from '@/components/HelpLink';
 import { SecurityCountCard } from '@/features/server-detail/tabs/ServerSecurityTab';
 import { formatAge, useNowTick } from '@/hooks/useServers';
 import { api } from '@/lib/api';
+import { useEntitlements } from '@/lib/EntitlementsContext';
+import { FeatureLocked } from '@/components/FeatureGate';
 
 type ServerSecurityState = {
   loading: boolean;
@@ -36,6 +38,7 @@ export function SecurityScreen({
   onOpenServer: (dto: ServerDTO) => void;
 }) {
   const { t } = useTranslation('hubs', { keyPrefix: 'hardening' });
+  const { has, loading: entLoading } = useEntitlements();
   const now = useNowTick();
   const [byServer, setByServer] = useState<Record<string, ServerSecurityState>>({});
   const [loadingAll, setLoadingAll] = useState(false);
@@ -85,8 +88,9 @@ export function SecurityScreen({
 
   useEffect(() => {
     if (!serverIdsKey) return;
+    if (entLoading || !has('security.read')) return; // sem feature → não busca
     void load();
-  }, [serverIdsKey, load]);
+  }, [serverIdsKey, load, has, entLoading]);
 
   // Agregações
   const aggregated = useMemo(() => {
@@ -178,6 +182,11 @@ export function SecurityScreen({
         return rank[a.tier] - rank[b.tier];
       });
   }, [servers, byServer]);
+
+  // Sem a feature no plano → estado de upgrade (sem disparar os fetches).
+  if (!entLoading && !has('security.read')) {
+    return <FeatureLocked />;
+  }
 
   return (
     <div className="grid grid-cols-12 gap-4 p-5 nice-scroll">

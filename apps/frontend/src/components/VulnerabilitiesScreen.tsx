@@ -24,6 +24,7 @@ import { Btn, Card } from '@/components/ui';
 import { I } from '@/components/icons';
 import { HelpLink } from '@/components/HelpLink';
 import { useEntitlements } from '@/lib/EntitlementsContext';
+import { FeatureLocked } from '@/components/FeatureGate';
 
 type SeverityFilter = 'all' | 'critical' | 'high' | 'medium' | 'low';
 
@@ -154,15 +155,7 @@ export function VulnerabilitiesScreen({
   }
 
   if (!allowed) {
-    return (
-      <div className="p-5 max-w-2xl">
-        <Card className="p-6 text-center space-y-3">
-          <div className="text-[16px] font-medium text-zinc-200">{t('paywall.title')}</div>
-          <p className="text-[13px] text-zinc-500 leading-relaxed">{t('paywall.body')}</p>
-          <p className="text-[12px] text-zinc-600 font-mono">{t('paywall.upgrade_hint')}</p>
-        </Card>
-      </div>
-    );
+    return <FeatureLocked title={t('paywall.title')} body={t('paywall.body')} />;
   }
 
   return (

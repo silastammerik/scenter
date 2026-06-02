@@ -18,7 +18,9 @@
  */
 
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useEntitlements } from '@/lib/EntitlementsContext';
+import { I } from '@/components/icons';
 // Navigate via History API + custom event — `router.ts` escuta
 // `popstate`/`pushstate`. Tola, mas evita acoplar com o hook
 // `useRouter()` (que precisa de context).
@@ -81,6 +83,46 @@ export function UpgradeBadge({ feature, label, className }: UpgradeBadgeProps) {
     >
       🔒 {display}
     </button>
+  );
+}
+
+interface FeatureLockedProps {
+  /** Título custom — default vem do i18n (`common:feature_locked.title`). */
+  title?: string;
+  /** Corpo custom — default vem do i18n. */
+  body?: string;
+  /** Wrapper className — default `p-5 max-w-2xl`. */
+  className?: string;
+}
+
+/**
+ * Estado de "recurso bloqueado pelo plano" — card amigável com CTA de
+ * upgrade. Use no lugar de mostrar o erro 402 cru quando o user não tem
+ * a feature. Renderize após um pré-check com `useEntitlements().has(code)`:
+ *
+ *   if (!has('security.read')) return <FeatureLocked />;
+ */
+export function FeatureLocked({ title, body, className }: FeatureLockedProps) {
+  const { t } = useTranslation('common', { keyPrefix: 'feature_locked' });
+  return (
+    <div className={className ?? 'p-5 max-w-2xl'}>
+      <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.04] p-6 text-center space-y-3">
+        <div className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-amber-500/10 text-amber-300 ring-1 ring-amber-500/30">
+          <I.Lock size={18} />
+        </div>
+        <div className="text-[16px] font-medium text-zinc-100">{title ?? t('title')}</div>
+        <p className="text-[13px] text-zinc-400 leading-relaxed max-w-md mx-auto">{body ?? t('body')}</p>
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={() => navigate('/billing')}
+            className="inline-flex items-center gap-1.5 px-4 h-9 rounded-md bg-accent text-accent-foreground text-[12.5px] font-medium hover:opacity-90 transition-opacity"
+          >
+            {t('upgrade')} <I.ArrowR size={13} />
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 
