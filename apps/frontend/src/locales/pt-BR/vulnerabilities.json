@@ -1,0 +1,78 @@
+{
+  "loading": "carregando…",
+  "paywall": {
+    "title": "Vulnerabilidades · feature Pro",
+    "body": "O sCenter cruza pacotes instalados nos seus servidores com feeds oficiais de CVE (NVD, CISA KEV) e advisories da distro (Ubuntu, Debian, RHEL) pra te avisar do que precisa ser patcheado antes do próximo ataque.",
+    "upgrade_hint": "Faça upgrade pro plano Pro pra ativar essa seção."
+  },
+  "header": {
+    "title": "Vulnerabilidades",
+    "subtitle": "CVE em pacotes do sistema · cruzado com NVD + CISA KEV + advisories oficiais.",
+    "reload": "Recarregar"
+  },
+  "kpis": {
+    "kev": "🚨 CISA KEV",
+    "kev_hint": "exploradas no mundo real",
+    "critical": "Críticas",
+    "high": "Altas",
+    "medium": "Médias",
+    "servers_affected": "Servers afetados"
+  },
+  "filters": {
+    "label": "filtros:",
+    "kev_only": "🚨 só KEV",
+    "sev_all": "todas",
+    "sev_critical": "critical",
+    "sev_high": "high",
+    "sev_medium": "medium",
+    "sev_low": "low"
+  },
+  "empty_title": "Nenhuma vulnerabilidade pendente",
+  "empty_body": "Todos os servidores monitorados estão patcheados ou o agent ainda não reportou pacotes pendentes.",
+  "row": {
+    "chip_kev": "🚨 {{count}} KEV",
+    "chip_kev_tooltip": "CVEs sendo exploradas no mundo real",
+    "chip_critical": "⨯ {{count}} crit",
+    "chip_high": "▲ {{count}} alta",
+    "chip_medium": "{{count}} méd",
+    "total_count": "{{count}} total",
+    "open_server": "abrir ↗",
+    "open_server_tooltip": "Abrir servidor (aba updates)"
+  },
+  "table": {
+    "cve": "CVE",
+    "severity": "Severidade",
+    "package": "Pacote",
+    "installed_version": "Versão atual",
+    "fixed_in": "Fix em",
+    "advisory": "Advisory",
+    "kev_marker_tooltip": "CISA KEV",
+    "overflow_hint": "+{{count}} findings ocultos · use filtros pra reduzir"
+  },
+  "drawer": {
+    "close": "Fechar",
+    "kev_badge": "🚨 CISA KEV",
+    "label_cve": "CVE",
+    "label_cvss": "CVSS v3.1 = {{score}}",
+    "label_server": "Servidor",
+    "label_package": "Pacote",
+    "label_installed": "Versão atual",
+    "label_fixed": "Versão com fix",
+    "label_advisory": "Advisory",
+    "advisory_source": "source: {{source}}",
+    "how_to_fix": "Como corrigir",
+    "applying": "aplicando…",
+    "applied": "✓ aplicado",
+    "apply_fix": "Aplicar fix",
+    "apply_help_html": "\"Aplicar fix\" roda esse comando direto no servidor via agent. Ou rode manualmente via <strong>Terminal</strong> do servidor.",
+    "apply_success": "✓ aplicado com sucesso",
+    "apply_fail": "✗ falhou (exit {{code}})",
+    "task_ended_with": "terminou com status {{status}}",
+    "first_seen": "primeiro visto:",
+    "last_seen": "última coleta:"
+  },
+  "upgrade_cmd": {
+    "ubuntu_debian": "# como root, ou com sudo\napt-get update\napt-get install --only-upgrade {{pkg}}",
+    "rhel": "# como root\ndnf upgrade {{pkg}}\n# se o pacote for de kernel, reboot após:\n#   reboot"
+  }
+}

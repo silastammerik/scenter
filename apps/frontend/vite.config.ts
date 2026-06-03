@@ -2,8 +2,19 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import path from 'node:path';
+import { readFileSync } from 'node:fs';
+
+// Lê a versão direto do package.json e injeta como constante em build time.
+// `__APP_VERSION__` fica disponível em qualquer .ts/.tsx (declarado em
+// src/vite-env.d.ts pra TypeScript reconhecer).
+const pkg = JSON.parse(
+  readFileSync(path.resolve(__dirname, './package.json'), 'utf8'),
+) as { version: string };
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+  },
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

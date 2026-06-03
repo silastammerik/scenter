@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ServerDTO } from '@repo/types';
+import type { ActivityDTO, AlertDTO, SecurityFindingsSummary, ServerDTO } from '@repo/types';
 import { api } from '@/lib/api';
 import { getStoredToken } from '@/lib/auth';
 
@@ -115,6 +115,167 @@ export function useServers(fallbackPollMs: number = 30_000): UseServersResult {
   }, [reload, fallbackPollMs]);
 
   return { servers, loading, error, lastUpdated, liveConnected, reload };
+}
+
+/**
+ * Lista de alertas ativos (todos os servidores). Se inscreve em
+ * `alerts:changed` via SSE pra atualizar quando heartbeat dispara reconcile.
+ */
+export function useAlerts(): {
+  alerts: AlertDTO[];
+  loading: boolean;
+  reload: () => Promise<void>;
+} {
+  const [alerts, setAlerts] = useState<AlertDTO[]>([]);
+  const [loading, setLoading] = useState(true);
+  const inFlight = useRef(false);
+
+  const reload = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    try {
+      const data = await api.listAlerts(false);
+      setAlerts(data);
+    } catch {
+      // silencioso — alertas são complementares, não bloqueantes
+    } finally {
+      setLoading(false);
+      inFlight.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    void reload();
+    const token = getStoredToken();
+    if (!token) return;
+    const es = new EventSource(eventsUrl(token));
+    const debounceTimer = { current: null as number | null };
+    const schedule = () => {
+      if (debounceTimer.current != null) return;
+      debounceTimer.current = window.setTimeout(() => {
+        debounceTimer.current = null;
+        void reload();
+      }, 300);
+    };
+    es.addEventListener('alerts:changed', schedule);
+    // Snapshot novo também pode mudar alertas (regra disco/ram/load reavalia
+    // em todo heartbeat). Recarrega com debounce maior pra coalescer N
+    // servidores tickando juntos.
+    es.addEventListener('snapshot:created', schedule);
+    return () => {
+      es.close();
+      if (debounceTimer.current != null) clearTimeout(debounceTimer.current);
+    };
+  }, [reload]);
+
+  return { alerts, loading, reload };
+}
+
+/**
+ * Resumo de SecurityFindings (workspace) — usado pelo KPI da home.
+ * Recarrega em `snapshot:created` (matcher pode ter rodado async).
+ * Polling fallback de 60s. Não bloqueia outros loadings.
+ */
+export function useFindingsSummary(): {
+  summary: SecurityFindingsSummary | null;
+  loading: boolean;
+} {
+  const [summary, setSummary] = useState<SecurityFindingsSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const inFlight = useRef(false);
+
+  const reload = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    try {
+      const data = await api.findingsSummary();
+      setSummary(data);
+    } catch {
+      // silencioso — sem feature `security.read` (free plan) o 402 vira null
+    } finally {
+      setLoading(false);
+      inFlight.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    void reload();
+    const token = getStoredToken();
+    if (!token) return;
+    const es = new EventSource(eventsUrl(token));
+    const debounceTimer = { current: null as number | null };
+    const schedule = () => {
+      if (debounceTimer.current != null) return;
+      debounceTimer.current = window.setTimeout(() => {
+        debounceTimer.current = null;
+        void reload();
+      }, 500);
+    };
+    es.addEventListener('snapshot:created', schedule);
+    // Polling fallback (matcher do CVE sync roda em 60min — mas heartbeat
+    // do agent dispara também; isso é só safety net).
+    const poll = window.setInterval(() => void reload(), 60_000);
+    return () => {
+      es.close();
+      window.clearInterval(poll);
+      if (debounceTimer.current != null) clearTimeout(debounceTimer.current);
+    };
+  }, [reload]);
+
+  return { summary, loading };
+}
+
+/**
+ * Feed de atividades — últimas N entradas, atualizadas via SSE
+ * (`activity:created`). Debounce de 200ms pra coalescer bursts.
+ */
+export function useActivities(
+  limit: number = 30,
+  opts: { serverPublicId?: string } = {},
+): {
+  activities: ActivityDTO[];
+  loading: boolean;
+} {
+  const { serverPublicId } = opts;
+  const [activities, setActivities] = useState<ActivityDTO[]>([]);
+  const [loading, setLoading] = useState(true);
+  const inFlight = useRef(false);
+
+  const reload = useCallback(async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    try {
+      const data = await api.listActivities(limit, { serverPublicId });
+      setActivities(data);
+    } catch {
+      // silencioso — atividade é complementar
+    } finally {
+      setLoading(false);
+      inFlight.current = false;
+    }
+  }, [limit, serverPublicId]);
+
+  useEffect(() => {
+    void reload();
+    const token = getStoredToken();
+    if (!token) return;
+    const es = new EventSource(eventsUrl(token));
+    const debounce = { current: null as number | null };
+    const schedule = () => {
+      if (debounce.current != null) return;
+      debounce.current = window.setTimeout(() => {
+        debounce.current = null;
+        void reload();
+      }, 200);
+    };
+    es.addEventListener('activity:created', schedule);
+    return () => {
+      es.close();
+      if (debounce.current != null) clearTimeout(debounce.current);
+    };
+  }, [reload]);
+
+  return { activities, loading };
 }
 
 export function useNowTick(tickMs: number = 1_000): number {

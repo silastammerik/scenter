@@ -1,6 +1,11 @@
 import type {
+  ActivityDTO,
   AIChatInput,
   AIChatReply,
+  AlertDTO,
+  AlertRuleStateDTO,
+  AlertRuleUpdateInput,
+  ServerAlertRuleStateDTO,
   PackageUpdatesReport,
   SecurityAuditReport,
   AIListModelsInput,
@@ -12,19 +17,85 @@ import type {
   AddWhmCredentialsInput,
   AgentTaskCreateInput,
   AgentTaskDTO,
+  BackupMatrixResponse,
+  BackupRunDTO,
+  ObjectStorageSettingsDTO,
+  ObjectStorageSettingsUpdateInput,
+  ObjectStorageTestResult,
+  ScheduledShellTaskDTO,
+  ProxyProbeResultPoint,
+  ProxySettingsDTO,
+  ReapplyDefaultProbesResult,
+  ProxySettingsUpdateInput,
+  ProxyTestResult,
+  ScheduledProxyProbeCreateInput,
+  ScheduledProxyProbeDTO,
+  ScheduledProxyProbeUpdateInput,
+  ScheduledShellTaskCreateInput,
+  ScheduledShellTaskUpdateInput,
+  UpdateServerInput,
+  AddonDTO,
   AuthResponse,
+  BillingMeResponse,
   CreateServerInput,
+  CveCatalogSummary,
+  CveSettingsDTO,
+  CveSettingsUpdateInput,
+  CveTestResult,
+  SecurityFindingDTO,
+  SecurityFindingsSummary,
+  AdminUsersQuery,
+  AdminUsersResponse,
+  AdminUserUpdateInput,
+  AdminPlansResponse,
+  AdminPlanDTO,
+  AdminPlanCreateInput,
+  AdminPlanUpdateInput,
+  BillingSettingsDTO,
+  BillingSettingsUpdateInput,
+  BillingEventsResponse,
+  BillingEventDetail,
+  CheckoutSubscriptionInput,
+  CheckoutSubscriptionResponse,
+  StartTrialResponse,
+  EmailLogDTO,
+  EmailLogsQuery,
+  EntitlementsDTO,
+  PlanDTO,
+  SignupInput,
+  SignupResendResponse,
+  SignupStartResponse,
+  SignupVerifyInput,
+  WhoamiResponse,
   HistoryMetric,
   HistoryResponse,
   LoginInput,
   ServerDTO,
+  SmtpSettingsDTO,
+  SmtpSettingsUpdateInput,
+  SmtpTestInput,
+  SmtpTestResult,
+  SystemSettingsDTO,
+  SystemSettingsUpdateInput,
   UserDTO,
   UserPreferences,
 } from '@repo/types';
 import { clearAuth, getStoredToken } from '@/lib/auth';
+import i18n from '@/i18n';
 
 export interface CreateServerResponse extends ServerDTO {
   agentToken: string;
+}
+
+export interface ApiKeyDTO {
+  id: string;
+  name: string;
+  prefix: string;
+  role: 'user' | 'admin';
+  createdAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+  expiresAt: string | null;
 }
 
 const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
@@ -59,19 +130,70 @@ export function onUnauthorized(h: UnauthorizedHandler): () => void {
   };
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+// Refresh token rotation — chamada ao /api/auth/refresh. Usa um único
+// promise em flight pra evitar várias rotas batendo ao mesmo tempo
+// quando o access expira (thundering herd).
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function tryRefresh(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      const res = await fetch(`${BASE}/api/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Accept-Language': i18n.language || 'pt-BR' },
+      });
+      return res.ok;
+    } catch {
+      return false;
+    } finally {
+      // Libera a próxima tentativa só depois desta resolver.
+      setTimeout(() => {
+        refreshInFlight = null;
+      }, 0);
+    }
+  })();
+  return refreshInFlight;
+}
+
+async function doFetch(path: string, init?: RequestInit): Promise<Response> {
+  // Token Bearer ainda enviado por compat (curl/legacy/API keys). Para
+  // sessões de browser o cookie HttpOnly já cobre via `credentials`.
   const token = getStoredToken();
-  const res = await fetch(`${BASE}${path}`, {
+  return fetch(`${BASE}${path}`, {
     ...init,
+    credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
+      // Locale ativa do i18next vai como Accept-Language. Backend usa
+      // isso pra escolher idioma dos emails transacionais (signup, etc.)
+      // quando ainda não existe pref persistida do user.
+      'Accept-Language': i18n.language || 'pt-BR',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(init?.headers ?? {}),
     },
   });
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res = await doFetch(path, init);
+
+  // Cookie de access expirado? Tenta 1 refresh, depois 1 retry. Nunca
+  // refresh na própria rota /refresh ou /logout pra evitar loop.
+  if (
+    res.status === 401 &&
+    !path.startsWith('/api/auth/refresh') &&
+    !path.startsWith('/api/auth/logout')
+  ) {
+    const refreshed = await tryRefresh();
+    if (refreshed) {
+      res = await doFetch(path, init);
+    }
+  }
+
   if (res.status === 401) {
-    // Token rejected (expired or invalid). Wipe local state and let
-    // listeners (AuthProvider) bring up the login screen.
+    // Refresh falhou (ou nem tentamos). Estado de auth foi pro lixo.
     clearAuth();
     for (const h of onUnauthorizedHandlers) h();
   }
@@ -95,49 +217,375 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
+export interface SearchResults {
+  servers: { id: string; label: string; hostname: string; group: string | null }[];
+  accounts: { user: string; domain: string; serverId: string; serverLabel: string }[];
+}
+
+export type CveSeverity = 'critical' | 'high' | 'medium' | 'low';
+export interface CveAutoApplyPolicy {
+  enabled: boolean;
+  severities: CveSeverity[];
+  hourUtc: number;
+  configured: boolean;
+}
+
 export const api = {
+  search: (q: string) => request<SearchResults>(`/api/search?q=${encodeURIComponent(q)}`),
+  getCveAutoApply: () => request<CveAutoApplyPolicy>('/api/cve-auto-apply'),
+  setCveAutoApply: (input: { enabled: boolean; severities: CveSeverity[]; hourUtc: number }) =>
+    request<CveAutoApplyPolicy>('/api/cve-auto-apply', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    }),
   listServers: () => request<ServerDTO[]>('/api/servers'),
-  getServer: (id: number) => request<ServerDTO>(`/api/servers/${id}`),
+  getServer: (id: string) => request<ServerDTO>(`/api/servers/${id}`),
   createServer: (input: CreateServerInput) =>
     request<CreateServerResponse>('/api/servers', { method: 'POST', body: JSON.stringify(input) }),
-  refreshServer: (id: number) =>
+  refreshServer: (id: string) =>
     request<{ ok: true; errors: string[] }>(`/api/servers/${id}/refresh`, { method: 'POST' }),
-  getHistory: (id: number, opts: { sinceMin?: number; metrics?: HistoryMetric[] } = {}) => {
+  getHistory: (id: string, opts: { sinceMin?: number; metrics?: HistoryMetric[] } = {}) => {
     const q = new URLSearchParams();
     if (opts.sinceMin) q.set('sinceMin', String(opts.sinceMin));
     if (opts.metrics) q.set('metrics', opts.metrics.join(','));
     const qs = q.toString();
     return request<HistoryResponse>(`/api/servers/${id}/history${qs ? `?${qs}` : ''}`);
   },
-  getSecurity: (id: number) =>
+  getSecurity: (id: string) =>
     request<{ report: SecurityAuditReport | null }>(`/api/servers/${id}/security`),
-  getPackageUpdates: (id: number) =>
+  listAlerts: (includeResolved = false) =>
+    request<AlertDTO[]>(`/api/alerts${includeResolved ? '?includeResolved=1' : ''}`),
+  listServerAlerts: (id: string) => request<AlertDTO[]>(`/api/servers/${id}/alerts`),
+  listActivities: (limit = 30, opts: { serverPublicId?: string } = {}) => {
+    const q = new URLSearchParams({ limit: String(limit) });
+    if (opts.serverPublicId) q.set('server', opts.serverPublicId);
+    return request<ActivityDTO[]>(`/api/activities?${q.toString()}`);
+  },
+  getActivity: (id: string) => request<ActivityDTO>(`/api/activities/${id}`),
+  /** Limpa atividades do workspace. Filtros opcionais: kind, olderThanDays. */
+  clearActivities: (opts: { kind?: string; olderThanDays?: number } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.kind) q.set('kind', opts.kind);
+    if (opts.olderThanDays != null) q.set('olderThanDays', String(opts.olderThanDays));
+    const qs = q.toString();
+    return request<{ removed: number }>(`/api/activities${qs ? `?${qs}` : ''}`, {
+      method: 'DELETE',
+    });
+  },
+  getPackageUpdates: (id: string) =>
     request<{ report: PackageUpdatesReport | null }>(`/api/servers/${id}/package-updates`),
-  deleteServer: (id: number) => request<void>(`/api/servers/${id}`, { method: 'DELETE' }),
-  getAgentInstall: (id: number) =>
+  deleteServer: (id: string) => request<void>(`/api/servers/${id}`, { method: 'DELETE' }),
+  updateServer: (id: string, patch: UpdateServerInput) =>
+    request<ServerDTO>(`/api/servers/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  getAgentInstall: (id: string) =>
     request<{ agentToken: string; base: string; installCommand: string }>(
       `/api/servers/${id}/agent-token`,
     ),
-  regenerateAgentToken: (id: number) =>
+  regenerateAgentToken: (id: string) =>
     request<{ agentToken: string }>(`/api/servers/${id}/regenerate-agent-token`, { method: 'POST' }),
-  addWhmCredentials: (id: number, input: AddWhmCredentialsInput) =>
+  addWhmCredentials: (id: string, input: AddWhmCredentialsInput) =>
     request<{ ok: true }>(`/api/servers/${id}/whm-credentials`, {
       method: 'POST',
       body: JSON.stringify(input),
     }),
-  removeWhmCredentials: (id: number) =>
+  removeWhmCredentials: (id: string) =>
     request<void>(`/api/servers/${id}/whm-credentials`, { method: 'DELETE' }),
-  enqueueTask: (id: number, input: AgentTaskCreateInput) =>
+  enqueueTask: (id: string, input: AgentTaskCreateInput) =>
     request<AgentTaskDTO>(`/api/servers/${id}/tasks`, { method: 'POST', body: JSON.stringify(input) }),
-  getTask: (serverId: number, taskId: number) =>
+  getTask: (serverId: string, taskId: number) =>
     request<AgentTaskDTO>(`/api/servers/${serverId}/tasks/${taskId}`),
-  listTasks: (serverId: number) => request<AgentTaskDTO[]>(`/api/servers/${serverId}/tasks`),
+  listTasks: (serverId: string, tool?: string) =>
+    request<AgentTaskDTO[]>(
+      `/api/servers/${serverId}/tasks${tool ? `?tool=${encodeURIComponent(tool)}` : ''}`,
+    ),
+  /** Lista tasks rodando (pending/claimed) — light, sem outputLog. */
+  listActiveTasks: (serverId: string, tool?: string) => {
+    const q = tool ? `?tool=${encodeURIComponent(tool)}` : '';
+    return request<
+      Array<{
+        id: number;
+        tool: string;
+        status: 'pending' | 'claimed';
+        createdAt: string;
+        claimedAt: string | null;
+      }>
+    >(`/api/servers/${serverId}/active-tasks${q}`);
+  },
+  cancelTask: (serverId: string, taskId: number) =>
+    request<AgentTaskDTO>(`/api/servers/${serverId}/tasks/${taskId}/cancel`, { method: 'POST' }),
+
+  // Scheduled shell tasks (cron gerenciado pelo sCenter)
+  listScheduledShell: (serverId: string) =>
+    request<ScheduledShellTaskDTO[]>(`/api/servers/${serverId}/scheduled-shell`),
+  createScheduledShell: (serverId: string, input: ScheduledShellTaskCreateInput) =>
+    request<ScheduledShellTaskDTO>(`/api/servers/${serverId}/scheduled-shell`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  updateScheduledShell: (
+    serverId: string,
+    scheduledId: string,
+    patch: ScheduledShellTaskUpdateInput,
+  ) =>
+    request<ScheduledShellTaskDTO>(`/api/servers/${serverId}/scheduled-shell/${scheduledId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  deleteScheduledShell: (serverId: string, scheduledId: string) =>
+    request<void>(`/api/servers/${serverId}/scheduled-shell/${scheduledId}`, {
+      method: 'DELETE',
+    }),
+  runScheduledShellNow: (serverId: string, scheduledId: string) =>
+    request<AgentTaskDTO>(`/api/servers/${serverId}/scheduled-shell/${scheduledId}/run-now`, {
+      method: 'POST',
+    }),
 
   // Auth
   login: (input: LoginInput) =>
     request<AuthResponse>('/api/auth/login', { method: 'POST', body: JSON.stringify(input) }),
+  googleLogin: (credential: string) =>
+    request<AuthResponse>('/api/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ credential }),
+    }),
+  googleConfig: () =>
+    request<{ enabled: boolean; clientId: string | null }>('/api/auth/google/config'),
+  adminGetGoogleOAuth: () =>
+    request<{
+      clientId: string | null;
+      active: boolean;
+      updatedAt: string | null;
+      updatedBy: string | null;
+    }>('/api/admin/google-oauth'),
+  adminUpdateGoogleOAuth: (patch: { clientId?: string; active?: boolean }) =>
+    request<{
+      clientId: string | null;
+      active: boolean;
+      updatedAt: string | null;
+      updatedBy: string | null;
+    }>('/api/admin/google-oauth', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
   logout: () => request<{ ok: true }>('/api/auth/logout', { method: 'POST' }),
+  /** Revoga todas as sessões deste user (logout em todos os dispositivos). */
+  logoutAll: () => request<{ ok: true }>('/api/auth/logout-all', { method: 'POST' }),
+  whoami: () => request<WhoamiResponse>('/api/auth/whoami'),
+
+  // Landing content overrides — pública por locale (sem auth).
+  getLandingOverrides: (locale: string) =>
+    request<{ locale: string; overrides: Record<string, string> }>(
+      `/api/landing-content/${encodeURIComponent(locale)}`,
+    ),
+  // Admin
+  adminListLandingContent: () =>
+    request<{
+      locales: string[];
+      keys: Array<{
+        key: string;
+        label: string;
+        group: 'hero' | 'seo';
+        multiline: boolean;
+        hint?: string;
+        maxChars?: number;
+      }>;
+      overrides: Record<string, Record<string, string>>;
+    }>('/api/admin/landing-content'),
+  adminPutLandingContent: (input: { locale: string; key: string; value: string }) =>
+    request<{ ok: true; deleted: boolean }>('/api/admin/landing-content', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    }),
+  adminDeleteLandingContent: (locale: string, key: string) =>
+    request<{ ok: true }>(
+      `/api/admin/landing-content/${encodeURIComponent(locale)}/${encodeURIComponent(key)}`,
+      { method: 'DELETE' },
+    ),
+
+  // Device-code install flow (tokenless from landing)
+  getInstallMeta: (code: string) =>
+    request<{
+      code: string;
+      status: 'pending' | 'approved' | 'expired';
+      hostnameReported: string | null;
+      osReported: string | null;
+      ipReported: string | null;
+      createdAt: string;
+      expiresAt: string;
+      approvedAt: string | null;
+    }>(`/api/install/${encodeURIComponent(code)}`),
+  approveInstall: (
+    code: string,
+    input: { label: string; hostname: string; group?: string | null },
+  ) =>
+    request<{ ok: true; server: { id: string; label: string } }>(
+      `/api/install/${encodeURIComponent(code)}/approve`,
+      { method: 'POST', body: JSON.stringify(input) },
+    ),
+
+  // Alert rules (registry + per-workspace overrides)
+  listAlertRules: () => request<{ rules: AlertRuleStateDTO[] }>('/api/alert-rules'),
+  updateAlertRule: (ruleId: string, patch: AlertRuleUpdateInput) =>
+    request<AlertRuleStateDTO>(`/api/alert-rules/${ruleId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  resetAlertRule: (ruleId: string) =>
+    request<void>(`/api/alert-rules/${ruleId}`, { method: 'DELETE' }),
+
+  // Alert rules per-SERVER (overrides do workspace pra esse server)
+  listServerAlertRules: (serverPublicId: string) =>
+    request<{ rules: ServerAlertRuleStateDTO[]; server: { id: string; label: string } }>(
+      `/api/servers/${serverPublicId}/alert-rules`,
+    ),
+  updateServerAlertRule: (serverPublicId: string, ruleId: string, patch: AlertRuleUpdateInput) =>
+    request<void>(`/api/servers/${serverPublicId}/alert-rules/${ruleId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  resetServerAlertRule: (serverPublicId: string, ruleId: string) =>
+    request<void>(`/api/servers/${serverPublicId}/alert-rules/${ruleId}`, { method: 'DELETE' }),
+
+  // Security findings (workspace-scoped)
+  findingsSummary: () => request<SecurityFindingsSummary>('/api/findings/summary'),
+  findingsHistory: (opts: { hours?: number; severities?: Array<'critical' | 'high' | 'medium' | 'low'> } = {}) => {
+    const p = new URLSearchParams();
+    if (opts.hours) p.set('hours', String(opts.hours));
+    if (opts.severities && opts.severities.length > 0) p.set('severities', opts.severities.join(','));
+    const qs = p.toString();
+    return request<{
+      hours: number;
+      severities: Array<'critical' | 'high' | 'medium' | 'low'>;
+      points: Array<{ at: string; openCount: number }>;
+    }>(`/api/findings/history${qs ? `?${qs}` : ''}`);
+  },
+  listFindings: (opts: { kevOnly?: boolean; status?: 'open' | 'resolved' | 'ignored'; limit?: number } = {}) => {
+    const p = new URLSearchParams();
+    if (opts.kevOnly) p.set('kevOnly', '1');
+    if (opts.status) p.set('status', opts.status);
+    if (opts.limit) p.set('limit', String(opts.limit));
+    const qs = p.toString();
+    return request<SecurityFindingDTO[]>(`/api/findings${qs ? `?${qs}` : ''}`);
+  },
   me: () => request<UserDTO>('/api/auth/me'),
+  myEntitlements: () => request<EntitlementsDTO>('/api/auth/me/entitlements'),
+  signupStart: (input: SignupInput) =>
+    request<SignupStartResponse>('/api/auth/signup', { method: 'POST', body: JSON.stringify(input) }),
+  signupVerify: (input: SignupVerifyInput) =>
+    request<AuthResponse>('/api/auth/signup/verify', { method: 'POST', body: JSON.stringify(input) }),
+  signupResend: (email: string) =>
+    request<SignupResendResponse>('/api/auth/signup/resend', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    }),
+
+  // Billing
+  billingPlans: () => request<PlanDTO[]>('/api/billing/plans'),
+  billingAddons: () => request<AddonDTO[]>('/api/billing/addons'),
+  billingMe: () => request<BillingMeResponse>('/api/billing/me'),
+  billingCheckoutSubscription: (input: CheckoutSubscriptionInput) =>
+    request<CheckoutSubscriptionResponse>('/api/billing/checkout/subscription', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  billingCheckoutCancel: () =>
+    request<{ ok: true }>('/api/billing/checkout/cancel', { method: 'POST' }),
+  billingStartTrial: () =>
+    request<StartTrialResponse>('/api/billing/trial/start', { method: 'POST' }),
+
+  // Admin · Billing (AbacatePay)
+  adminGetBilling: () => request<BillingSettingsDTO>('/api/admin/billing-settings'),
+  adminUpdateBilling: (patch: BillingSettingsUpdateInput) =>
+    request<BillingSettingsDTO>('/api/admin/billing-settings', {
+      method: 'PUT',
+      body: JSON.stringify(patch),
+    }),
+  adminRegisterBillingWebhook: () =>
+    request<BillingSettingsDTO>('/api/admin/billing-settings/register-webhook', {
+      method: 'POST',
+    }),
+  adminListBillingEvents: (opts: { type?: 'webhook' | 'outgoing'; status?: 'ok' | 'error'; limit?: number } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.type) q.set('type', opts.type);
+    if (opts.status) q.set('status', opts.status);
+    if (opts.limit != null) q.set('limit', String(opts.limit));
+    const qs = q.toString();
+    return request<BillingEventsResponse>(`/api/admin/billing-events${qs ? `?${qs}` : ''}`);
+  },
+  adminGetBillingEvent: (publicId: string) =>
+    request<BillingEventDetail>(`/api/admin/billing-events/${publicId}`),
+
+  // Admin · CVE feeds (NVD + CISA KEV)
+  adminGetCve: () =>
+    request<{ settings: CveSettingsDTO; summary: CveCatalogSummary }>('/api/admin/cve'),
+  adminUpdateCve: (patch: CveSettingsUpdateInput) =>
+    request<CveSettingsDTO>('/api/admin/cve', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  adminTestCveKey: (apiKey?: string) =>
+    request<CveTestResult>('/api/admin/cve/test', {
+      method: 'POST',
+      body: JSON.stringify(apiKey !== undefined ? { apiKey } : {}),
+    }),
+  adminSyncCve: () =>
+    request<{ ok: boolean; hint: string }>('/api/admin/cve/sync', { method: 'POST' }),
+
+  // Admin · Email logs (auditoria de envios SMTP)
+  adminEmailLogs: (q: EmailLogsQuery = {}) => {
+    const params = new URLSearchParams();
+    if (q.limit != null) params.set('limit', String(q.limit));
+    if (q.kind) params.set('kind', q.kind);
+    if (q.uuid) params.set('uuid', q.uuid);
+    if (q.recipient) params.set('recipient', q.recipient);
+    if (q.okOnly) params.set('okOnly', '1');
+    if (q.failOnly) params.set('failOnly', '1');
+    const qs = params.toString();
+    return request<EmailLogDTO[]>(`/api/admin/email-logs${qs ? `?${qs}` : ''}`);
+  },
+  // Admin · Users
+  adminListUsers: (q: AdminUsersQuery = {}) => {
+    const params = new URLSearchParams();
+    if (q.q) params.set('q', q.q);
+    if (q.role) params.set('role', q.role);
+    if (q.subscriptionStatus) params.set('subscriptionStatus', q.subscriptionStatus);
+    if (q.activeOnly != null) params.set('activeOnly', String(q.activeOnly));
+    if (q.limit != null) params.set('limit', String(q.limit));
+    if (q.offset != null) params.set('offset', String(q.offset));
+    const qs = params.toString();
+    return request<AdminUsersResponse>(`/api/admin/users${qs ? `?${qs}` : ''}`);
+  },
+  adminUpdateUser: (id: number, patch: AdminUserUpdateInput) =>
+    request<{ ok: true }>(`/api/admin/users/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  adminDeleteUser: (id: number) =>
+    request<{ ok: true }>(`/api/admin/users/${id}`, { method: 'DELETE' }),
+  adminUpdateUserPlan: (id: number, planCode: string) =>
+    request<{ ok: true }>(`/api/admin/users/${id}/plan`, {
+      method: 'PATCH',
+      body: JSON.stringify({ planCode }),
+    }),
+
+  // Admin · Plans
+  adminListPlans: () => request<AdminPlansResponse>('/api/admin/plans'),
+  adminCreatePlan: (input: AdminPlanCreateInput) =>
+    request<AdminPlanDTO>('/api/admin/plans', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  adminUpdatePlan: (id: number, patch: AdminPlanUpdateInput) =>
+    request<AdminPlanDTO>(`/api/admin/plans/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  adminDeletePlan: (id: number) =>
+    request<{ ok: true }>(`/api/admin/plans/${id}`, { method: 'DELETE' }),
+
   getPreferences: () => request<UserPreferences>('/api/auth/me/preferences'),
   updatePreferences: (patch: Partial<UserPreferences>) =>
     request<UserPreferences>('/api/auth/me/preferences', {
@@ -150,7 +598,213 @@ export const api = {
       body: JSON.stringify({ currentPassword, newPassword }),
     }),
 
+  // API keys (account-level — gerenciamento de chaves pra integração externa)
+  listApiKeys: () => request<ApiKeyDTO[]>('/api/account/api-keys'),
+  createApiKey: (input: { name: string; role?: 'user' | 'admin'; expiresInDays?: number }) =>
+    request<ApiKeyDTO & { key: string }>('/api/account/api-keys', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  revokeApiKey: (id: string) =>
+    request<void>(`/api/account/api-keys/${id}`, { method: 'DELETE' }),
+
   // Admin: AI
+  // Admin: System settings (retenção de atividades, etc)
+  getSystemSettings: () => request<SystemSettingsDTO>('/api/admin/system'),
+  updateSystemSettings: (patch: SystemSettingsUpdateInput) =>
+    request<SystemSettingsDTO>('/api/admin/system', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  purgeActivities: () =>
+    request<{ removedByAge: number; removedByCount: number }>(
+      '/api/admin/system/purge-activities',
+      { method: 'POST' },
+    ),
+  // Backups (matriz + drill-down)
+  getBackupMatrix: (days?: number) => {
+    const q = days ? `?days=${days}` : '';
+    return request<BackupMatrixResponse>(`/api/backups/matrix${q}`);
+  },
+  listBackupRuns: (opts: { serverId?: string; limit?: number } = {}) => {
+    const params = new URLSearchParams();
+    if (opts.serverId) params.set('serverId', opts.serverId);
+    if (opts.limit) params.set('limit', String(opts.limit));
+    const qs = params.toString();
+    return request<BackupRunDTO[]>(`/api/backups/runs${qs ? `?${qs}` : ''}`);
+  },
+
+  reapplyDefaultProbes: () =>
+    request<ReapplyDefaultProbesResult>('/api/admin/system/reapply-default-probes', {
+      method: 'POST',
+    }),
+
+  // SMTP
+  getSmtpSettings: () => request<SmtpSettingsDTO>('/api/admin/smtp'),
+  updateSmtpSettings: (patch: SmtpSettingsUpdateInput) =>
+    request<SmtpSettingsDTO>('/api/admin/smtp', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  testSmtp: (input: SmtpTestInput) =>
+    request<SmtpTestResult>('/api/admin/smtp/test', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+
+  // Admin: Object Storage (S3-compat, default Magalu Cloud)
+  getObjectStorageSettings: () =>
+    request<ObjectStorageSettingsDTO>('/api/admin/object-storage'),
+  updateObjectStorageSettings: (patch: ObjectStorageSettingsUpdateInput) =>
+    request<ObjectStorageSettingsDTO>('/api/admin/object-storage', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  testObjectStorage: (input?: {
+    override?: {
+      endpoint: string;
+      region: string;
+      accessKey: string;
+      secretKey?: string | null;
+      pathStyle?: boolean;
+    };
+  }) =>
+    request<ObjectStorageTestResult>('/api/admin/object-storage/test', {
+      method: 'POST',
+      body: JSON.stringify(input ?? {}),
+    }),
+
+  // Admin: Proxy outbound (webshare etc.)
+  getProxySettings: () => request<ProxySettingsDTO>('/api/admin/proxy'),
+  updateProxySettings: (patch: ProxySettingsUpdateInput) =>
+    request<ProxySettingsDTO>('/api/admin/proxy', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  testProxy: (input?: {
+    override?: {
+      protocol: 'http' | 'socks5';
+      host: string;
+      port: number;
+      username?: string | null;
+      password?: string | null;
+    };
+    target?: string;
+    timeoutMs?: number;
+  }) =>
+    request<ProxyTestResult>('/api/admin/proxy/test', {
+      method: 'POST',
+      body: JSON.stringify(input ?? {}),
+    }),
+  probeServerViaProxy: (id: string, target?: string) => {
+    const q = target ? `?target=${encodeURIComponent(target)}` : '';
+    return request<ProxyTestResult>(`/api/servers/${id}/proxy-probe${q}`, { method: 'POST' });
+  },
+
+  // Scheduled proxy probes (ping HTTP via proxy agendado)
+  listProxyProbes: (serverId: string) =>
+    request<ScheduledProxyProbeDTO[]>(`/api/servers/${serverId}/scheduled-probes`),
+  createProxyProbe: (serverId: string, input: ScheduledProxyProbeCreateInput) =>
+    request<ScheduledProxyProbeDTO>(`/api/servers/${serverId}/scheduled-probes`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  updateProxyProbe: (serverId: string, probeId: string, patch: ScheduledProxyProbeUpdateInput) =>
+    request<ScheduledProxyProbeDTO>(`/api/servers/${serverId}/scheduled-probes/${probeId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  deleteProxyProbe: (serverId: string, probeId: string) =>
+    request<void>(`/api/servers/${serverId}/scheduled-probes/${probeId}`, { method: 'DELETE' }),
+  runProxyProbeNow: (serverId: string, probeId: string) =>
+    request<ProxyTestResult>(`/api/servers/${serverId}/scheduled-probes/${probeId}/run-now`, {
+      method: 'POST',
+    }),
+  listProxyProbeResults: (serverId: string, probeId: string, sinceMin?: number) => {
+    const q = sinceMin ? `?sinceMin=${sinceMin}` : '';
+    return request<ProxyProbeResultPoint[]>(
+      `/api/servers/${serverId}/scheduled-probes/${probeId}/results${q}`,
+    );
+  },
+
+  /** Visão consolidada de monitoramento — agrega todos os probes do
+   *  workspace. Usado pela página /monitoring. */
+  getMonitoringResources: (windowMin?: number) => {
+    const qs = windowMin != null ? `?windowMin=${windowMin}` : '';
+    return request<{
+      rows: Array<{
+        serverPublicId: string;
+        serverLabel: string;
+        serverHostname: string;
+        agentInstalled: boolean;
+        agentOnline: boolean;
+        agentLastSeenAt: string | null;
+        current: {
+          cpuPct: number | null;
+          cpuCores: number | null;
+          ramPct: number | null;
+          ramTotalKB: number | null;
+          ramUsedKB: number | null;
+          diskMaxPct: number | null;
+          diskMaxMount: string | null;
+          netRxBps: number | null;
+          netTxBps: number | null;
+          loadAvg1: number | null;
+          uptimeSec: number | null;
+        };
+        points: Array<{
+          at: string;
+          cpuPct: number | null;
+          ramPct: number | null;
+          diskMaxPct: number | null;
+          netRxBps: number | null;
+          netTxBps: number | null;
+        }>;
+      }>;
+      windowMin: number;
+    }>(`/api/monitoring/resources${qs}`);
+  },
+
+  getMonitoringProxyProbes: (windowMin?: number, sparkPoints?: number) => {
+    const params = new URLSearchParams();
+    if (windowMin != null) params.set('windowMin', String(windowMin));
+    if (sparkPoints != null) params.set('sparkPoints', String(sparkPoints));
+    const qs = params.toString();
+    return request<{
+      rows: Array<{
+        serverPublicId: string;
+        serverLabel: string;
+        serverHostname: string;
+        probePublicId: string;
+        probeName: string;
+        probeTarget: string;
+        probeEnabled: boolean;
+        lastRunAt: string | null;
+        lastLatencyMs: number | null;
+        lastStatus: number | null;
+        lastOk: boolean | null;
+        lastError: string | null;
+        recentPoints: Array<{ at: string; latencyMs: number | null; ok: boolean }>;
+        windowMin: number;
+        windowTotal: number;
+        windowOk: number;
+        windowAvgLatencyMs: number | null;
+        windowP95LatencyMs: number | null;
+        agentInstalled: boolean;
+        agentOnline: boolean;
+        agentLastSeenAt: string | null;
+      }>;
+      windowMin: number;
+      sparkPoints: number;
+    }>(`/api/monitoring/proxy-probes${qs ? `?${qs}` : ''}`);
+  },
+
+  // Brand público (não exige auth)
+  getBrand: () =>
+    request<{ brandAccent: string; brandFont: string; brandThemeDefault: 'dark' | 'light' }>(
+      '/api/brand',
+    ),
+
   getAISettings: () => request<AISettingsDTO>('/api/admin/ai'),
   updateAISettings: (patch: AISettingsUpdateInput) =>
     request<AISettingsDTO>('/api/admin/ai', {
@@ -187,6 +841,7 @@ export const api = {
     const token = getStoredToken();
     const res = await fetch(`${BASE}/api/admin/ai/chat/stream`, {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),

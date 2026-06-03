@@ -1,0 +1,82 @@
+# sCenter — docker-compose pra dev/staging na VM.
+#
+# Decisões pra essa primeira iteração:
+#   • Backend + frontend em container; Postgres + Redis no HOST (rolando
+#     como serviços já instalados na VM). O container alcança o host via
+#     `host.docker.internal` graças ao `extra_hosts: host-gateway`.
+#   • Cloudflare Tunnel continua mapeando api.scenter.cloud → :3010 e
+#     app.scenter.cloud → :8080 do host. Portas dos containers ficam
+#     expostas pra `localhost` apenas.
+#   • Restart `unless-stopped`: bate em crash, recupera no boot, mas
+#     respeita `docker compose down` (você manda parar, fica parado).
+#   • Migrations rodam no entrypoint do backend (`prisma migrate deploy`).
+#     Idempotente, sem race aqui porque é instância única.
+#
+# Para subir:
+#   docker compose up -d --build
+#   docker compose logs -f backend
+#
+# Para atualizar após `git pull`:
+#   docker compose up -d --build backend frontend
+#
+# Quando o destino virar k8s: cada `service` aqui mapeia 1-pra-1 num
+# Deployment + Service. `extra_hosts` some (banco vira service ou managed),
+# e `env_file` vira Secret.
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    image: scenter/backend:local
+    container_name: scenter-backend
+    restart: unless-stopped
+    # network_mode: host — o backend compartilha a rede do host. Motivo: o Redis
+    # do host escuta SÓ em 127.0.0.1, inalcançável de um container em bridge.
+    # Com host net, `localhost:6379` (Redis), `localhost:5432` (Postgres) e
+    # `localhost:8080` (frontend, p/ o SSR) funcionam igual ao processo host —
+    # sem reconfigurar Redis nem precisar de .env.docker. Trade-off: sem
+    # isolamento de rede (ok num VM single-tenant). `ports`/`extra_hosts` são
+    # ignorados nesse modo; PORT do .env (=3010) define onde ele escuta.
+    network_mode: host
+    env_file:
+      - apps/backend/.env
+    healthcheck:
+      # PORT=3010 vem do .env. /api/health retorna 200 sem auth.
+      test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost:3010/api/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: apps/frontend/Dockerfile
+      args:
+        # URL pública da API — baked no bundle no build time. Pra mudar,
+        # rebuilda passando outro valor.
+        VITE_API_URL: ${VITE_API_URL:-https://api.scenter.cloud}
+    image: scenter/frontend:local
+    container_name: scenter-frontend
+    restart: unless-stopped
+    extra_hosts:
+      # nginx faz proxy do `/` do marketing host pro backend (SSR do hero).
+      # Backend roda no HOST (:3010), então o container o alcança via host-gateway.
+      - 'host.docker.internal:host-gateway'
+    ports:
+      # Cloudflare Tunnel mapeia app.scenter.cloud → :8080 do host.
+      # 5174 fica livre pro vite dev rodar paralelamente quando você
+      # quiser hot-reload local.
+      - '127.0.0.1:8080:80'
+    healthcheck:
+      # 127.0.0.1 (não `localhost`) — wget tenta ::1 (IPv6) no localhost e o
+      # nginx escuta só IPv4 → "unhealthy" falso. Força IPv4.
+      test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://127.0.0.1/healthz']
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    depends_on:
+      backend:
+        condition: service_started

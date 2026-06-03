@@ -1,0 +1,148 @@
+{
+  "title": "Settings",
+  "subtitle": "account and personal preferences",
+  "language": {
+    "title": "Language",
+    "description": "Applies to the entire interface, emails, and help. URL changes to reflect the chosen language (SEO)."
+  },
+  "theme": {
+    "title": "Theme",
+    "dark": "Dark",
+    "light": "Light",
+    "hint_admin_html": "Accent color and font are set by the admin in <span class=\"text-zinc-300\">Appearance</span>.",
+    "reset": "Restore defaults"
+  },
+  "account": {
+    "signout_all": {
+      "title": "Sign out everywhere",
+      "body": "Ends your session in every browser and device where you're signed in — including this one. Use it if you suspect unauthorized access or forgot a session open elsewhere.",
+      "cta": "Sign out everywhere",
+      "confirm": "Confirm — end all sessions",
+      "submitting": "Signing out…",
+      "error_generic": "Couldn't end sessions. Try again."
+    }
+  },
+  "password": {
+    "title": "Change password",
+    "current": "current password",
+    "new": "new password",
+    "confirm": "confirm new password",
+    "hint_min8": "at least 8 characters",
+    "submit": "Change password",
+    "submitting": "Changing…",
+    "success": "✓ password changed · signing out and returning to login…",
+    "errors": {
+      "fill_all": "fill in all fields",
+      "min8": "new password must be at least 8 characters",
+      "mismatch": "new password and confirmation don't match",
+      "same_as_current": "new password must differ from current"
+    }
+  },
+  "vuln_notify": {
+    "title": "Vulnerability notifications",
+    "description_html": "Get email when a new vulnerability is detected on your servers. Marking all severities creates too much noise — we start with <span class=\"text-zinc-300\">Critical</span> only.",
+    "saved_flash": "✓ saved",
+    "severities": {
+      "critical_label": "Critical",
+      "critical_hint": "includes CISA KEV · recommended",
+      "high_label": "High",
+      "high_hint": "CVSS ≥ 7",
+      "medium_label": "Medium",
+      "medium_hint": "CVSS 4–6.9",
+      "low_label": "Low",
+      "low_hint": "CVSS < 4 · can be noisy"
+    },
+    "footer": "Batched delivery 1x/day · no spam.",
+    "none_warning": "no severity selected → notifications disabled"
+  },
+  "activity_view": {
+    "title": "Recent activity",
+    "description_prefix": "Customize how many events and how many days you want to see in the home feed. Leave blank to use the system default",
+    "system_default": " ({{events}} events, {{days}} days)",
+    "show_up_to": "Show up to",
+    "events": "events",
+    "last_n": "Last",
+    "days": "days",
+    "clamped_hint": "values clamped to the admin ceiling"
+  },
+  "clear_activities": {
+    "label": "Clear feed",
+    "busy": "Clearing…",
+    "confirm": "Delete ALL activities in your workspace?\n\nPast events (resolved alerts, logins, etc.) disappear from the feed. Alert and snapshot data stay preserved — only the feed history is zeroed.",
+    "result": "{{count}} activities removed"
+  },
+  "tabs": {
+    "general": "General",
+    "account": "Account",
+    "preferences": "Preferences",
+    "alerts": "Alerts",
+    "autoupdate": "Auto-update",
+    "api": "API"
+  },
+  "browserNotif": {
+    "title": "Browser notifications",
+    "description": "Get a native system notification when an alert opens or resolves — works even with sCenter on another tab. Critical alerts stay pinned until you dismiss them.",
+    "status_granted": "granted",
+    "status_denied": "blocked",
+    "status_default": "not decided",
+    "request_button": "Allow notifications",
+    "toggle_on": "Enable",
+    "toggle_off": "Disable",
+    "toggle_on_label": "Notifications enabled — you'll be alerted on opened and resolved alerts.",
+    "toggle_off_label": "Notifications off — permission granted, just toggle on to start.",
+    "denied_hint": "Notifications are blocked in your browser. Go to chrome://settings/content/notifications (or equivalent) and allow this site, then reload the page.",
+    "welcome_title": "sCenter notifications active",
+    "welcome_body": "You'll be notified when an alert opens or resolves.",
+    "summary_title": "⚠️ You have open alerts",
+    "summary_crit_one": "{{count}} critical",
+    "summary_crit_other": "{{count}} critical",
+    "summary_warn_one": "{{count}} warning",
+    "summary_warn_other": "{{count}} warnings"
+  },
+  "alertRules": {
+    "title": "Alert rules",
+    "subtitle": "Configure which conditions fire alerts and tweak thresholds to your standards. Disabled rules never trigger.",
+    "loading": "loading rules…",
+    "enable": "Enable rule",
+    "disable": "Disable rule",
+    "customized": "customized",
+    "show_params": "configure",
+    "hide_params": "hide",
+    "save": "Save",
+    "saving": "saving…",
+    "reset_to_default": "Reset to default",
+    "reset_confirm": "Reset this rule to factory defaults (thresholds and enabled state)?",
+    "saved_toast": "{{rule}} — saved at workspace level.",
+    "reset_toast": "{{rule}} — reset to defaults.",
+    "save_failed": "Failed to save: {{error}}"
+  },
+  "apikeys": {
+    "title": "API keys",
+    "subtitle": "Use these keys to integrate sCenter with external systems via the public API.",
+    "docs_link": "View API documentation",
+    "create_title": "Create new key",
+    "field_name": "Name",
+    "placeholder_name": "e.g. Zapier integration",
+    "field_role": "Permission",
+    "role_user": "Read-only (user)",
+    "role_admin": "Full access (admin)",
+    "field_expires": "Expires in (days)",
+    "placeholder_expires": "never",
+    "create_btn": "Create key",
+    "copy_now_title": "Copy now — this key won't be shown again",
+    "copy_now_hint": "Store it somewhere safe (password manager, vault). For security reasons we only keep the hash — if you lose it, create a new one.",
+    "copy": "Copy",
+    "copied": "Copied!",
+    "dismiss": "Got it, dismiss",
+    "loading": "loading…",
+    "empty": "no keys created yet",
+    "revoked_section": "Revoked",
+    "revoke": "Revoke",
+    "confirm_revoke": "Revoke the key \"{{name}}\"?\n\nIntegrations using this key will stop working immediately. This cannot be undone.",
+    "created_at": "created on {{date}}",
+    "last_used": "last used {{date}}",
+    "expires_at": "expires on {{date}}",
+    "expired_tag": "expired",
+    "revoked_tag": "revoked"
+  }
+}

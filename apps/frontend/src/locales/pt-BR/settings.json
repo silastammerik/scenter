@@ -1,0 +1,148 @@
+{
+  "title": "Configurações",
+  "subtitle": "conta e preferências pessoais",
+  "language": {
+    "title": "Idioma",
+    "description": "Aplica em toda a interface, emails e ajuda. URL muda pra refletir o idioma escolhido (SEO)."
+  },
+  "theme": {
+    "title": "Tema",
+    "dark": "Escuro",
+    "light": "Claro",
+    "hint_admin_html": "Cor de destaque e fonte são definidas pelo admin em <span class=\"text-zinc-300\">Aparência</span>.",
+    "reset": "Restaurar padrão"
+  },
+  "account": {
+    "signout_all": {
+      "title": "Sair de todos os dispositivos",
+      "body": "Encerra a sessão em todos os navegadores e dispositivos onde você está conectado — inclusive este. Use se suspeitar de acesso indevido ou esqueceu uma sessão aberta em outro lugar.",
+      "cta": "Sair de todos",
+      "confirm": "Confirmar — encerrar tudo",
+      "submitting": "Encerrando…",
+      "error_generic": "Falha ao encerrar sessões. Tente novamente."
+    }
+  },
+  "password": {
+    "title": "Trocar senha",
+    "current": "senha atual",
+    "new": "nova senha",
+    "confirm": "confirmar nova senha",
+    "hint_min8": "mínimo 8 caracteres",
+    "submit": "Trocar senha",
+    "submitting": "Trocando…",
+    "success": "✓ senha alterada · saindo da sessão e voltando pro login…",
+    "errors": {
+      "fill_all": "preencha todos os campos",
+      "min8": "a nova senha precisa ter pelo menos 8 caracteres",
+      "mismatch": "a nova senha e a confirmação não batem",
+      "same_as_current": "a nova senha precisa ser diferente da atual"
+    }
+  },
+  "vuln_notify": {
+    "title": "Notificações de vulnerabilidade",
+    "description_html": "Receba email quando uma nova vulnerabilidade for detectada nos seus servidores. Marcar todas gera muito ruído — começamos com só <span class=\"text-zinc-300\">Críticas</span>.",
+    "saved_flash": "✓ salvo",
+    "severities": {
+      "critical_label": "Críticas",
+      "critical_hint": "inclui CISA KEV · recomendado",
+      "high_label": "Altas",
+      "high_hint": "CVSS ≥ 7",
+      "medium_label": "Médias",
+      "medium_hint": "CVSS 4–6.9",
+      "low_label": "Baixas",
+      "low_hint": "CVSS < 4 · pode gerar volume"
+    },
+    "footer": "Disparo agrupado 1x/dia · sem spam.",
+    "none_warning": "nenhuma severidade marcada → notificações desligadas"
+  },
+  "activity_view": {
+    "title": "Atividade recente",
+    "description_prefix": "Personalize quantos eventos e quantos dias você quer ver no feed da home. Deixe em branco pra usar o padrão do sistema",
+    "system_default": " ({{events}} eventos, {{days}} dias)",
+    "show_up_to": "Mostrar até",
+    "events": "eventos",
+    "last_n": "Últimos",
+    "days": "dias",
+    "clamped_hint": "valores clampados pelo teto do admin"
+  },
+  "clear_activities": {
+    "label": "Limpar feed",
+    "busy": "Apagando…",
+    "confirm": "Apagar TODAS as atividades do seu workspace?\n\nOs eventos passados (alertas resolvidos, logins, etc.) somem do feed. Dados de alertas e snapshots ficam preservados — só o histórico do feed é zerado.",
+    "result": "{{count}} atividades removidas"
+  },
+  "tabs": {
+    "general": "Geral",
+    "account": "Conta",
+    "preferences": "Preferências",
+    "alerts": "Alertas",
+    "autoupdate": "Auto-update",
+    "api": "API"
+  },
+  "browserNotif": {
+    "title": "Notificações do navegador",
+    "description": "Receba uma notificação nativa do sistema quando um alerta abrir ou for resolvido — funciona mesmo com o sCenter em outra aba. Alertas críticos ficam fixos até você dispensar.",
+    "status_granted": "permitido",
+    "status_denied": "bloqueado",
+    "status_default": "não decidido",
+    "request_button": "Permitir notificações",
+    "toggle_on": "Ligar",
+    "toggle_off": "Desligar",
+    "toggle_on_label": "Notificações ativas — você será avisado de alertas abertos e resolvidos.",
+    "toggle_off_label": "Notificações desligadas — permissão concedida, só ative pra começar.",
+    "denied_hint": "Notificações bloqueadas no seu navegador. Vá em chrome://settings/content/notifications (ou equivalente) e libere pra este site, depois recarregue a página.",
+    "welcome_title": "sCenter notificações ativas",
+    "welcome_body": "Você será avisado quando um alerta abrir ou for resolvido.",
+    "summary_title": "⚠️ Você tem alertas abertos",
+    "summary_crit_one": "{{count}} crítico",
+    "summary_crit_other": "{{count}} críticos",
+    "summary_warn_one": "{{count}} aviso",
+    "summary_warn_other": "{{count}} avisos"
+  },
+  "alertRules": {
+    "title": "Regras de alerta",
+    "subtitle": "Configure quais condições viram alerta e ajuste os limites pro seu padrão. Regras desligadas não disparam.",
+    "loading": "carregando regras…",
+    "enable": "Ligar regra",
+    "disable": "Desligar regra",
+    "customized": "personalizado",
+    "show_params": "configurar",
+    "hide_params": "esconder",
+    "save": "Salvar",
+    "saving": "salvando…",
+    "reset_to_default": "Voltar pro default",
+    "reset_confirm": "Voltar essa regra pros valores padrão (limites e enabled)?",
+    "saved_toast": "{{rule}} — salvo no workspace.",
+    "reset_toast": "{{rule}} — voltou pros valores padrão.",
+    "save_failed": "Falha ao salvar: {{error}}"
+  },
+  "apikeys": {
+    "title": "Chaves de API",
+    "subtitle": "Use estas chaves para integrar o sCenter com sistemas externos via API pública.",
+    "docs_link": "Ver documentação da API",
+    "create_title": "Criar nova chave",
+    "field_name": "Nome",
+    "placeholder_name": "ex.: Integração com Zapier",
+    "field_role": "Permissão",
+    "role_user": "Leitura (user)",
+    "role_admin": "Total (admin)",
+    "field_expires": "Expira em (dias)",
+    "placeholder_expires": "nunca",
+    "create_btn": "Criar chave",
+    "copy_now_title": "Copie agora — esta chave não será exibida de novo",
+    "copy_now_hint": "Guarde em um local seguro (gerenciador de senhas, vault). Por questão de segurança guardamos apenas o hash — se perder, gere uma nova.",
+    "copy": "Copiar",
+    "copied": "Copiado!",
+    "dismiss": "Já copiei, ocultar",
+    "loading": "carregando…",
+    "empty": "nenhuma chave criada ainda",
+    "revoked_section": "Revogadas",
+    "revoke": "Revogar",
+    "confirm_revoke": "Revogar a chave \"{{name}}\"?\n\nIntegrações que usam essa chave vão parar de funcionar imediatamente. Não dá pra desfazer.",
+    "created_at": "criada em {{date}}",
+    "last_used": "último uso {{date}}",
+    "expires_at": "expira em {{date}}",
+    "expired_tag": "expirada",
+    "revoked_tag": "revogada"
+  }
+}

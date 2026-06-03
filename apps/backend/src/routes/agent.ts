@@ -7,10 +7,15 @@ import type {
   AgentToolName,
 } from '@repo/types';
 import { prisma } from '@/lib/prisma';
+import { matchServer } from '@/lib/securityMatcher';
 import { invalidate } from '@/lib/cache';
 import { eventBus } from '@/lib/eventBus';
 import { parseWhmRaw, type WhmRawBag } from '@/lib/whmParsers';
 import { parsePleskRaw, type PleskRawBag } from '@/lib/pleskParsers';
+import { evaluateAllRules, loadAlertRuleConfigs, type RuleContext } from '@/lib/alertRules';
+import { reconcileAlerts } from '@/lib/alerts';
+import { createActivity } from '@/lib/activities';
+import { findLatestInMajor, getLatestCpanelVersions } from '@/lib/cpanelVersion';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 
 const router = Router();
@@ -18,6 +23,120 @@ const router = Router();
 export function generateAgentToken(): string {
   return `sct_agent_${randomBytes(24).toString('base64url')}`;
 }
+
+// ─── Device-code flow (tokenless install) ──────────────────────────────
+//
+// Permite `curl ... install.sh | bash` SEM ?token=… (vindo da landing).
+// O agent cria um device-code, mostra URL/code pro user, e faz polling
+// aguardando aprovação no browser. Quando o user confirma em
+// /install/<code>, o backend emite agentToken e o agent finaliza install.
+//
+// Fluxo: POST device-code → polling GET device-code/:code → script lê
+// agentToken aprovado → continua install normal.
+
+router.post('/device-code', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { generateDeviceCode, DEVICE_CODE_TTL_MS } = await import('@/lib/deviceCode');
+    // Schema tolerante: tudo opcional, sem rejeitar payload inválido —
+    // o script do agent deve conseguir criar code mesmo se algumas info
+    // não puderem ser detectadas no host (ex.: lsb_release ausente).
+    const body = (req.body ?? {}) as {
+      hostname?: unknown;
+      osRelease?: unknown;
+    };
+    const hostname =
+      typeof body.hostname === 'string' && body.hostname.length <= 255
+        ? body.hostname.trim() || null
+        : null;
+    const osRelease =
+      typeof body.osRelease === 'string' && body.osRelease.length <= 255
+        ? body.osRelease.trim() || null
+        : null;
+    const ip =
+      (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+      req.socket.remoteAddress ||
+      null;
+    // Tenta criar — retry 3× em colisão de code (improvável, mas seguro).
+    let row = null;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const code = generateDeviceCode();
+        row = await prisma.agentDeviceCode.create({
+          data: {
+            code,
+            status: 'pending',
+            hostnameReported: hostname,
+            osReported: osRelease,
+            ipReported: ip,
+            expiresAt: new Date(Date.now() + DEVICE_CODE_TTL_MS),
+          },
+        });
+        break;
+      } catch {
+        // unique constraint — tenta de novo
+      }
+    }
+    if (!row) {
+      throw new Error('falha ao gerar device-code após 3 tentativas');
+    }
+    // URL base do frontend — mesmo padrão usado pelos emails (env var).
+    const frontBase = process.env.PUBLIC_APP_URL || 'https://app.scenter.cloud';
+    res.status(201).json({
+      code: row.code,
+      verificationUrl: `${frontBase}/install/${row.code}`,
+      expiresAt: row.expiresAt.toISOString(),
+      pollIntervalSec: 5,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/device-code/:code', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const { isValidDeviceCode } = await import('@/lib/deviceCode');
+    const code = String(req.params.code ?? '').toUpperCase();
+    if (!isValidDeviceCode(code)) {
+      // Sem ValidationError pra não vazar formato — apenas not found.
+      res.status(404).json({ status: 'not_found' });
+      return;
+    }
+    const row = await prisma.agentDeviceCode.findUnique({ where: { code } });
+    if (!row) {
+      res.status(404).json({ status: 'not_found' });
+      return;
+    }
+    // Expiração lazy — se passou, marca expired E não devolve token.
+    if (row.status === 'pending' && row.expiresAt.getTime() < Date.now()) {
+      await prisma.agentDeviceCode.update({
+        where: { id: row.id },
+        data: { status: 'expired' },
+      });
+      res.json({ status: 'expired' });
+      return;
+    }
+    if (row.status === 'approved') {
+      // Single-use: depois de devolver o token, marca como "consumed"
+      // (continua approved mas zera o token pra que poll subsequente
+      // retorne sem credencial). Defensivo contra interceptação de poll.
+      if (row.agentToken) {
+        const token = row.agentToken;
+        await prisma.agentDeviceCode.update({
+          where: { id: row.id },
+          data: { agentToken: null },
+        });
+        res.json({ status: 'approved', agentToken: token });
+        return;
+      }
+      // Já consumido — segue retornando approved mas sem token novo.
+      res.json({ status: 'approved' });
+      return;
+    }
+    res.json({ status: row.status });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // Resolves the Server bound to the agent token in the X-Scenter-Agent header.
 // Throws 404 (instead of 401) on miss to avoid leaking which tokens exist.
@@ -197,6 +316,77 @@ const heartbeatSchema = z.object({
     })
     .nullable()
     .optional(),
+  // Logins de root detectados desde o último heartbeat. O agent mantém um
+  // marcador local (timestamp) e envia só as entradas novas. Backend
+  // converte em Activity rows. Limite generoso (eventos raros).
+  // Servidor pediu reboot? Ubuntu: /var/run/reboot-required. RHEL: needs-restarting -r.
+  rebootRequired: z.boolean().optional(),
+  rebootRequiredPkgs: z.array(z.string().max(200)).max(500).optional(),
+  primaryIp: z.string().max(64).nullable().optional(),
+  /**
+   * Coleta de backup do cPanel — null quando não tem cPanel ou
+   * `/var/cpanel/backups` não existe. Backend faz upsert dos `history[]`
+   * em `BackupRun` (key única por serverId+source+runDate).
+   */
+  cpanelBackups: z
+    .object({
+      config: z
+        .object({
+          enabled: z.string().nullable().optional(),
+          backupDir: z.string().max(255).nullable().optional(),
+          type: z.string().max(40).nullable().optional(),
+          daily: z.string().nullable().optional(),
+          weekly: z.string().nullable().optional(),
+          monthly: z.string().nullable().optional(),
+          retentionDays: z.number().int().nullable().optional(),
+          retentionWeeks: z.number().int().nullable().optional(),
+          retentionMonths: z.number().int().nullable().optional(),
+        })
+        .partial()
+        .nullable()
+        .optional(),
+      history: z
+        .array(
+          z.object({
+            date: z.string().max(40),
+            sizeBytes: z.number().nonnegative().nullable(),
+            itemsCount: z.number().int().nonnegative().nullable(),
+          }),
+        )
+        .max(30),
+      lastSkipped: z.array(z.string().max(200)).max(500).default([]),
+      lastLogTail: z.string().max(8000).nullable().optional(),
+      backupDir: z.string().max(200).optional(),
+      ageHours: z.number().int().nonnegative().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
+  /** JetBackup — agent só transporta bags crus de `listJobs/Queues/Destinations`.
+   *  Backend reparseia em `lib/backups.ts`. Null quando JetBackup não detectado. */
+  jetBackup: z
+    .object({
+      variant: z.enum(['jb5', 'jb4']).optional(),
+      version: z.string().max(40).nullable().optional(),
+      jobsRaw: z.unknown().nullable().optional(),
+      destinationsRaw: z.unknown().nullable().optional(),
+      statisticsRaw: z.unknown().nullable().optional(),
+      /** Array de bags `listBackups` — 1 por job iterado. */
+      backupsRaw: z.array(z.unknown()).max(20).optional(),
+    })
+    .nullable()
+    .optional(),
+  recentRootLogins: z
+    .array(
+      z.object({
+        at: z.string().max(40),
+        via: z.string().max(40),
+        from: z.string().max(255),
+        status: z.string().max(40),
+      }),
+    )
+    .max(100)
+    .optional()
+    .default([]),
 });
 
 router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction) => {
@@ -205,6 +395,14 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
     const parsed = heartbeatSchema.safeParse(req.body);
     if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
     const h = parsed.data;
+
+    // Captura estado anterior pra detectar transições (agent_online,
+    // snapshot_first). `agentLastSeen` é null no 1º heartbeat de todos os
+    // tempos; presente nos demais. Snapshot count = 0 → 1ª coleta.
+    const prevAgentLastSeen = server.agentLastSeen;
+    const prevSnapshotCount = await prisma.snapshot.count({
+      where: { serverId: server.id },
+    });
 
     // If the agent collected WHM data locally (whmapi1), parse it into the
     // same domain shape the external collector produces. Same Snapshot row,
@@ -228,6 +426,7 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
 
     await prisma.snapshot.create({
       data: {
+        workspaceId: server.workspaceId,
         serverId: server.id,
         source: 'agent',
         hostname: h.hostname,
@@ -263,6 +462,12 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
         securityJson: h.securityAudit ? JSON.stringify(h.securityAudit) : null,
         // Pacotes pendentes: persiste só quando o agent envia (cache 1h).
         packageUpdatesJson: h.packageUpdates ? JSON.stringify(h.packageUpdates) : null,
+        rebootRequired: h.rebootRequired ?? false,
+        rebootRequiredPkgsJson:
+          h.rebootRequiredPkgs && h.rebootRequiredPkgs.length > 0
+            ? JSON.stringify(h.rebootRequiredPkgs)
+            : null,
+        primaryIp: h.primaryIp ?? null,
         // WHM/Plesk-side columns — populated quando whmapi1 ou plesk db
         // estiveram disponíveis localmente. As colunas exclusivas de cPanel
         // (services, ips, php, backups, autossl, resellers, mailQueue) ficam
@@ -313,13 +518,218 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
       },
     });
 
-    await invalidate('servers:list', `server:${server.id}`);
+    // ── Backups: persiste runs + destinations do cPanel ───────────────────
+    //
+    // Independente do threshold engine — falhas aqui não devem quebrar o
+    // heartbeat. Roda fire-and-forget com catch.
+    try {
+      if (h.cpanelBackups) {
+        const { persistCpanelBackups } = await import('@/lib/backups');
+        await persistCpanelBackups(server.id, server.workspaceId, h.cpanelBackups);
+      }
+      if (whm?.backups && whm.backups.length > 0) {
+        const { persistCpanelDestinations } = await import('@/lib/backups');
+        await persistCpanelDestinations(server.id, server.workspaceId, {
+          destinations: whm.backups.map((d) => ({
+            id: d.id || d.name,
+            name: d.name,
+            type: d.type,
+            enabled: !d.disabled,
+            config: null,
+          })),
+        });
+      }
+      if (h.jetBackup) {
+        const { persistJetBackup } = await import('@/lib/backups');
+        await persistJetBackup(server.id, server.workspaceId, h.jetBackup);
+      }
+    } catch (backupErr) {
+      console.warn(
+        `[backups] persist falhou pra server ${server.id}:`,
+        backupErr instanceof Error ? backupErr.message : backupErr,
+      );
+    }
+
+    // ── Threshold engine: avalia regras e reconcile alertas ───────────────
+    //
+    // Dados que precisam do "último válido" (security/packageUpdates) são
+    // lidos do banco — o heartbeat atual pode trazer null nesses campos
+    // (cadência de 10min/1h respectivamente). Se ler null e passar pra
+    // engine, a regra "resolveria" os alertas incorretamente.
+    try {
+      const latestSec = await prisma.snapshot.findFirst({
+        where: { serverId: server.id, source: 'agent', securityJson: { not: null } },
+        orderBy: { collectedAt: 'desc' },
+        select: { securityJson: true },
+      });
+      const latestPkg = await prisma.snapshot.findFirst({
+        where: { serverId: server.id, source: 'agent', packageUpdatesJson: { not: null } },
+        orderBy: { collectedAt: 'desc' },
+        select: { packageUpdatesJson: true },
+      });
+      const cpanelLatestMap = await getLatestCpanelVersions();
+      const currentCpanelVersion = whm?.cpanelVersion ?? null;
+      const ruleCtx: RuleContext = {
+        // Snapshot mínimo necessário pras regras — só os campos lidos por
+        // `alertRules.ts`. Cast porque construímos apenas o subset.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        snapshot: {
+          filesystems: h.filesystems,
+          ramTotalKB: h.ramTotalKB ?? null,
+          ramUsedKB: h.ramUsedKB ?? null,
+          loadAvg1: h.loadAvg1 ?? whm?.loadAvg.one ?? null,
+          cpuCores: h.cpuCores ?? null,
+          rebootRequired: h.rebootRequired ?? false,
+          rebootRequiredPkgs: h.rebootRequiredPkgs ?? [],
+          cpanelVersion: currentCpanelVersion,
+          latestCpanelVersion: findLatestInMajor(currentCpanelVersion, cpanelLatestMap),
+        } as never,
+        agentLastSeen: now,
+        agentInstalled: true,
+        securityReport: latestSec?.securityJson ? JSON.parse(latestSec.securityJson) : null,
+        packageUpdates: latestPkg?.packageUpdatesJson ? JSON.parse(latestPkg.packageUpdatesJson) : null,
+        now,
+        ruleConfigs: await loadAlertRuleConfigs(server.workspaceId, server.id),
+      };
+      const violations = evaluateAllRules(ruleCtx);
+      const recon = await reconcileAlerts(server.id, server.workspaceId, violations);
+      if (recon.opened > 0 || recon.resolved > 0) {
+        eventBus.emitEvent({
+          type: 'alerts:changed',
+          serverId: server.id,
+          at: now.toISOString(),
+        });
+      }
+      // Cada alerta novo/resolvido vira um item no feed de atividades.
+      for (const a of recon.openedAlerts) {
+        const sev =
+          a.severity === 'critical'
+            ? 'crit'
+            : a.severity === 'warning'
+              ? 'warn'
+              : 'info';
+        // `cpanel_outdated` ganha um kind dedicado no feed pra usuário
+        // entender de relance "tem update do cPanel" — em vez de aparecer
+        // como mais um alert_opened genérico.
+        if (a.ruleId === 'cpanel_outdated') {
+          const latest = findLatestInMajor(currentCpanelVersion, cpanelLatestMap);
+          await createActivity({
+            workspaceId: server.workspaceId,
+            serverId: server.id,
+            kind: 'cpanel_update_available',
+            severity: 'info',
+            title: 'Nova versão do cPanel disponível',
+            detail: a.message,
+            data: {
+              ruleId: a.ruleId,
+              currentVersion: currentCpanelVersion,
+              latestVersion: latest,
+            },
+            occurredAt: now,
+          });
+          continue;
+        }
+        await createActivity({
+          workspaceId: server.workspaceId,
+          serverId: server.id,
+          kind: 'alert_opened',
+          severity: sev,
+          title: a.title,
+          detail: a.message,
+          data: { ruleId: a.ruleId, severity: a.severity },
+          occurredAt: now,
+        });
+      }
+      for (const a of recon.resolvedAlerts) {
+        await createActivity({
+          workspaceId: server.workspaceId,
+          serverId: server.id,
+          kind: 'alert_resolved',
+          severity: 'ok',
+          title: `Resolvido: ${a.title}`,
+          data: { ruleId: a.ruleId },
+          occurredAt: now,
+        });
+      }
+    } catch (alertErr) {
+      // Reconciliation não pode quebrar o heartbeat — log e segue.
+      // eslint-disable-next-line no-console
+      console.error('[alerts] reconcile falhou:', alertErr);
+    }
+
+    // ── Atividades de ciclo de vida ───────────────────────────────────────
+    try {
+      // 1ª coleta de todos os tempos pra esse servidor
+      if (prevSnapshotCount === 0) {
+        await createActivity({
+          workspaceId: server.workspaceId,
+          serverId: server.id,
+          kind: 'snapshot_first',
+          severity: 'ok',
+          title: 'Agent conectado — 1ª coleta recebida',
+          detail: h.osRelease ? `OS detectado: ${h.osRelease}` : null,
+          occurredAt: now,
+        });
+      } else if (prevAgentLastSeen) {
+        // Agent voltou depois de um gap longo — "agent_online" só se ficou
+        // > 5min sem reportar (evita ruído nos reboots curtos do timer).
+        const gapMs = now.getTime() - prevAgentLastSeen.getTime();
+        if (gapMs > 5 * 60_000) {
+          const gapMin = Math.round(gapMs / 60_000);
+          await createActivity({
+            workspaceId: server.workspaceId,
+          serverId: server.id,
+            kind: 'agent_online',
+            severity: 'ok',
+            title: 'Agent voltou a reportar',
+            detail: `Ficou ${gapMin}min sem enviar heartbeat`,
+            occurredAt: now,
+          });
+        }
+      }
+      // Logins de root reportados pelo agent — cada entry vira uma activity.
+      for (const login of h.recentRootLogins ?? []) {
+        const occurredAt = (() => {
+          const t = Date.parse(login.at);
+          return Number.isFinite(t) ? new Date(t) : now;
+        })();
+        const fromLabel = login.from ? ` de ${login.from}` : '';
+        await createActivity({
+          workspaceId: server.workspaceId,
+          serverId: server.id,
+          kind: 'root_login',
+          severity: 'warn',
+          title: `Login do root via ${login.via}${fromLabel}`,
+          detail: login.status,
+          data: login,
+          occurredAt,
+        });
+      }
+    } catch (actErr) {
+      // eslint-disable-next-line no-console
+      console.error('[activities] criação falhou:', actErr);
+    }
+
+    // Cache keys agora são por-workspace.
+    await invalidate(`servers:list:w${server.workspaceId}`, `server:w${server.workspaceId}:${server.id}`);
     eventBus.emitEvent({
       type: 'snapshot:created',
       serverId: server.id,
       source: 'agent',
       at: new Date().toISOString(),
     });
+
+    // Security matcher — só dispara quando o heartbeat trouxe
+    // packageUpdates novos (agent envia a cada ~1h). Async pra não
+    // bloquear o response do agent.
+    if (h.packageUpdates) {
+      void matchServer(server.id).catch((err) => {
+        console.warn(
+          `[matcher] server ${server.id} pós-heartbeat falhou:`,
+          err instanceof Error ? err.message : err,
+        );
+      });
+    }
 
     res.json({ ok: true });
   } catch (err) {
@@ -333,6 +743,38 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
 // same task.
 const LP_WAIT_MS = 25_000;
 const LP_INTERVAL_MS = 1_000;
+
+/**
+ * Parse defensivo do `paramsJson`. Se o conteúdo tiver caracteres de
+ * controle não-escapados (ex.: INSERT manual no Postgres com `encode()`
+ * que quebra base64 a cada 76 chars), o JSON.parse explode e DERRUBA o
+ * endpoint inteiro — bloqueando TODOS os agents do workspace. Defesa em
+ * profundidade: tenta limpar controle-chars primeiro; se ainda assim
+ * quebrar, devolve {} com log.
+ */
+function parseParamsSafe(s: string | null): Record<string, unknown> {
+  if (!s) return {};
+  try {
+    return JSON.parse(s);
+  } catch {
+    // 2ª tentativa: escapa control chars problemáticos (\n \r \t etc.).
+    try {
+      const cleaned = s
+        // eslint-disable-next-line no-control-regex
+        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+        .replace(/\n/g, '\\n')
+        .replace(/\r/g, '\\r')
+        .replace(/\t/g, '\\t');
+      return JSON.parse(cleaned);
+    } catch (err) {
+      console.warn(
+        '[agent.tasks] paramsJson corrompido — usando {} como fallback:',
+        err instanceof Error ? err.message : err,
+      );
+      return {};
+    }
+  }
+}
 
 async function claimNextTask(serverId: number): Promise<AgentTaskClaim | null> {
   // Prisma SQLite doesn't have UPDATE...RETURNING with conditional WHERE in a
@@ -352,7 +794,7 @@ async function claimNextTask(serverId: number): Promise<AgentTaskClaim | null> {
     return {
       id: candidate.id,
       tool: candidate.tool as AgentToolName,
-      params: candidate.paramsJson ? JSON.parse(candidate.paramsJson) : {},
+      params: parseParamsSafe(candidate.paramsJson),
     };
   });
 }

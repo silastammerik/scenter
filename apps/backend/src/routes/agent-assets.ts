@@ -32,10 +32,17 @@ function readAsset(name: string): string {
 
 router.get('/install.sh', (req: Request, res: Response, next: NextFunction) => {
   try {
-    const token = (req.query.token ?? '').toString();
+    const tokenRaw = (req.query.token ?? '').toString();
     const base = (req.query.base ?? '').toString();
-    if (!/^sct_agent_[A-Za-z0-9_-]+$/.test(token)) {
-      throw new ValidationError('token inválido');
+    // Tokenless install (vindo da landing): script entra no fluxo de
+    // device-code. Token vira string vazia — o install.sh detecta isso
+    // e chama POST /api/agent/device-code.
+    let token = '';
+    if (tokenRaw) {
+      if (!/^sct_agent_[A-Za-z0-9_-]+$/.test(tokenRaw)) {
+        throw new ValidationError('token inválido');
+      }
+      token = tokenRaw;
     }
     const baseUrl = base || `${req.protocol}://${req.get('host')}`;
     let body = readAsset('install.sh');

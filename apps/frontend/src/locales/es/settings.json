@@ -1,0 +1,148 @@
+{
+  "title": "Configuración",
+  "subtitle": "cuenta y preferencias personales",
+  "language": {
+    "title": "Idioma",
+    "description": "Se aplica a toda la interfaz, correos y ayuda. La URL cambia para reflejar el idioma elegido (SEO)."
+  },
+  "theme": {
+    "title": "Tema",
+    "dark": "Oscuro",
+    "light": "Claro",
+    "hint_admin_html": "El color de acento y la tipografía los define el admin en <span class=\"text-zinc-300\">Apariencia</span>.",
+    "reset": "Restaurar por defecto"
+  },
+  "account": {
+    "signout_all": {
+      "title": "Cerrar sesión en todos los dispositivos",
+      "body": "Finaliza la sesión en todos los navegadores y dispositivos donde estás conectado — incluido este. Usalo si sospechás de acceso indebido o dejaste una sesión abierta en otro lado.",
+      "cta": "Cerrar todas",
+      "confirm": "Confirmar — cerrar todas",
+      "submitting": "Cerrando…",
+      "error_generic": "No se pudieron cerrar las sesiones. Intentá de nuevo."
+    }
+  },
+  "password": {
+    "title": "Cambiar contraseña",
+    "current": "contraseña actual",
+    "new": "nueva contraseña",
+    "confirm": "confirmar nueva contraseña",
+    "hint_min8": "mínimo 8 caracteres",
+    "submit": "Cambiar contraseña",
+    "submitting": "Cambiando…",
+    "success": "✓ contraseña cambiada · cerrando sesión y volviendo al login…",
+    "errors": {
+      "fill_all": "completa todos los campos",
+      "min8": "la nueva contraseña debe tener al menos 8 caracteres",
+      "mismatch": "la nueva contraseña y la confirmación no coinciden",
+      "same_as_current": "la nueva contraseña debe ser distinta de la actual"
+    }
+  },
+  "vuln_notify": {
+    "title": "Notificaciones de vulnerabilidad",
+    "description_html": "Recibe correo cuando se detecte una nueva vulnerabilidad en tus servidores. Marcar todas genera mucho ruido — empezamos solo con <span class=\"text-zinc-300\">Críticas</span>.",
+    "saved_flash": "✓ guardado",
+    "severities": {
+      "critical_label": "Críticas",
+      "critical_hint": "incluye CISA KEV · recomendado",
+      "high_label": "Altas",
+      "high_hint": "CVSS ≥ 7",
+      "medium_label": "Medias",
+      "medium_hint": "CVSS 4–6.9",
+      "low_label": "Bajas",
+      "low_hint": "CVSS < 4 · puede generar mucho volumen"
+    },
+    "footer": "Envío agrupado 1x/día · sin spam.",
+    "none_warning": "ninguna severidad marcada → notificaciones desactivadas"
+  },
+  "activity_view": {
+    "title": "Actividad reciente",
+    "description_prefix": "Personaliza cuántos eventos y cuántos días quieres ver en el feed del home. Déjalo en blanco para usar el predeterminado del sistema",
+    "system_default": " ({{events}} eventos, {{days}} días)",
+    "show_up_to": "Mostrar hasta",
+    "events": "eventos",
+    "last_n": "Últimos",
+    "days": "días",
+    "clamped_hint": "valores limitados por el tope del admin"
+  },
+  "clear_activities": {
+    "label": "Limpiar feed",
+    "busy": "Borrando…",
+    "confirm": "¿Borrar TODAS las actividades de tu workspace?\n\nLos eventos pasados (alertas resueltas, logins, etc.) desaparecen del feed. Los datos de alertas y snapshots se preservan — solo se borra el historial del feed.",
+    "result": "{{count}} actividades eliminadas"
+  },
+  "tabs": {
+    "general": "General",
+    "account": "Cuenta",
+    "preferences": "Preferencias",
+    "alerts": "Alertas",
+    "autoupdate": "Auto-update",
+    "api": "API"
+  },
+  "browserNotif": {
+    "title": "Notificaciones del navegador",
+    "description": "Recibe una notificación nativa del sistema cuando un alerta se abre o se resuelve — funciona incluso con sCenter en otra pestaña. Los alertas críticos quedan fijos hasta que los descartes.",
+    "status_granted": "permitido",
+    "status_denied": "bloqueado",
+    "status_default": "no decidido",
+    "request_button": "Permitir notificaciones",
+    "toggle_on": "Activar",
+    "toggle_off": "Desactivar",
+    "toggle_on_label": "Notificaciones activas — se te avisará de alertas abiertos y resueltos.",
+    "toggle_off_label": "Notificaciones desactivadas — permiso concedido, actívalo para comenzar.",
+    "denied_hint": "Notificaciones bloqueadas en tu navegador. Ve a chrome://settings/content/notifications (o equivalente) y permite este sitio, luego recarga la página.",
+    "welcome_title": "Notificaciones de sCenter activas",
+    "welcome_body": "Se te avisará cuando un alerta se abra o se resuelva.",
+    "summary_title": "⚠️ Tienes alertas abiertos",
+    "summary_crit_one": "{{count}} crítico",
+    "summary_crit_other": "{{count}} críticos",
+    "summary_warn_one": "{{count}} aviso",
+    "summary_warn_other": "{{count}} avisos"
+  },
+  "alertRules": {
+    "title": "Reglas de alerta",
+    "subtitle": "Configura qué condiciones disparan alertas y ajusta los umbrales a tu estándar. Las reglas desactivadas no disparan.",
+    "loading": "cargando reglas…",
+    "enable": "Activar regla",
+    "disable": "Desactivar regla",
+    "customized": "personalizado",
+    "show_params": "configurar",
+    "hide_params": "ocultar",
+    "save": "Guardar",
+    "saving": "guardando…",
+    "reset_to_default": "Volver al default",
+    "reset_confirm": "¿Volver esta regla a los valores predeterminados (umbrales y estado activo)?",
+    "saved_toast": "{{rule}} — guardado en el workspace.",
+    "reset_toast": "{{rule}} — vuelta a los defaults.",
+    "save_failed": "Error al guardar: {{error}}"
+  },
+  "apikeys": {
+    "title": "Claves de API",
+    "subtitle": "Usa estas claves para integrar sCenter con sistemas externos vía la API pública.",
+    "docs_link": "Ver documentación de la API",
+    "create_title": "Crear nueva clave",
+    "field_name": "Nombre",
+    "placeholder_name": "ej.: Integración con Zapier",
+    "field_role": "Permiso",
+    "role_user": "Lectura (user)",
+    "role_admin": "Acceso total (admin)",
+    "field_expires": "Expira en (días)",
+    "placeholder_expires": "nunca",
+    "create_btn": "Crear clave",
+    "copy_now_title": "Cópiala ahora — esta clave no se mostrará de nuevo",
+    "copy_now_hint": "Guárdala en un lugar seguro (gestor de contraseñas, vault). Por seguridad solo guardamos el hash — si la pierdes, crea una nueva.",
+    "copy": "Copiar",
+    "copied": "¡Copiado!",
+    "dismiss": "Listo, ocultar",
+    "loading": "cargando…",
+    "empty": "aún no hay claves creadas",
+    "revoked_section": "Revocadas",
+    "revoke": "Revocar",
+    "confirm_revoke": "¿Revocar la clave \"{{name}}\"?\n\nLas integraciones que usan esta clave dejarán de funcionar de inmediato. No se puede deshacer.",
+    "created_at": "creada el {{date}}",
+    "last_used": "último uso {{date}}",
+    "expires_at": "expira el {{date}}",
+    "expired_tag": "expirada",
+    "revoked_tag": "revocada"
+  }
+}

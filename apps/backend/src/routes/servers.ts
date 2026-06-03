@@ -31,8 +31,45 @@ import { prisma } from '@/lib/prisma';
 import { cached, invalidate } from '@/lib/cache';
 import { eventBus } from '@/lib/eventBus';
 import { collectServer, probeVersion } from '@/lib/whm';
-import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
+import { ConflictError, HttpError, NotFoundError, ValidationError } from '@/lib/errors';
 import { generateAgentToken } from '@/routes/agent';
+import { workspaceId } from '@/lib/tenant';
+import {
+  enforceServerQuota,
+  requireFeature,
+} from '@/middlewares/requireFeature';
+import { getEntitlements, hasFeature } from '@/lib/entitlements';
+
+/**
+ * Map tool → feature code requerida. Tools omitidas (ping/list/tail/
+ * package_updates_refresh) caem no `agent.read` que o plano Free já tem.
+ * Quando criar tool nova, adicionar aqui se for paywall-worthy.
+ */
+const TOOL_FEATURE: Partial<Record<AgentToolName, string>> = {
+  run_shell: 'agent.shell',
+  cpanel_upgrade: 'cpanel.upgrade',
+  plesk_login: 'plesk.api',
+  package_apply_updates: 'agent.shell',
+  package_apply_one: 'agent.shell',
+  sec_fix_shadow_perms: 'security.read',
+  sec_fix_sudoers_perms: 'security.read',
+  sec_install_fail2ban: 'security.read',
+  sec_install_unattended_upgrades: 'security.read',
+  security_refresh: 'security.read',
+  sec_change_ssh_port: 'security.read',
+};
+import {
+  getLatestCpanelVersions,
+  findLatestInMajor,
+  type CpanelVersionMap,
+} from '@/lib/cpanelVersion';
+import {
+  ensureDefaultPingProbe,
+  isValidCron,
+  nextCronAfter,
+  toScheduledShellDTO,
+} from '@/lib/scheduledShell';
+import { pingHost } from '@/lib/icmpPing';
 
 const AGENT_ONLINE_THRESHOLD_MS = 3 * 60_000;
 
@@ -43,6 +80,15 @@ const SUPPORTED_TOOLS: AgentToolName[] = [
   'plesk_login',
   'package_updates_refresh',
   'package_apply_updates',
+  'package_apply_one',
+  'security_refresh',
+  'sec_change_ssh_port',
+  'sec_fix_shadow_perms',
+  'sec_fix_sudoers_perms',
+  'sec_install_fail2ban',
+  'sec_install_unattended_upgrades',
+  'cpanel_upgrade',
+  'run_shell',
 ];
 
 const router = Router();
@@ -60,6 +106,19 @@ const createServerSchema = z.object({
   insecureTLS: z.boolean().optional(),
 });
 
+// Edit do servidor — só campos "metadata" (label, hostname, group, port,
+// username, insecureTLS). apiToken NÃO entra aqui pra evitar UX confusa:
+// trocar token tem fluxo próprio (POST /:id/whm-credentials) com validação
+// `probeVersion` antes de gravar.
+const updateServerSchema = z.object({
+  label: z.string().min(1).max(80).optional(),
+  hostname: z.string().min(3).max(255).optional(),
+  group: z.string().max(80).nullable().optional(),
+  port: z.coerce.number().int().min(1).max(65535).nullable().optional(),
+  username: z.string().min(1).max(80).nullable().optional(),
+  insecureTLS: z.boolean().optional(),
+});
+
 const whmCredentialsSchema = z.object({
   port: z.coerce.number().int().min(1).max(65535).optional(),
   username: z.string().min(1).max(80).optional(),
@@ -69,6 +128,7 @@ const whmCredentialsSchema = z.object({
 
 interface DbServer {
   id: number;
+  publicId: string;
   label: string;
   hostname: string;
   // Nullable in the agent-first model — populated only when WHM credentials
@@ -133,6 +193,10 @@ interface DbSnapshot {
   diskstatsJson: string | null;
   mdadmJson: string | null;
   panelsJson: string | null;
+  rebootRequired: boolean;
+  rebootRequiredPkgsJson: string | null;
+  primaryIp: string | null;
+  securityJson: string | null;
   source: string;
 }
 
@@ -172,11 +236,44 @@ function pickFresherJson<T>(
   return parseJson<T>(raw ?? null, fallback);
 }
 
+/**
+ * Conta os statuses do último audit de segurança. Usado na tabela /servers
+ * pra mostrar "X vulneráveis · Y avisos" sem baixar o report completo —
+ * o report fica no detalhe do server.
+ *
+ * Robust contra JSON malformado: erro silencioso → null.
+ */
+function computeSecurityCounts(
+  securityJson: string | null,
+): { fail: number; warn: number; pass: number; unknown: number } | null {
+  if (!securityJson) return null;
+  try {
+    const data = JSON.parse(securityJson) as { checks?: Array<{ status?: string }> };
+    const checks = Array.isArray(data?.checks) ? data.checks : [];
+    const counts = { fail: 0, warn: 0, pass: 0, unknown: 0 };
+    for (const c of checks) {
+      const s = c?.status;
+      if (s === 'fail') counts.fail++;
+      else if (s === 'warn') counts.warn++;
+      else if (s === 'pass') counts.pass++;
+      else counts.unknown++;
+    }
+    return counts;
+  } catch {
+    return null;
+  }
+}
+
 // Merges the latest WHM snapshot with the latest agent snapshot. Cross-source
 // fields (WHM data) prefer whichever snapshot is fresher — agent now collects
 // it locally via whmapi1, the external collector is a fallback for servers
 // without an agent.
-function toServerDTO(s: DbServer, whmSnap: DbSnapshot | null, agentSnap: DbSnapshot | null): ServerDTO {
+function toServerDTO(
+  s: DbServer,
+  whmSnap: DbSnapshot | null,
+  agentSnap: DbSnapshot | null,
+  cpanelLatestMap: CpanelVersionMap = {},
+): ServerDTO {
   let latestSnapshot: ServerSnapshotDTO | null = null;
   if (whmSnap || agentSnap) {
     const latestT = Math.max(
@@ -193,6 +290,10 @@ function toServerDTO(s: DbServer, whmSnap: DbSnapshot | null, agentSnap: DbSnaps
       loadAvg5: pickFresher<number>(whmSnap, agentSnap, 'loadAvg5'),
       loadAvg15: pickFresher<number>(whmSnap, agentSnap, 'loadAvg15'),
       cpanelVersion: pickFresher<string>(whmSnap, agentSnap, 'cpanelVersion'),
+      latestCpanelVersion: findLatestInMajor(
+        pickFresher<string>(whmSnap, agentSnap, 'cpanelVersion'),
+        cpanelLatestMap,
+      ),
       accountsTotal: pickFresher<number>(whmSnap, agentSnap, 'accountsTotal'),
       diskUsedMB: pickFresher<number>(whmSnap, agentSnap, 'diskUsedMB'),
       bandwidthMB: pickFresher<number>(whmSnap, agentSnap, 'bandwidthMB'),
@@ -208,6 +309,12 @@ function toServerDTO(s: DbServer, whmSnap: DbSnapshot | null, agentSnap: DbSnaps
       resellers: pickFresherJson<Reseller[]>(whmSnap, agentSnap, 'resellersJson', []),
       mailQueueSize: pickFresher<number>(whmSnap, agentSnap, 'mailQueueSize'),
       dnsZones: pickFresherJson<DnsZone[]>(whmSnap, agentSnap, 'dnsZonesJson', []),
+      // Reboot pendente — só o agent reporta (WHM-only não tem como saber).
+      rebootRequired: agentSnap ? agentSnap.rebootRequired : null,
+      rebootRequiredPkgs: agentSnap?.rebootRequiredPkgsJson
+        ? (parseJson<string[]>(agentSnap.rebootRequiredPkgsJson, []) as string[])
+        : [],
+      primaryIp: agentSnap?.primaryIp ?? null,
       // OS-side from agent
       ramTotalKB: agentSnap?.ramTotalKB ?? null,
       ramUsedKB: agentSnap?.ramUsedKB ?? null,
@@ -230,6 +337,7 @@ function toServerDTO(s: DbServer, whmSnap: DbSnapshot | null, agentSnap: DbSnaps
       diskstats: parseJson<ServerDiskstat[]>(agentSnap?.diskstatsJson ?? null, []),
       mdadm: parseJson<ServerMdArray[]>(agentSnap?.mdadmJson ?? null, []),
       panels: parseJson<ServerDetectedPanel[]>(agentSnap?.panelsJson ?? null, []),
+      securityCounts: computeSecurityCounts(agentSnap?.securityJson ?? null),
       source,
     };
   }
@@ -262,7 +370,9 @@ function toServerDTO(s: DbServer, whmSnap: DbSnapshot | null, agentSnap: DbSnaps
   else mode = 'pending';
 
   return {
-    id: s.id,
+    // Expomos publicId (cuid) como `id` — o int interno fica escondido
+    // pra não vazar volume/ordem e pra simplificar a API pública.
+    id: s.publicId,
     label: s.label,
     hostname: s.hostname,
     port: s.port,
@@ -302,19 +412,42 @@ async function loadLatestSnapshots(serverId: number): Promise<{
 }
 
 // Mutations call this so cached reads see fresh data immediately. It clears
-// the per-server keys plus the list, which is all we cache today.
-export async function invalidateServerCache(serverId: number): Promise<void> {
-  await invalidate('servers:list', `server:${serverId}`);
+// a chave do workspace + a per-server. Cache keys são escopados pra evitar
+// cross-tenant leak.
+export async function invalidateServerCache(wid: number, serverId: number): Promise<void> {
+  await invalidate(`servers:list:w${wid}`, `server:w${wid}:${serverId}`);
 }
 
-router.get('/', async (_req: Request, res: Response, next: NextFunction) => {
+/**
+ * Helper: busca um server por publicId (cuid) checando se pertence ao
+ * workspace do caller. Centraliza o filtro pra rotas que pegam server
+ * por id. Lança 404 (mesmo erro de "não existe") quando o id existe
+ * mas é de outro tenant — não vaza existência cross-tenant.
+ *
+ * Retorna a row com `id` (int interno usado em FKs) e `publicId`.
+ */
+async function loadOwnedServer(req: Request, publicId: string) {
+  const wid = workspaceId(req);
+  const row = await prisma.server.findFirst({
+    where: { publicId, workspaceId: wid },
+  });
+  if (!row) throw new NotFoundError('servidor não encontrado');
+  return row;
+}
+
+router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const out = await cached('servers:list', 3, async () => {
-      const rows = await prisma.server.findMany({ orderBy: { createdAt: 'asc' } });
+    const wid = workspaceId(req);
+    const out = await cached(`servers:list:w${wid}`, 3, async () => {
+      const rows = await prisma.server.findMany({
+        where: { workspaceId: wid },
+        orderBy: { createdAt: 'asc' },
+      });
+      const cpanelLatestMap = await getLatestCpanelVersions();
       return Promise.all(
         rows.map(async (s) => {
           const { whm, agent } = await loadLatestSnapshots(s.id);
-          return toServerDTO(s, whm, agent);
+          return toServerDTO(s, whm, agent, cpanelLatestMap);
         }),
       );
     });
@@ -326,13 +459,14 @@ router.get('/', async (_req: Request, res: Response, next: NextFunction) => {
 
 router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id)) throw new ValidationError('id inválido');
-    const dto = await cached(`server:${id}`, 5, async () => {
-      const row = await prisma.server.findUnique({ where: { id } });
-      if (!row) throw new NotFoundError('servidor não encontrado');
-      const { whm, agent } = await loadLatestSnapshots(id);
-      return toServerDTO(row, whm, agent);
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const wid = workspaceId(req);
+    const dto = await cached(`server:w${wid}:${publicId}`, 5, async () => {
+      const row = await loadOwnedServer(req, publicId);
+      const { whm, agent } = await loadLatestSnapshots(row.id);
+      const cpanelLatestMap = await getLatestCpanelVersions();
+      return toServerDTO(row, whm, agent, cpanelLatestMap);
     });
     res.json(dto);
   } catch (err) {
@@ -340,7 +474,60 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
   }
 });
 
-router.post('/', async (req: Request, res: Response, next: NextFunction) => {
+/**
+ * Edit dos metadados do servidor (label, hostname, port, etc.). Não mexe
+ * em `apiToken` — pra rotacionar credenciais use POST `/:id/whm-credentials`
+ * (lá tem validação `probeVersion` antes de gravar).
+ *
+ * Atenção: trocar `hostname` ou `port` invalida o targeting do collector
+ * WHM externo (próxima coleta cai com erro se o host não responder).
+ * Token de WHM permanece — mas talvez precise ser revalidado. O UI avisa.
+ */
+router.patch('/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const parsed = updateServerSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (Object.keys(parsed.data).length === 0) {
+      throw new ValidationError('nenhum campo pra atualizar');
+    }
+    const row = await loadOwnedServer(req, publicId);
+
+    // Se hostname+port mudou, verifica colisão com outro servidor do MESMO
+    // workspace (constraint unique [workspaceId, hostname, port]).
+    const newHostname = parsed.data.hostname ?? row.hostname;
+    const newPort = parsed.data.port === undefined ? row.port : parsed.data.port;
+    if (newHostname !== row.hostname || newPort !== row.port) {
+      const conflict = await prisma.server.findFirst({
+        where: {
+          workspaceId: row.workspaceId,
+          hostname: newHostname,
+          port: newPort,
+          NOT: { id: row.id },
+        },
+      });
+      if (conflict) {
+        throw new ConflictError(
+          `já existe outro servidor com hostname=${newHostname}${newPort ? `:${newPort}` : ''} neste workspace`,
+        );
+      }
+    }
+
+    const updated = await prisma.server.update({
+      where: { id: row.id },
+      data: parsed.data,
+    });
+    await invalidateServerCache(row.workspaceId, row.id);
+    const { whm, agent } = await loadLatestSnapshots(updated.id);
+    const cpanelLatestMap = await getLatestCpanelVersions();
+    res.json(toServerDTO(updated, whm, agent, cpanelLatestMap));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/', enforceServerQuota, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = createServerSchema.safeParse(req.body);
     if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
@@ -367,10 +554,21 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
     }
 
     const agentToken = generateAgentToken();
+    const wid = workspaceId(req);
     let created;
     try {
       created = await prisma.server.create({
-        data: { label, hostname, port, username, apiToken, insecureTLS, group, agentToken },
+        data: {
+          workspaceId: wid,
+          label,
+          hostname,
+          port,
+          username,
+          apiToken,
+          insecureTLS,
+          group,
+          agentToken,
+        },
       });
     } catch (err) {
       if (err instanceof Error && err.message.includes('Unique constraint')) {
@@ -379,12 +577,24 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
       throw err;
     }
 
-    await invalidateServerCache(created.id);
+    await invalidateServerCache(wid, created.id);
     // Always register the repeatable tick — runCollection will skip the WHM
     // part if no credentials are on file yet.
     const { ensureRepeatableForServer, enqueueManualRefresh } = await import('@/jobs/queues');
     await ensureRepeatableForServer(created.id);
     if (hasWhm) void enqueueManualRefresh(created.id);
+    // Cria probe HTTP default — todo server aparece automaticamente na
+    // página /monitoring sem o user precisar configurar nada.
+    void ensureDefaultPingProbe({
+      id: created.id,
+      workspaceId: created.workspaceId,
+      hostname: created.hostname,
+    }).catch((err) =>
+      console.warn(
+        `[default-probe] falhou pra server ${created.id}:`,
+        err instanceof Error ? err.message : err,
+      ),
+    );
 
     res.status(201).json({
       ...toServerDTO(created, null, null),
@@ -400,13 +610,13 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 // persisting.
 router.post('/:id/whm-credentials', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id)) throw new ValidationError('id inválido');
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
     const parsed = whmCredentialsSchema.safeParse(req.body);
     if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
 
-    const server = await prisma.server.findUnique({ where: { id } });
-    if (!server) throw new NotFoundError('servidor não encontrado');
+    const server = await loadOwnedServer(req, publicId);
+    const id = server.id;
 
     const port = parsed.data.port ?? 2087;
     const username = parsed.data.username ?? 'root';
@@ -431,7 +641,7 @@ router.post('/:id/whm-credentials', async (req: Request, res: Response, next: Ne
       },
     });
 
-    await invalidateServerCache(id);
+    await invalidateServerCache(server.workspaceId, id);
     const { enqueueManualRefresh } = await import('@/jobs/queues');
     void enqueueManualRefresh(id);
     res.json({ ok: true });
@@ -442,15 +652,15 @@ router.post('/:id/whm-credentials', async (req: Request, res: Response, next: Ne
 
 router.delete('/:id/whm-credentials', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id)) throw new ValidationError('id inválido');
-    const row = await prisma.server.findUnique({ where: { id } });
-    if (!row) throw new NotFoundError('servidor não encontrado');
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const row = await loadOwnedServer(req, publicId);
+    const id = row.id;
     await prisma.server.update({
       where: { id },
       data: { apiToken: null, port: null, username: null },
     });
-    await invalidateServerCache(id);
+    await invalidateServerCache(row.workspaceId, id);
     res.status(204).end();
   } catch (err) {
     next(err);
@@ -463,10 +673,10 @@ router.delete('/:id/whm-credentials', async (req: Request, res: Response, next: 
 // /regenerate-agent-token.
 router.get('/:id/agent-token', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id)) throw new ValidationError('id inválido');
-    const row = await prisma.server.findUnique({ where: { id } });
-    if (!row) throw new NotFoundError('servidor não encontrado');
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const row = await loadOwnedServer(req, publicId);
+    const id = row.id;
     if (!row.agentToken) {
       // Should never happen for servers created after the agent feature
       // shipped, but if it does, mint one now so the user can install.
@@ -492,16 +702,16 @@ router.get('/:id/agent-token', async (req: Request, res: Response, next: NextFun
 
 router.post('/:id/regenerate-agent-token', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id)) throw new ValidationError('id inválido');
-    const row = await prisma.server.findUnique({ where: { id } });
-    if (!row) throw new NotFoundError('servidor não encontrado');
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const row = await loadOwnedServer(req, publicId);
+    const id = row.id;
     const agentToken = generateAgentToken();
     await prisma.server.update({
       where: { id },
       data: { agentToken, agentLastSeen: null, agentVersion: null },
     });
-    await invalidateServerCache(id);
+    await invalidateServerCache(row.workspaceId, id);
     res.json({ agentToken });
   } catch (err) {
     next(err);
@@ -511,6 +721,8 @@ router.post('/:id/regenerate-agent-token', async (req: Request, res: Response, n
 // Queue a tool call for the agent to pick up. Returns the task DTO so the
 // caller can poll /tasks/:id until it's done.
 const taskCreateSchema = z.object({
+  // Espelha SUPPORTED_TOOLS — quando adicionar tool nova, atualizar nos dois lugares.
+  // (TS garante a sincronia via AgentToolName.)
   tool: z.enum([
     'ping',
     'list_processes',
@@ -518,27 +730,79 @@ const taskCreateSchema = z.object({
     'plesk_login',
     'package_updates_refresh',
     'package_apply_updates',
+    'package_apply_one',
+    'sec_fix_shadow_perms',
+    'sec_fix_sudoers_perms',
+    'sec_install_fail2ban',
+    'sec_install_unattended_upgrades',
+    'cpanel_upgrade',
+    'run_shell',
   ]),
   params: z.record(z.unknown()).optional(),
 });
 
 router.post('/:id/tasks', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id)) throw new ValidationError('id inválido');
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
     const parsed = taskCreateSchema.safeParse(req.body);
     if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
     if (!SUPPORTED_TOOLS.includes(parsed.data.tool)) {
       throw new ValidationError(`tool não suportada: ${parsed.data.tool}`);
     }
-    const server = await prisma.server.findUnique({ where: { id } });
-    if (!server) throw new NotFoundError('servidor não encontrado');
+    // Paywall por tool — algumas só ficam liberadas no Pro ou em servers
+    // com addon cPanel/Plesk. Resolvemos serverId depois (pra reaproveitar
+    // o ownership check abaixo), então fazemos a feature-check com ID
+    // interno após `loadOwnedServer`.
+    // ...feita logo após resolver `server`.
+    // run_shell: valida + normaliza params antes de gravar.
+    //   - command obrigatório (1..8000 chars)
+    //   - timeoutSec opcional (1..7200, default 300)
+    //   - Convertemos command → commandB64 (base64 ASCII) pra o agent ler com
+    //     sed sem se preocupar com aspas/JSON-escape dentro do bash.
+    let normalizedParams = parsed.data.params ?? null;
+    if (parsed.data.tool === 'run_shell') {
+      const raw = normalizedParams as Record<string, unknown> | null;
+      const command = raw && typeof raw.command === 'string' ? raw.command : '';
+      if (!command.trim()) throw new ValidationError('command obrigatório');
+      if (command.length > 8000) throw new ValidationError('command excede 8000 caracteres');
+      let timeoutSec: number | undefined;
+      if (raw && raw.timeoutSec != null) {
+        const t = Number(raw.timeoutSec);
+        if (!Number.isFinite(t) || t < 1 || t > 7200) {
+          throw new ValidationError('timeoutSec deve estar entre 1 e 7200');
+        }
+        timeoutSec = Math.round(t);
+      }
+      normalizedParams = {
+        commandB64: Buffer.from(command, 'utf8').toString('base64'),
+        // Preserva o original em paramsJson pra UI conseguir mostrar
+        // o que foi rodado quando lê o histórico de tasks.
+        command,
+        ...(timeoutSec ? { timeoutSec } : {}),
+      };
+    }
+    const server = await loadOwnedServer(req, publicId);
+    const id = server.id;
+
+    const requiredFeature = TOOL_FEATURE[parsed.data.tool];
+    if (requiredFeature) {
+      const ent = await getEntitlements(server.workspaceId);
+      if (!hasFeature(ent, requiredFeature, id)) {
+        throw new HttpError(
+          402,
+          `Feature "${requiredFeature}" não está incluída no plano atual`,
+          { error: 'plan_required', code: requiredFeature, plan: ent.plan.code },
+        );
+      }
+    }
 
     const task = await prisma.agentTask.create({
       data: {
+        workspaceId: server.workspaceId,
         serverId: id,
         tool: parsed.data.tool,
-        paramsJson: parsed.data.params ? JSON.stringify(parsed.data.params) : null,
+        paramsJson: normalizedParams ? JSON.stringify(normalizedParams) : null,
       },
     });
     res.status(201).json(taskToDTO(task));
@@ -549,12 +813,15 @@ router.post('/:id/tasks', async (req: Request, res: Response, next: NextFunction
 
 router.get('/:id/tasks', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id)) throw new ValidationError('id inválido');
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const _ownCheck = await loadOwnedServer(req, publicId);
+    const id = _ownCheck.id;
+    const tool = typeof req.query.tool === 'string' ? req.query.tool : null;
     const tasks = await prisma.agentTask.findMany({
-      where: { serverId: id },
+      where: { serverId: id, workspaceId: workspaceId(req), ...(tool ? { tool } : {}) },
       orderBy: { createdAt: 'desc' },
-      take: 50,
+      take: tool ? 100 : 50,
     });
     res.json(tasks.map(taskToDTO));
   } catch (err) {
@@ -562,18 +829,110 @@ router.get('/:id/tasks', async (req: Request, res: Response, next: NextFunction)
   }
 });
 
+/**
+ * Lista as tasks NÃO terminais (pending/claimed) do servidor, opcionalmente
+ * filtrando por tool. Usado pelo UI pra detectar "tem cpanel_upgrade rolando
+ * em background" e mostrar um banner com link pra reabrir o terminal.
+ *
+ * Light & rápida — devolve só id/tool/status/createdAt/claimedAt; pra log
+ * completo o front faz GET /:id/tasks/:taskId sob demanda.
+ */
+router.get('/:id/active-tasks', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const tool = typeof req.query.tool === 'string' ? req.query.tool : null;
+    const server = await loadOwnedServer(req, publicId);
+    const where: Record<string, unknown> = {
+      serverId: server.id,
+      workspaceId: workspaceId(req),
+      status: { in: ['pending', 'claimed'] },
+    };
+    if (tool) where.tool = tool;
+    const rows = await prisma.agentTask.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      select: {
+        id: true,
+        tool: true,
+        status: true,
+        createdAt: true,
+        claimedAt: true,
+      },
+    });
+    res.json(
+      rows.map((r) => ({
+        id: r.id,
+        tool: r.tool,
+        status: r.status,
+        createdAt: r.createdAt.toISOString(),
+        claimedAt: r.claimedAt ? r.claimedAt.toISOString() : null,
+      })),
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/:id/tasks/:taskId', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const id = Number.parseInt(req.params.id ?? '', 10);
+    const publicId = (req.params.id ?? '').trim();
     const taskId = Number.parseInt(req.params.taskId ?? '', 10);
-    if (!Number.isFinite(id) || !Number.isFinite(taskId)) throw new ValidationError('id inválido');
-    const task = await prisma.agentTask.findFirst({ where: { id: taskId, serverId: id } });
+    if (!publicId || !Number.isFinite(taskId)) throw new ValidationError('id inválido');
+    const row = await loadOwnedServer(req, publicId);
+    const task = await prisma.agentTask.findFirst({
+      where: { id: taskId, serverId: row.id, workspaceId: workspaceId(req) },
+    });
     if (!task) throw new NotFoundError('task não encontrada');
     res.json(taskToDTO(task));
   } catch (err) {
     next(err);
   }
 });
+
+/**
+ * Cancela uma task — usado pra destravar tasks `claimed` que ficaram
+ * órfãs (ex.: cpanel_upgrade onde o upcp reiniciou serviços e derrubou
+ * o run_tool da bash do agent). Apenas tasks NÃO terminadas podem ser
+ * canceladas — done/failed/expired retornam 409.
+ *
+ * Importante: cancelar aqui só muda o estado no backend. O processo que
+ * estava rodando no servidor (se ainda estiver) continua até terminar
+ * sozinho. Use o Terminal tab pra inspecionar (`ps auxf | grep upcp`).
+ */
+router.post(
+  '/:id/tasks/:taskId/cancel',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const publicId = (req.params.id ?? '').trim();
+      const taskId = Number.parseInt(req.params.taskId ?? '', 10);
+      if (!publicId || !Number.isFinite(taskId)) throw new ValidationError('id inválido');
+      const row = await loadOwnedServer(req, publicId);
+      const task = await prisma.agentTask.findFirst({
+        where: { id: taskId, serverId: row.id, workspaceId: workspaceId(req) },
+      });
+      if (!task) throw new NotFoundError('task não encontrada');
+      if (task.status === 'done' || task.status === 'failed' || task.status === 'expired') {
+        throw new ConflictError(`task já em estado terminal: ${task.status}`);
+      }
+      const updated = await prisma.agentTask.update({
+        where: { id: task.id },
+        data: {
+          status: 'expired',
+          completedAt: new Date(),
+          ok: false,
+          error: task.error
+            ? `${task.error}\n[cancelado manualmente]`
+            : 'cancelado manualmente — task estava órfã (agent reiniciado durante a execução)',
+        },
+      });
+      res.json(taskToDTO(updated));
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 interface DbTask {
   id: number;
@@ -611,10 +970,10 @@ function taskToDTO(t: DbTask): AgentTaskDTO {
 
 router.post('/:id/refresh', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id)) throw new ValidationError('id inválido');
-    const row = await prisma.server.findUnique({ where: { id } });
-    if (!row) throw new NotFoundError('servidor não encontrado');
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const _ownCheck = await loadOwnedServer(req, publicId);
+    const id = _ownCheck.id;
     // Lazy-imported to avoid circular dependency: queues.ts imports
     // runCollection from this file.
     const { enqueueManualRefresh } = await import('@/jobs/queues');
@@ -733,10 +1092,10 @@ function bucketize(
 
 router.get('/:id/history', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id)) throw new ValidationError('id inválido');
-    const server = await prisma.server.findUnique({ where: { id } });
-    if (!server) throw new NotFoundError('servidor não encontrado');
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const _ownCheck = await loadOwnedServer(req, publicId);
+    const id = _ownCheck.id;
 
     // Time window: default 1h ending now. Cap at 7d to keep memory sane.
     const sinceMin = Math.min(
@@ -745,8 +1104,13 @@ router.get('/:id/history', async (req: Request, res: Response, next: NextFunctio
     );
     const sinceMs = Date.now() - sinceMin * 60_000;
     const untilMs = Date.now();
-    // Aim for ~120 buckets — readable line without aliasing.
-    const bucketSec = Math.max(30, Math.round(((untilMs - sinceMs) / 1000) / 120));
+    // Aim for ~120 buckets — readable line without aliasing. Mas o mínimo
+    // bate com o tick padrão do agent (60s) — senão buckets de 30s ficam
+    // intercalados com nulls (cada tick cai num bucket sim, outro não), e
+    // o LineChart frontend quebra a linha em segmentos de 1 ponto cada,
+    // que renderizam invisíveis (path "M x,y" sem L não desenha nada).
+    // Janela ≤ 1h → bucket = 60s = 60 pontos contínuos.
+    const bucketSec = Math.max(60, Math.round(((untilMs - sinceMs) / 1000) / 120));
 
     // Filter metrics from query, fall back to "all".
     const requested = (req.query.metrics as string | undefined)
@@ -790,12 +1154,13 @@ router.get('/:id/history', async (req: Request, res: Response, next: NextFunctio
 
 router.get('/:id/snapshot', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id)) throw new ValidationError('id inválido');
-    const row = await prisma.server.findUnique({ where: { id } });
-    if (!row) throw new NotFoundError('servidor não encontrado');
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const row = await loadOwnedServer(req, publicId);
+    const id = row.id;
     const { whm, agent } = await loadLatestSnapshots(id);
-    res.json(toServerDTO(row, whm, agent));
+    const cpanelLatestMap = await getLatestCpanelVersions();
+    res.json(toServerDTO(row, whm, agent, cpanelLatestMap));
   } catch (err) {
     next(err);
   }
@@ -806,10 +1171,10 @@ router.get('/:id/snapshot', async (req: Request, res: Response, next: NextFuncti
 // snapshot com o campo populado.
 router.get('/:id/package-updates', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id)) throw new ValidationError('id inválido');
-    const row = await prisma.server.findUnique({ where: { id } });
-    if (!row) throw new NotFoundError('servidor não encontrado');
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const _ownCheck = await loadOwnedServer(req, publicId);
+    const id = _ownCheck.id;
     const snap = await prisma.snapshot.findFirst({
       where: { serverId: id, source: 'agent', packageUpdatesJson: { not: null } },
       orderBy: { collectedAt: 'desc' },
@@ -832,12 +1197,12 @@ router.get('/:id/package-updates', async (req: Request, res: Response, next: Nex
 // Último relatório de segurança válido (não-null). Como o agent só preenche
 // `securityJson` a cada ~10min, o snapshot mais recente costuma estar vazio —
 // por isso buscamos o último snapshot agent com `securityJson` populado.
-router.get('/:id/security', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/:id/security', requireFeature('security.read', { serverParam: 'id' }), async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id)) throw new ValidationError('id inválido');
-    const row = await prisma.server.findUnique({ where: { id } });
-    if (!row) throw new NotFoundError('servidor não encontrado');
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const _ownCheck = await loadOwnedServer(req, publicId);
+    const id = _ownCheck.id;
     const snap = await prisma.snapshot.findFirst({
       where: { serverId: id, source: 'agent', securityJson: { not: null } },
       orderBy: { collectedAt: 'desc' },
@@ -858,14 +1223,87 @@ router.get('/:id/security', async (req: Request, res: Response, next: NextFuncti
   }
 });
 
+// Alertas ativos de um servidor específico. `includeResolved=1` traz
+// histórico recente (últimos 100).
+router.get('/:id/alerts', requireFeature('alerts.read', { serverParam: 'id' }), async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const row = await loadOwnedServer(req, publicId);
+    const includeResolved = req.query.includeResolved === '1';
+    const rows = await prisma.alert.findMany({
+      where: { serverId: row.id, ...(includeResolved ? {} : { resolvedAt: null }) },
+      orderBy: [{ resolvedAt: 'asc' }, { triggeredAt: 'desc' }],
+      take: includeResolved ? 100 : 50,
+      include: { server: { select: { label: true, publicId: true } } },
+    });
+    const { toAlertDTO } = await import('@/lib/alerts');
+    // Sem security.read (Free) → mascara detalhe dos alertas de segurança.
+    const ent = await getEntitlements(row.workspaceId);
+    const maskSecurity = !hasFeature(ent, 'security.read', row.id);
+    res.json(rows.map((r) => toAlertDTO(r, { maskSecurity })));
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Exclui um servidor *e tudo relacionado a ele*:
+ *   • DB: snapshots, alerts, tasks (cascade via FK onDelete)
+ *   • Fila: job repeatable do tick + jobs pendentes/ativos pra esse server
+ *   • Cache: chaves `server:N`, `whm:collect:N` e a lista
+ *   • SSE: dispara `server:deleted` pra todos os clientes refrescarem
+ *
+ * Idempotente — chamar 2x não erra (verifica existência antes).
+ */
 router.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id)) throw new ValidationError('id inválido');
-    await prisma.server.delete({ where: { id } });
-    const { removeRepeatableForServer } = await import('@/jobs/queues');
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+
+    // Confirma que existe E pertence ao workspace do caller antes de
+    // deletar. Sem o filtro um admin de outro tenant poderia derrubar
+    // servidores alheios.
+    const wid = workspaceId(req);
+    const existing = await prisma.server.findFirst({ where: { publicId, workspaceId: wid } });
+    if (!existing) {
+      res.status(204).end();
+      return;
+    }
+    const id = existing.id;
+
+    // 1) Limpa fila ANTES do delete: se um worker pegar um tick agora e tentar
+    //    coletar de um server que não existe mais, gera ruído nos logs.
+    const { collectionQueue, removeRepeatableForServer } = await import('@/jobs/queues');
     await removeRepeatableForServer(id);
-    await invalidateServerCache(id);
+    // Cancela qualquer job pendente/ativo desse server (manual refreshes, etc.)
+    const jobs = await collectionQueue.getJobs(['waiting', 'delayed', 'paused', 'active']);
+    for (const j of jobs) {
+      if ((j.data as { serverId?: number } | undefined)?.serverId === id) {
+        try {
+          await j.remove();
+        } catch {
+          // Job pode já ter sido pego por um worker — segue o baile.
+        }
+      }
+    }
+
+    // 2) DB: o cascade do Prisma cuida de Snapshot, AgentTask e Alert
+    //    (todos com `onDelete: Cascade` no schema).
+    await prisma.server.delete({ where: { id } });
+
+    // 3) Cache: invalida chaves diretas + o cache de coleta WHM
+    await invalidateServerCache(existing.workspaceId, id);
+    const { invalidate } = await import('@/lib/cache');
+    await invalidate(`whm:collect:${id}`);
+
+    // 4) SSE pros clientes conectados refrescarem a lista sozinhos
+    eventBus.emitEvent({
+      type: 'server:deleted',
+      serverId: id,
+      at: new Date().toISOString(),
+    });
+
     res.status(204).end();
   } catch (err) {
     next(err);
@@ -905,7 +1343,7 @@ export async function runCollection(serverId: number): Promise<CollectionRunResu
       where: { id: serverId },
       data: { lastCheckedAt: new Date(), lastError },
     });
-    await invalidateServerCache(serverId);
+    await invalidateServerCache(s.workspaceId, serverId);
     return { errors: [lastError] };
   }
 
@@ -915,6 +1353,7 @@ export async function runCollection(serverId: number): Promise<CollectionRunResu
   await prisma.$transaction([
     prisma.snapshot.create({
       data: {
+        workspaceId: s.workspaceId,
         serverId,
         source: 'whm',
         hostname: result.snapshot.hostname,
@@ -947,7 +1386,7 @@ export async function runCollection(serverId: number): Promise<CollectionRunResu
     }),
   ]);
 
-  await invalidateServerCache(serverId);
+  await invalidateServerCache(s.workspaceId, serverId);
   eventBus.emitEvent({
     type: 'snapshot:created',
     serverId,
@@ -956,5 +1395,706 @@ export async function runCollection(serverId: number): Promise<CollectionRunResu
   });
   return { errors: collectionErrors };
 }
+
+// ── Scheduled shell tasks (cron gerenciado pelo sCenter) ─────────────────
+
+const scheduledCreateSchema = z.object({
+  name: z.string().min(1).max(120),
+  command: z.string().min(1).max(8000),
+  cronExpr: z.string().min(3).max(120),
+  timeoutSec: z.coerce.number().int().min(1).max(7200).optional(),
+  enabled: z.boolean().optional(),
+});
+
+const scheduledUpdateSchema = z.object({
+  name: z.string().min(1).max(120).optional(),
+  command: z.string().min(1).max(8000).optional(),
+  cronExpr: z.string().min(3).max(120).optional(),
+  timeoutSec: z.coerce.number().int().min(1).max(7200).optional(),
+  enabled: z.boolean().optional(),
+});
+
+// Toda a família scheduled-shell/* exige a feature `agent.shell.schedule`.
+router.use(
+  '/:id/scheduled-shell',
+  requireFeature('agent.shell.schedule', { serverParam: 'id' }),
+);
+
+router.get('/:id/scheduled-shell', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const server = await loadOwnedServer(req, publicId);
+    const rows = await prisma.scheduledShellTask.findMany({
+      where: { serverId: server.id, workspaceId: server.workspaceId },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json(
+      rows.map((r) =>
+        toScheduledShellDTO({
+          publicId: r.publicId,
+          serverPublicId: server.publicId,
+          serverLabel: server.label,
+          name: r.name,
+          command: r.command,
+          timeoutSec: r.timeoutSec,
+          cronExpr: r.cronExpr,
+          enabled: r.enabled,
+          nextRunAt: r.nextRunAt,
+          lastRunAt: r.lastRunAt,
+          lastTaskId: r.lastTaskId,
+          lastOk: r.lastOk,
+          createdAt: r.createdAt,
+          updatedAt: r.updatedAt,
+        }),
+      ),
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/:id/scheduled-shell', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const parsed = scheduledCreateSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!isValidCron(parsed.data.cronExpr)) {
+      throw new ValidationError(`cronExpr inválido: ${parsed.data.cronExpr}`);
+    }
+    const server = await loadOwnedServer(req, publicId);
+    const nextRunAt = nextCronAfter(parsed.data.cronExpr);
+    const created = await prisma.scheduledShellTask.create({
+      data: {
+        workspaceId: server.workspaceId,
+        serverId: server.id,
+        name: parsed.data.name,
+        command: parsed.data.command,
+        cronExpr: parsed.data.cronExpr,
+        timeoutSec: parsed.data.timeoutSec ?? 300,
+        enabled: parsed.data.enabled ?? true,
+        nextRunAt,
+      },
+    });
+    res.status(201).json(
+      toScheduledShellDTO({
+        publicId: created.publicId,
+        serverPublicId: server.publicId,
+        serverLabel: server.label,
+        name: created.name,
+        command: created.command,
+        timeoutSec: created.timeoutSec,
+        cronExpr: created.cronExpr,
+        enabled: created.enabled,
+        nextRunAt: created.nextRunAt,
+        lastRunAt: created.lastRunAt,
+        lastTaskId: created.lastTaskId,
+        lastOk: created.lastOk,
+        createdAt: created.createdAt,
+        updatedAt: created.updatedAt,
+      }),
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch(
+  '/:id/scheduled-shell/:scheduledId',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const publicId = (req.params.id ?? '').trim();
+      const scheduledPublicId = (req.params.scheduledId ?? '').trim();
+      if (!publicId || !scheduledPublicId) throw new ValidationError('id inválido');
+      const parsed = scheduledUpdateSchema.safeParse(req.body);
+      if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+      if (parsed.data.cronExpr && !isValidCron(parsed.data.cronExpr)) {
+        throw new ValidationError(`cronExpr inválido: ${parsed.data.cronExpr}`);
+      }
+      const server = await loadOwnedServer(req, publicId);
+      const existing = await prisma.scheduledShellTask.findFirst({
+        where: { publicId: scheduledPublicId, serverId: server.id, workspaceId: server.workspaceId },
+      });
+      if (!existing) throw new NotFoundError('agendamento');
+
+      const data: Record<string, unknown> = {};
+      if (parsed.data.name !== undefined) data.name = parsed.data.name;
+      if (parsed.data.command !== undefined) data.command = parsed.data.command;
+      if (parsed.data.timeoutSec !== undefined) data.timeoutSec = parsed.data.timeoutSec;
+      if (parsed.data.enabled !== undefined) data.enabled = parsed.data.enabled;
+      if (parsed.data.cronExpr !== undefined) {
+        data.cronExpr = parsed.data.cronExpr;
+        // Recalcula nextRunAt sempre que o cron muda — assim user vê o efeito
+        // imediato sem ter que esperar o próximo tick.
+        data.nextRunAt = nextCronAfter(parsed.data.cronExpr);
+      }
+
+      const updated = await prisma.scheduledShellTask.update({
+        where: { id: existing.id },
+        data,
+      });
+      res.json(
+        toScheduledShellDTO({
+          publicId: updated.publicId,
+          serverPublicId: server.publicId,
+          serverLabel: server.label,
+          name: updated.name,
+          command: updated.command,
+          timeoutSec: updated.timeoutSec,
+          cronExpr: updated.cronExpr,
+          enabled: updated.enabled,
+          nextRunAt: updated.nextRunAt,
+          lastRunAt: updated.lastRunAt,
+          lastTaskId: updated.lastTaskId,
+          lastOk: updated.lastOk,
+          createdAt: updated.createdAt,
+          updatedAt: updated.updatedAt,
+        }),
+      );
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+router.delete(
+  '/:id/scheduled-shell/:scheduledId',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const publicId = (req.params.id ?? '').trim();
+      const scheduledPublicId = (req.params.scheduledId ?? '').trim();
+      if (!publicId || !scheduledPublicId) throw new ValidationError('id inválido');
+      const server = await loadOwnedServer(req, publicId);
+      const existing = await prisma.scheduledShellTask.findFirst({
+        where: { publicId: scheduledPublicId, serverId: server.id, workspaceId: server.workspaceId },
+      });
+      if (!existing) throw new NotFoundError('agendamento');
+      await prisma.scheduledShellTask.delete({ where: { id: existing.id } });
+      res.status(204).end();
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+/**
+ * Dispara um agendamento NOW — enfileira a AgentTask sem esperar o tick.
+ * Não muda o `nextRunAt` (a rotação automática segue independente).
+ */
+router.post(
+  '/:id/scheduled-shell/:scheduledId/run-now',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const publicId = (req.params.id ?? '').trim();
+      const scheduledPublicId = (req.params.scheduledId ?? '').trim();
+      if (!publicId || !scheduledPublicId) throw new ValidationError('id inválido');
+      const server = await loadOwnedServer(req, publicId);
+      const sched = await prisma.scheduledShellTask.findFirst({
+        where: { publicId: scheduledPublicId, serverId: server.id, workspaceId: server.workspaceId },
+      });
+      if (!sched) throw new NotFoundError('agendamento');
+
+      const commandB64 = Buffer.from(sched.command, 'utf8').toString('base64');
+      const task = await prisma.agentTask.create({
+        data: {
+          workspaceId: server.workspaceId,
+          serverId: server.id,
+          tool: 'run_shell',
+          paramsJson: JSON.stringify({
+            commandB64,
+            command: sched.command,
+            timeoutSec: sched.timeoutSec,
+            scheduledTaskId: sched.publicId,
+            scheduledTaskName: sched.name,
+            manualTrigger: true,
+          }),
+        },
+      });
+      await prisma.scheduledShellTask.update({
+        where: { id: sched.id },
+        data: { lastRunAt: new Date(), lastTaskId: task.id, lastOk: null },
+      });
+      res.status(201).json(taskToDTO(task));
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+/**
+ * Ping ICMP ad-hoc — dispara 3 pacotes do backend pro hostname/IP do
+ * servidor e devolve latência média + loss%. Target opcional via query:
+ *   ?target=<ip|hostname>  → pinga isso em vez do hostname registrado
+ *
+ * Resposta no formato `ProxyTestResult` pra compat com a UI atual (campos
+ * `latencyMs` + `status` reusados como ms + lossPct×100; `observedRemoteIp`
+ * fica null — ICMP não tem "IP visto pelo destino").
+ */
+router.post(
+  '/:id/proxy-probe',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const publicId = (req.params.id ?? '').trim();
+      if (!publicId) throw new ValidationError('id inválido');
+      const server = await loadOwnedServer(req, publicId);
+      const target =
+        typeof req.query.target === 'string' ? req.query.target.trim() : server.hostname;
+      if (!target) throw new ValidationError('target vazio');
+      const result = await pingHost(target, { timeoutSec: 8 });
+      res.json({
+        ok: result.ok,
+        latencyMs: result.latencyMs != null ? Math.round(result.latencyMs) : null,
+        status: Math.round(result.lossPct * 100),
+        observedRemoteIp: null,
+        error: result.error,
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+// ── Scheduled proxy probes (ping HTTP via proxy) ─────────────────────────
+
+// Validação de `target` é específica por kind:
+//   - icmp/tcp/dns/ssl_expiry: hostname/IP (charset seguro)
+//   - http:                    URL completa (http/https)
+// Pra simplificar o zod, aceitamos qualquer string aqui e validamos
+// per-kind no helper `validateProbePayload` abaixo.
+const probeKindSchema = z.enum(['icmp', 'http', 'tcp', 'dns', 'ssl_expiry']);
+
+const probeCreateSchema = z.object({
+  name: z.string().min(1).max(120).optional(),
+  kind: probeKindSchema.optional(),
+  target: z.string().min(1).max(500).optional(),
+  /** Config type-specific. Schema validado por kind em validateProbePayload. */
+  params: z.record(z.string(), z.unknown()).optional(),
+  timeoutSec: z.coerce.number().int().min(1).max(60).optional(),
+  cronExpr: z.string().min(3).max(120),
+  enabled: z.boolean().optional(),
+});
+
+const probeUpdateSchema = z.object({
+  name: z.string().min(1).max(120).optional(),
+  kind: probeKindSchema.optional(),
+  target: z.string().min(1).max(500).optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
+  timeoutSec: z.coerce.number().int().min(1).max(60).optional(),
+  cronExpr: z.string().min(3).max(120).optional(),
+  enabled: z.boolean().optional(),
+});
+
+const HOSTNAME_RE = /^[a-zA-Z0-9._:\-]+$/;
+
+/**
+ * Valida e normaliza o par (kind, target, params) ANTES de gravar.
+ * Retorna `{ target, paramsJson }` prontos pra Prisma — paramsJson é
+ * string serializada (ou null quando o kind não usa params).
+ *
+ * Throws ValidationError com mensagem clara quando o input não bate.
+ */
+function validateProbePayload(
+  kind: 'icmp' | 'http' | 'tcp' | 'dns' | 'ssl_expiry',
+  target: string,
+  params: Record<string, unknown> | undefined,
+): { target: string; paramsJson: string | null } {
+  const trimmed = target.trim();
+  if (!trimmed) throw new ValidationError('target vazio');
+  switch (kind) {
+    case 'icmp':
+      if (!HOSTNAME_RE.test(trimmed)) {
+        throw new ValidationError('target inválido (use IP ou hostname pra ICMP)');
+      }
+      return { target: trimmed, paramsJson: null };
+    case 'http': {
+      try {
+        const u = new URL(trimmed);
+        if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+          throw new Error('protocolo deve ser http ou https');
+        }
+      } catch (err) {
+        throw new ValidationError(
+          `target inválido pra http — esperado URL completa (https://host/path): ${err instanceof Error ? err.message : String(err)}`,
+        );
+      }
+      const p = params ?? {};
+      const expectedStatuses = Array.isArray(p.expectedStatuses)
+        ? (p.expectedStatuses as unknown[]).filter((s): s is number => typeof s === 'number' && s >= 100 && s <= 599)
+        : undefined;
+      const expectStringMatch =
+        typeof p.expectStringMatch === 'string' && p.expectStringMatch.length > 0
+          ? (p.expectStringMatch as string).slice(0, 500)
+          : undefined;
+      const method = p.method === 'HEAD' ? 'HEAD' : 'GET';
+      const followRedirects = p.followRedirects !== false;
+      return {
+        target: trimmed,
+        paramsJson: JSON.stringify({ expectedStatuses, expectStringMatch, method, followRedirects }),
+      };
+    }
+    case 'tcp': {
+      if (!HOSTNAME_RE.test(trimmed)) {
+        throw new ValidationError('target inválido (use IP ou hostname pra TCP)');
+      }
+      const port = typeof params?.port === 'number' ? params.port : NaN;
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        throw new ValidationError('tcp: port inválido (1-65535)');
+      }
+      return { target: trimmed, paramsJson: JSON.stringify({ port }) };
+    }
+    case 'dns': {
+      if (!HOSTNAME_RE.test(trimmed)) {
+        throw new ValidationError('target inválido (use hostname pra DNS)');
+      }
+      const allowed = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS'] as const;
+      const recordType = (params?.recordType as string) ?? 'A';
+      if (!(allowed as readonly string[]).includes(recordType)) {
+        throw new ValidationError(`dns: recordType inválido (${allowed.join('/')})`);
+      }
+      const expectedValue =
+        typeof params?.expectedValue === 'string' && (params.expectedValue as string).length > 0
+          ? (params.expectedValue as string).slice(0, 255)
+          : undefined;
+      const resolver =
+        typeof params?.resolver === 'string' && HOSTNAME_RE.test(params.resolver as string)
+          ? (params.resolver as string)
+          : undefined;
+      return {
+        target: trimmed,
+        paramsJson: JSON.stringify({ recordType, expectedValue, resolver }),
+      };
+    }
+    case 'ssl_expiry': {
+      if (!HOSTNAME_RE.test(trimmed)) {
+        throw new ValidationError('target inválido (use hostname pra SSL)');
+      }
+      const port = typeof params?.port === 'number' && Number.isInteger(params.port)
+        ? (params.port as number)
+        : 443;
+      if (port < 1 || port > 65535) {
+        throw new ValidationError('ssl_expiry: port inválido (1-65535)');
+      }
+      const warnDaysBeforeExpiry =
+        typeof params?.warnDaysBeforeExpiry === 'number' && (params.warnDaysBeforeExpiry as number) >= 1
+          ? Math.min(180, Math.floor(params.warnDaysBeforeExpiry as number))
+          : 14;
+      const serverName =
+        typeof params?.serverName === 'string' && HOSTNAME_RE.test(params.serverName as string)
+          ? (params.serverName as string)
+          : undefined;
+      return {
+        target: trimmed,
+        paramsJson: JSON.stringify({ port, warnDaysBeforeExpiry, serverName }),
+      };
+    }
+  }
+}
+
+function toProxyProbeDTO(
+  p: {
+    publicId: string;
+    name: string;
+    kind: string;
+    target: string;
+    paramsJson: string | null;
+    timeoutSec: number;
+    cronExpr: string;
+    enabled: boolean;
+    nextRunAt: Date;
+    lastRunAt: Date | null;
+    lastLatencyMs: number | null;
+    lastStatus: number | null;
+    lastOk: boolean | null;
+    lastError: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+  },
+  serverPublicId: string,
+  serverLabel: string,
+) {
+  let params: Record<string, unknown> | null = null;
+  if (p.paramsJson) {
+    try {
+      params = JSON.parse(p.paramsJson) as Record<string, unknown>;
+    } catch {
+      params = null;
+    }
+  }
+  return {
+    id: p.publicId,
+    serverId: serverPublicId,
+    serverLabel,
+    name: p.name,
+    kind: p.kind,
+    target: p.target,
+    params,
+    timeoutSec: p.timeoutSec,
+    cronExpr: p.cronExpr,
+    enabled: p.enabled,
+    nextRunAt: p.nextRunAt.toISOString(),
+    lastRunAt: p.lastRunAt ? p.lastRunAt.toISOString() : null,
+    lastLatencyMs: p.lastLatencyMs,
+    lastStatus: p.lastStatus,
+    lastOk: p.lastOk,
+    lastError: p.lastError,
+    createdAt: p.createdAt.toISOString(),
+    updatedAt: p.updatedAt.toISOString(),
+  };
+}
+
+// Família scheduled-probes/* exige `monitoring.probes`.
+router.use(
+  '/:id/scheduled-probes',
+  requireFeature('monitoring.probes', { serverParam: 'id' }),
+);
+
+router.get('/:id/scheduled-probes', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const server = await loadOwnedServer(req, publicId);
+    const rows = await prisma.scheduledProxyProbe.findMany({
+      where: { serverId: server.id, workspaceId: server.workspaceId },
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json(rows.map((r) => toProxyProbeDTO(r, server.publicId, server.label)));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/:id/scheduled-probes', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const parsed = probeCreateSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!isValidCron(parsed.data.cronExpr)) {
+      throw new ValidationError(`cronExpr inválido: ${parsed.data.cronExpr}`);
+    }
+    const server = await loadOwnedServer(req, publicId);
+    const kind = parsed.data.kind ?? 'icmp';
+    // Default target depende do kind: ICMP/TCP/DNS/SSL usam hostname cru;
+    // HTTP exige URL completa (sem default sensato — exige input).
+    const rawTarget =
+      parsed.data.target ?? (kind === 'http' ? `https://${server.hostname}` : server.hostname);
+    const { target, paramsJson } = validateProbePayload(kind, rawTarget, parsed.data.params);
+    const nextRunAt = nextCronAfter(parsed.data.cronExpr);
+    const defaultNameByKind: Record<string, string> = {
+      icmp: 'Ping (ICMP)',
+      http: 'HTTP check',
+      tcp: 'TCP check',
+      dns: 'DNS check',
+      ssl_expiry: 'SSL expiry',
+    };
+    const created = await prisma.scheduledProxyProbe.create({
+      data: {
+        workspaceId: server.workspaceId,
+        serverId: server.id,
+        name: parsed.data.name ?? defaultNameByKind[kind] ?? 'Probe',
+        kind,
+        target,
+        paramsJson,
+        timeoutSec: parsed.data.timeoutSec ?? 8,
+        cronExpr: parsed.data.cronExpr,
+        enabled: parsed.data.enabled ?? true,
+        nextRunAt,
+      },
+    });
+    res.status(201).json(toProxyProbeDTO(created, server.publicId, server.label));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch(
+  '/:id/scheduled-probes/:probeId',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const publicId = (req.params.id ?? '').trim();
+      const probePublicId = (req.params.probeId ?? '').trim();
+      if (!publicId || !probePublicId) throw new ValidationError('id inválido');
+      const parsed = probeUpdateSchema.safeParse(req.body);
+      if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+      if (parsed.data.cronExpr && !isValidCron(parsed.data.cronExpr)) {
+        throw new ValidationError(`cronExpr inválido: ${parsed.data.cronExpr}`);
+      }
+      const server = await loadOwnedServer(req, publicId);
+      const existing = await prisma.scheduledProxyProbe.findFirst({
+        where: { publicId: probePublicId, serverId: server.id, workspaceId: server.workspaceId },
+      });
+      if (!existing) throw new NotFoundError('probe');
+      const data: Record<string, unknown> = {};
+      if (parsed.data.name !== undefined) data.name = parsed.data.name;
+      if (parsed.data.timeoutSec !== undefined) data.timeoutSec = parsed.data.timeoutSec;
+      if (parsed.data.enabled !== undefined) data.enabled = parsed.data.enabled;
+      if (parsed.data.cronExpr !== undefined) {
+        data.cronExpr = parsed.data.cronExpr;
+        data.nextRunAt = nextCronAfter(parsed.data.cronExpr);
+      }
+      // Quando o user troca kind/target/params, revalidamos tudo junto —
+      // params são interdependentes do kind, então mexer em qualquer um
+      // exige re-validar o conjunto.
+      if (
+        parsed.data.kind !== undefined ||
+        parsed.data.target !== undefined ||
+        parsed.data.params !== undefined
+      ) {
+        const nextKind = (parsed.data.kind ?? existing.kind) as
+          | 'icmp' | 'http' | 'tcp' | 'dns' | 'ssl_expiry';
+        const nextTarget = parsed.data.target ?? existing.target;
+        let nextParams: Record<string, unknown> | undefined = parsed.data.params;
+        if (nextParams === undefined && existing.paramsJson) {
+          try {
+            nextParams = JSON.parse(existing.paramsJson) as Record<string, unknown>;
+          } catch {
+            nextParams = undefined;
+          }
+        }
+        const validated = validateProbePayload(nextKind, nextTarget, nextParams);
+        data.kind = nextKind;
+        data.target = validated.target;
+        data.paramsJson = validated.paramsJson;
+      }
+      const updated = await prisma.scheduledProxyProbe.update({
+        where: { id: existing.id },
+        data,
+      });
+      res.json(toProxyProbeDTO(updated, server.publicId, server.label));
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+router.delete(
+  '/:id/scheduled-probes/:probeId',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const publicId = (req.params.id ?? '').trim();
+      const probePublicId = (req.params.probeId ?? '').trim();
+      if (!publicId || !probePublicId) throw new ValidationError('id inválido');
+      const server = await loadOwnedServer(req, publicId);
+      const existing = await prisma.scheduledProxyProbe.findFirst({
+        where: { publicId: probePublicId, serverId: server.id, workspaceId: server.workspaceId },
+      });
+      if (!existing) throw new NotFoundError('probe');
+      await prisma.scheduledProxyProbe.delete({ where: { id: existing.id } });
+      res.status(204).end();
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+/** Dispara um probe NOW e grava o resultado. */
+router.post(
+  '/:id/scheduled-probes/:probeId/run-now',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const publicId = (req.params.id ?? '').trim();
+      const probePublicId = (req.params.probeId ?? '').trim();
+      if (!publicId || !probePublicId) throw new ValidationError('id inválido');
+      const server = await loadOwnedServer(req, publicId);
+      const probe = await prisma.scheduledProxyProbe.findFirst({
+        where: { publicId: probePublicId, serverId: server.id, workspaceId: server.workspaceId },
+      });
+      if (!probe) throw new NotFoundError('probe');
+      // Ping ICMP. `target` pode vir como URL legacy — extrai host.
+      const host = probe.target.replace(/^https?:\/\//i, '').split('/')[0]!.split(':')[0]!;
+      const result = await pingHost(host, { timeoutSec: probe.timeoutSec });
+      const latencyMs = result.latencyMs != null ? Math.round(result.latencyMs) : null;
+      const statusEncoded = Math.round(result.lossPct * 100);
+      const now = new Date();
+      await prisma.$transaction([
+        prisma.proxyProbeResult.create({
+          data: {
+            probeId: probe.id,
+            workspaceId: probe.workspaceId,
+            serverId: probe.serverId,
+            at: now,
+            ok: result.ok,
+            latencyMs,
+            status: statusEncoded,
+            observedRemoteIp: null,
+            error: result.error,
+          },
+        }),
+        prisma.scheduledProxyProbe.update({
+          where: { id: probe.id },
+          data: {
+            lastRunAt: now,
+            lastLatencyMs: latencyMs,
+            lastStatus: statusEncoded,
+            lastOk: result.ok,
+            lastError: result.error,
+          },
+        }),
+      ]);
+      res.json({
+        ok: result.ok,
+        latencyMs,
+        status: statusEncoded,
+        observedRemoteIp: null,
+        error: result.error,
+      });
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+/**
+ * Histórico de resultados — pontos pro gráfico de latência. Default
+ * últimos 200 (≈3h@1min) ordenados crescente pra plottar direto.
+ * `?sinceMin=N` filtra por janela.
+ */
+router.get(
+  '/:id/scheduled-probes/:probeId/results',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const publicId = (req.params.id ?? '').trim();
+      const probePublicId = (req.params.probeId ?? '').trim();
+      if (!publicId || !probePublicId) throw new ValidationError('id inválido');
+      const server = await loadOwnedServer(req, publicId);
+      const probe = await prisma.scheduledProxyProbe.findFirst({
+        where: { publicId: probePublicId, serverId: server.id, workspaceId: server.workspaceId },
+        select: { id: true },
+      });
+      if (!probe) throw new NotFoundError('probe');
+      const sinceMin = req.query.sinceMin ? Number(req.query.sinceMin) : null;
+      const where: Record<string, unknown> = { probeId: probe.id };
+      if (sinceMin && Number.isFinite(sinceMin) && sinceMin > 0) {
+        where.at = { gte: new Date(Date.now() - sinceMin * 60_000) };
+      }
+      const rows = await prisma.proxyProbeResult.findMany({
+        where,
+        orderBy: { at: 'asc' },
+        take: 1000,
+        select: {
+          at: true,
+          ok: true,
+          latencyMs: true,
+          status: true,
+          observedRemoteIp: true,
+          error: true,
+        },
+      });
+      res.json(
+        rows.map((r) => ({
+          at: r.at.toISOString(),
+          ok: r.ok,
+          latencyMs: r.latencyMs,
+          status: r.status,
+          observedRemoteIp: r.observedRemoteIp,
+          error: r.error,
+        })),
+      );
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 export default router;

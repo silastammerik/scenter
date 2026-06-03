@@ -1,0 +1,94 @@
+{
+  "app": {
+    "name": "sCenter",
+    "tagline": "Central dashboard for cPanel & Plesk servers"
+  },
+  "feature_locked": {
+    "title": "This is a higher-plan feature",
+    "body": "This feature isn't included in your current plan. Upgrade to unlock it.",
+    "upgrade": "Upgrade plan",
+    "by_feature": {
+      "security.read": {
+        "title": "Your security deserves attention",
+        "body": "There are hardening issues and vulnerabilities (CVEs) on this environment you're not tracking. Upgrade and keep your servers protected."
+      },
+      "backups.read": {
+        "title": "Don't find a broken backup too late",
+        "body": "Without the consolidated view, a failed backup can go unnoticed until you need to restore. Upgrade and track every server in one place."
+      },
+      "monitoring.probes": {
+        "title": "Know the moment something goes down",
+        "body": "Monitor availability and latency (HTTP/TCP/DNS/SSL expiry) and get alerted before your customers do. Upgrade to turn on probes."
+      },
+      "autoupdate": {
+        "title": "Stay protected on autopilot",
+        "body": "Let sCenter apply security fixes automatically, in the window you choose — no need to remember. Upgrade to enable auto-update."
+      },
+      "agent.shell": {
+        "title": "Run commands right on the server",
+        "body": "Run shell commands from the web — ad-hoc or scheduled — without opening SSH by hand. Upgrade to unlock the terminal."
+      }
+    }
+  },
+  "actions": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "refresh": "Refresh",
+    "delete": "Delete",
+    "edit": "Edit",
+    "close": "Close",
+    "back": "Back",
+    "next": "Next",
+    "previous": "Previous",
+    "confirm": "Confirm",
+    "apply": "Apply",
+    "copy": "Copy",
+    "copied": "Copied"
+  },
+  "common": {
+    "loading": "Loading…",
+    "loadingShort": "Loading",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "error": "Error",
+    "ok": "OK",
+    "yes": "Yes",
+    "no": "No",
+    "empty": "—",
+    "search": "Search",
+    "filter": "Filter",
+    "all": "All"
+  },
+  "language": {
+    "label": "Language",
+    "switcher": "Change language"
+  },
+  "install": {
+    "loading": "loading…",
+    "form_invalid": "Fill in the server name and hostname",
+    "approve_failed": "Approval failed: {{error}}",
+    "approved_toast": "{{label}} added ✓",
+    "signin_required_title": "Confirm the agent install",
+    "signin_required_body": "A server is waiting for your approval (code {{code}}). Create an account or sign in to finish.",
+    "cta_signup": "Create account",
+    "cta_login": "I have an account · Sign in",
+    "return_hint": "You'll come back here after signing in.",
+    "not_found_title": "Code not found",
+    "not_found_body": "This code doesn't exist or has been consumed. Run the curl again on your server to get a new code.",
+    "expired_title": "Code expired",
+    "expired_body": "The code passed 10 min without approval. Run the curl again on your server.",
+    "already_approved_title": "Already approved",
+    "already_approved_body": "This code has already been used to add a server. Open the dashboard to see it.",
+    "confirm_title": "Add this server",
+    "confirm_body": "Confirm the data below. You can edit the name and hostname before confirming.",
+    "field_label": "Name (label)",
+    "field_hostname": "Hostname",
+    "field_group": "Group (optional)",
+    "field_group_placeholder": "production, staging, clients…",
+    "cta_confirm": "Confirm and add",
+    "submitting": "Adding…",
+    "success_title": "Server added",
+    "success_body": "The agent finished installing and is already sending data. Open the server to see it.",
+    "success_cta": "Open server"
+  }
+}

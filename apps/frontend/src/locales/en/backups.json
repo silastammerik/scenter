@@ -1,0 +1,57 @@
+{
+  "header": {
+    "title": "Backups",
+    "subtitle": "Consolidated matrix · cPanel (Plesk and external coming soon)",
+    "range_7": "last 7 days",
+    "range_14": "last 14 days",
+    "range_30": "last 30 days",
+    "refresh": "Refresh"
+  },
+  "kpi": {
+    "servers": "Servers",
+    "with_backup": "With backup",
+    "last_ok": "Last ok",
+    "failing": "Failing",
+    "late": "Late"
+  },
+  "heatmap": {
+    "title": "Heatmap · {{days}} days (UTC)",
+    "loading": "loading…",
+    "no_servers": "No servers registered.",
+    "no_collection": "no collection"
+  },
+  "status_label": {
+    "ok": "success",
+    "partial": "partial",
+    "fail": "failed",
+    "late": "late",
+    "unknown": "no data",
+    "na": "n/a"
+  },
+  "table": {
+    "server": "Server",
+    "source": "Source",
+    "last": "Last",
+    "status": "Status",
+    "size": "Size",
+    "items": "Items",
+    "destinations": "Destinations",
+    "no_collection": "no collection",
+    "destinations_count_one": "{{count}} destination",
+    "destinations_count_other": "{{count}} destinations"
+  },
+  "panel": {
+    "title": "Backup status · last 7 days",
+    "loading": "loading…",
+    "empty": "No backups recorded yet. Backups will appear here automatically once the agent collects data from native cPanel or JetBackup on your monitored servers.",
+    "legend_success": "success",
+    "legend_fail": "failure",
+    "stat_success_avg": "Success average",
+    "stat_total_size": "Total size",
+    "stat_last_run": "Last collection",
+    "rel_min": "{{n}} min ago",
+    "rel_hour": "{{n}}h ago",
+    "rel_day": "{{n}}d ago",
+    "weekdays": ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+  }
+}

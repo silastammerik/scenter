@@ -1,10 +1,19 @@
+import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import type { AIChatReply, AIListModelsResult, AIProvider, AISettingsDTO, AITestResult } from '@repo/types';
 import { prisma } from '@/lib/prisma';
+import { invalidate as invalidateEntitlements } from '@/lib/entitlements';
 import { requireAuth, requireRole } from '@/middlewares/requireAuth';
-import { ValidationError } from '@/lib/errors';
+import { ValidationError, HttpError } from '@/lib/errors';
 import { aiChat, aiChatMessages, aiChatStream, listModels, mergeConfig } from '@/lib/ai';
+import {
+  getSystemSettings,
+  toSystemSettingsDTO,
+  upsertSystemSettings,
+} from '@/lib/systemSettings';
+import { runPurgeOnce } from '@/jobs/purgeActivities';
+import { getGoogleSettings, upsertGoogleSettings } from '@/lib/googleOAuth';
 
 const router = Router();
 
@@ -278,5 +287,1534 @@ router.post('/ai/chat/stream', async (req: Request, res: Response, next: NextFun
   }
   res.end();
 });
+
+// ── System settings (admin) ─────────────────────────────────────────────
+//
+// Atualmente expõe só a política de retenção de atividades. Outras
+// configurações globais (limites de upload, defaults de produto, etc.)
+// vão entrando aqui conforme aparecem.
+
+router.get('/system', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const s = await getSystemSettings();
+    res.json(toSystemSettingsDTO(s));
+  } catch (err) {
+    next(err);
+  }
+});
+
+const systemPatchSchema = z.object({
+  activityRetentionDays: z.number().int().min(1).max(3650).optional(),
+  activityRetentionMaxRows: z.number().int().min(100).max(1_000_000).optional(),
+  brandAccent: z
+    .string()
+    .regex(/^#[0-9a-f]{6}$/i, 'cor inválida (formato #rrggbb)')
+    .optional(),
+  brandFont: z.string().min(1).max(80).optional(),
+  brandThemeDefault: z.enum(['dark', 'light']).optional(),
+  defaultPingCronExpr: z.string().min(3).max(120).optional(),
+});
+
+router.patch('/system', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = systemPatchSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    // Valida o cron antes de gravar pra não deixar valor quebrado no banco.
+    if (parsed.data.defaultPingCronExpr !== undefined) {
+      const { isValidCron } = await import('@/lib/scheduledShell');
+      if (!isValidCron(parsed.data.defaultPingCronExpr)) {
+        throw new ValidationError(`cronExpr inválido: ${parsed.data.defaultPingCronExpr}`);
+      }
+    }
+    const email = (req as Request & { user?: { email?: string } }).user?.email ?? 'admin';
+    await upsertSystemSettings(parsed.data, email);
+    const s = await getSystemSettings();
+    res.json(toSystemSettingsDTO(s));
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Reaplica o `defaultPingCronExpr` atual nos probes que ainda têm nome
+ * `Ping (default)` — preserva customizações do usuário. Útil pra propagar
+ * mudança de período em servidores existentes sem precisar editar 1 por 1.
+ */
+router.post(
+  '/system/reapply-default-probes',
+  async (_req: Request, res: Response, next: NextFunction) => {
+    try {
+      const { reapplyDefaultPingCron } = await import('@/lib/scheduledShell');
+      const result = await reapplyDefaultPingCron();
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
+
+/**
+ * Dispara o purge sob demanda — útil pra admin testar a política depois
+ * de mudar os valores. Roda síncrono e retorna o resumo do que foi
+ * removido.
+ */
+router.post('/system/purge-activities', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const result = await runPurgeOnce();
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── SMTP (admin) ────────────────────────────────────────────────────────
+
+import { getSmtpSettings, toSmtpSettingsDTO, upsertSmtpSettings, sendMail } from '@/lib/smtp';
+import {
+  emailCaption,
+  emailHeading,
+  emailHighlightBox,
+  emailMonoBigLine,
+  emailParagraph,
+  makeTheme,
+  renderBrandedEmail,
+} from '@/lib/emailTemplate';
+import {
+  BCP47_BY_LOCALE,
+  parseUserPreferences,
+  pickEmailLocale,
+  smtpTestStrings,
+} from '@/lib/emailI18n';
+
+router.get('/smtp', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const s = await getSmtpSettings();
+    res.json(toSmtpSettingsDTO(s));
+  } catch (err) {
+    next(err);
+  }
+});
+
+const smtpPatchSchema = z.object({
+  provider: z.enum(['mailbaby']).optional(),
+  apiKey: z.string().max(500).optional(),
+  baseUrl: z.string().url('URL inválida').max(500).optional(),
+  fromEmail: z.string().email('email inválido').max(255).optional(),
+  fromName: z.string().max(120).optional(),
+  active: z.boolean().optional(),
+});
+
+router.patch('/smtp', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = smtpPatchSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const email = (req as Request & { user?: { email?: string } }).user?.email ?? 'admin';
+    await upsertSmtpSettings(parsed.data, email);
+    const s = await getSmtpSettings();
+    res.json(toSmtpSettingsDTO(s));
+  } catch (err) {
+    next(err);
+  }
+});
+
+const smtpTestSchema = z.object({
+  toEmail: z.string().email('email inválido'),
+  toName: z.string().max(120).optional(),
+  subject: z.string().max(200).optional(),
+  body: z.string().max(5000).optional(),
+});
+
+/**
+ * Envia 1 email de teste com a configuração salva. Não modifica nada.
+ */
+router.post('/smtp/test', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = smtpTestSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    // Renderiza com o template branded compartilhado — o user vê o
+    // visual real dos emails do sCenter (mesmo layout da verificação,
+    // alertas, etc.). Brand accent vem do SystemSettings.
+    //
+    // Locale: pref do admin (UserPreferences.locale) > Accept-Language >
+    // default. Mesma cascata de `pickEmailLocale` — mantém consistência
+    // com o resto dos emails transacionais.
+    const sys = await getSystemSettings();
+    const theme = makeTheme(sys.brandAccent || '#f97316');
+
+    const adminUid = req.user?.uid ?? null;
+    const adminUser = adminUid
+      ? await prisma.user.findUnique({
+          where: { id: adminUid },
+          select: { preferencesJson: true },
+        })
+      : null;
+    const locale = pickEmailLocale({
+      preferences: parseUserPreferences(adminUser?.preferencesJson),
+      acceptLanguageHeader: (req.headers['accept-language'] as string | undefined) ?? null,
+    });
+    const L = smtpTestStrings(locale);
+    const subject = parsed.data.subject ?? L.defaultSubject;
+
+    // UUID pré-gerado pra impressão no footer bater com o EmailLog.
+    const uuid = randomUUID();
+    const sentAt = new Date();
+    // Stamp formatado no locale do user — o `toLocaleString` aceita
+    // BCP-47 (pt-BR, en-US, es-419) e devolve a string apropriada.
+    const nowStamp = sentAt.toLocaleString(BCP47_BY_LOCALE[locale], {
+      timeZone: 'America/Sao_Paulo',
+    });
+
+    const bodyHtml = parsed.data.body
+      ? parsed.data.body
+      : renderBrandedEmail({
+          title: subject,
+          tag: L.tag,
+          theme,
+          uuid,
+          sentAt,
+          bodyHtml: [
+            emailHeading(L.heading, theme),
+            emailParagraph(L.introHtml, theme),
+            emailHighlightBox(
+              emailMonoBigLine(L.monoOk, theme) +
+                emailCaption(L.captionSentAt(nowStamp), theme),
+              theme,
+            ),
+            emailParagraph(L.bodyLayout, theme),
+            emailParagraph(L.bodyBrandAccentHint, theme, { muted: true }),
+          ].join('\n'),
+        });
+
+    const sourceIp =
+      (req.headers['x-forwarded-for'] as string | undefined)?.split(',')[0]?.trim() ||
+      req.socket.remoteAddress ||
+      null;
+
+    const result = await sendMail({
+      to: { email: parsed.data.toEmail, name: parsed.data.toName },
+      subject,
+      body: bodyHtml,
+      kind: 'smtp-test',
+      uuid,
+      sourceIp,
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Proxy outbound (webshare etc.) ─────────────────────────────────────
+
+import { getProxySettings, invalidateProxyCache, probeViaProxy } from '@/lib/proxy';
+
+router.get('/proxy', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.json(await getProxySettings());
+  } catch (err) {
+    next(err);
+  }
+});
+
+const proxyPatchSchema = z.object({
+  protocol: z.enum(['http', 'socks5']).optional(),
+  host: z.string().max(255).nullable().optional(),
+  port: z.coerce.number().int().min(1).max(65535).nullable().optional(),
+  username: z.string().max(255).nullable().optional(),
+  // Empty string → limpar password. Omitido → mantém atual.
+  password: z.string().max(500).nullable().optional(),
+  active: z.boolean().optional(),
+  provider: z.string().max(60).optional(),
+});
+
+router.patch('/proxy', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = proxyPatchSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const email = (req as Request & { user?: { email?: string } }).user?.email ?? 'admin';
+    const data: Record<string, unknown> = { updatedBy: email };
+    for (const k of ['protocol', 'host', 'port', 'username', 'active', 'provider'] as const) {
+      if (parsed.data[k] !== undefined) data[k] = parsed.data[k];
+    }
+    // Password: tratamento especial. Empty string → null (limpar). Undefined
+    // → não mexe. Outros → grava.
+    if (parsed.data.password !== undefined) {
+      data.password = parsed.data.password === '' ? null : parsed.data.password;
+    }
+    await prisma.proxySettings.upsert({
+      where: { id: 1 },
+      update: data,
+      create: { id: 1, ...data },
+    });
+    invalidateProxyCache();
+    res.json(await getProxySettings());
+  } catch (err) {
+    next(err);
+  }
+});
+
+const proxyTestSchema = z.object({
+  /** Quando presente, testa esses valores em vez da config gravada — útil
+   *  pra validar credenciais antes de salvar. */
+  override: z
+    .object({
+      protocol: z.enum(['http', 'socks5']),
+      host: z.string().min(1).max(255),
+      port: z.coerce.number().int().min(1).max(65535),
+      username: z.string().max(255).nullable().optional(),
+      password: z.string().max(500).nullable().optional(),
+    })
+    .optional(),
+  /** URL alvo do probe — default ipify (devolve o IP visto, ótimo pra
+   *  confirmar que o tráfego passou pelo proxy mesmo). */
+  target: z.string().url().optional(),
+  timeoutMs: z.coerce.number().int().min(500).max(30_000).optional(),
+});
+
+router.post('/proxy/test', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = proxyTestSchema.safeParse(req.body ?? {});
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const result = await probeViaProxy({
+      target: parsed.data.target,
+      timeoutMs: parsed.data.timeoutMs,
+      override: parsed.data.override
+        ? {
+            protocol: parsed.data.override.protocol,
+            host: parsed.data.override.host,
+            port: parsed.data.override.port,
+            username: parsed.data.override.username ?? null,
+            password: parsed.data.override.password ?? null,
+          }
+        : undefined,
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Object Storage (S3-compatible, default Magalu Cloud) ───────────────
+
+import { getObjectStorageSettings, testObjectStorage } from '@/lib/objectStorage';
+
+router.get('/object-storage', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.json(await getObjectStorageSettings());
+  } catch (err) {
+    next(err);
+  }
+});
+
+const objectStoragePatchSchema = z.object({
+  provider: z.string().max(60).optional(),
+  endpoint: z.string().max(500).nullable().optional(),
+  region: z.string().max(60).nullable().optional(),
+  accessKey: z.string().max(255).nullable().optional(),
+  // Empty string → limpar secret. Omitido → mantém atual.
+  secretKey: z.string().max(500).nullable().optional(),
+  defaultBucket: z.string().max(200).nullable().optional(),
+  pathStyle: z.boolean().optional(),
+  active: z.boolean().optional(),
+});
+
+router.patch('/object-storage', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = objectStoragePatchSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const email = (req as Request & { user?: { email?: string } }).user?.email ?? 'admin';
+    const data: Record<string, unknown> = { updatedBy: email };
+    for (const k of [
+      'provider',
+      'endpoint',
+      'region',
+      'accessKey',
+      'defaultBucket',
+      'pathStyle',
+      'active',
+    ] as const) {
+      if (parsed.data[k] !== undefined) data[k] = parsed.data[k];
+    }
+    if (parsed.data.secretKey !== undefined) {
+      data.secretKey = parsed.data.secretKey === '' ? null : parsed.data.secretKey;
+    }
+    await prisma.objectStorageSettings.upsert({
+      where: { id: 1 },
+      update: data,
+      create: { id: 1, ...data },
+    });
+    res.json(await getObjectStorageSettings());
+  } catch (err) {
+    next(err);
+  }
+});
+
+const objectStorageTestSchema = z.object({
+  override: z
+    .object({
+      endpoint: z.string().max(500),
+      region: z.string().max(60),
+      accessKey: z.string().max(255),
+      secretKey: z.string().max(500).nullable().optional(),
+      pathStyle: z.boolean().optional(),
+    })
+    .optional(),
+});
+
+router.post('/object-storage/test', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = objectStorageTestSchema.safeParse(req.body ?? {});
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const result = await testObjectStorage({
+      override: parsed.data.override
+        ? {
+            endpoint: parsed.data.override.endpoint,
+            region: parsed.data.override.region,
+            accessKey: parsed.data.override.accessKey,
+            secretKey: parsed.data.override.secretKey ?? '',
+            pathStyle: parsed.data.override.pathStyle,
+          }
+        : undefined,
+    });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── CVE feeds (NVD + CISA KEV) ────────────────────────────────────────
+//
+// Settings ficam num singleton (`CveSettings`). API key nunca devolvida
+// — só `hasApiKey: bool`. Endpoints:
+//   GET    /admin/cve              → settings + summary do catálogo
+//   PATCH  /admin/cve              → atualiza settings (kill switch, intervalo, api key)
+//   POST   /admin/cve/test         → valida API key sem persistir
+//   POST   /admin/cve/sync         → dispara sync agora (async, fire-and-forget)
+
+import {
+  getCveSettings,
+  toCveSettingsDTO,
+  upsertCveSettings,
+} from '@/lib/cveSettings';
+import { syncCisaKev, syncNvd, testNvdApiKey } from '@/lib/cveFeeds';
+import { syncDebian, syncRedHat, syncUbuntu } from '@/lib/distroAdvisories';
+import { matchAllServers, matchServer } from '@/lib/securityMatcher';
+
+router.get('/cve', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const settings = await getCveSettings();
+    // Resumo do catálogo
+    const [total, bySev, kev, recent, advisoriesBySrc] = await Promise.all([
+      prisma.cve.count(),
+      prisma.cve.groupBy({
+        by: ['severity'],
+        _count: { _all: true },
+      }),
+      prisma.cve.count({ where: { inCisaKev: true } }),
+      prisma.cveIngestLog.findMany({
+        orderBy: { startedAt: 'desc' },
+        take: 12,
+      }),
+      prisma.distroAdvisory.groupBy({
+        by: ['source'],
+        _count: { _all: true },
+      }),
+    ]);
+    const advisoryCounts: Record<string, number> = {};
+    for (const g of advisoriesBySrc) advisoryCounts[g.source] = g._count._all;
+    const sevMap: Record<string, number> = {
+      critical: 0, high: 0, medium: 0, low: 0, none: 0, unclassified: 0,
+    };
+    for (const g of bySev) {
+      const key = g.severity ?? 'unclassified';
+      sevMap[key] = (sevMap[key] ?? 0) + g._count._all;
+    }
+    res.json({
+      settings: toCveSettingsDTO(settings),
+      summary: {
+        total,
+        bySeverity: sevMap,
+        inCisaKev: kev,
+        advisories: {
+          ubuntu: advisoryCounts.ubuntu ?? 0,
+          rhel: advisoryCounts.rhel ?? 0,
+          debian: advisoryCounts.debian ?? 0,
+        },
+        lastSyncAt: settings.lastSyncAt ? settings.lastSyncAt.toISOString() : null,
+        recentLogs: recent.map((l) => ({
+          source: l.source,
+          startedAt: l.startedAt.toISOString(),
+          finishedAt: l.finishedAt ? l.finishedAt.toISOString() : null,
+          ok: l.ok,
+          itemsFetched: l.itemsFetched,
+          itemsInserted: l.itemsInserted,
+          itemsUpdated: l.itemsUpdated,
+          lastModEndDate: l.lastModEndDate ? l.lastModEndDate.toISOString() : null,
+          error: l.error,
+          durationSec: l.finishedAt
+            ? Math.round((l.finishedAt.getTime() - l.startedAt.getTime()) / 1000)
+            : null,
+        })),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const cveSettingsSchema = z.object({
+  nvdApiKey: z.string().max(200).nullable().optional(),
+  syncEnabled: z.boolean().optional(),
+  syncIntervalMin: z.number().int().min(15).max(1440).optional(),
+  initialBackfillDays: z.number().int().min(1).max(730).optional(),
+});
+
+router.patch('/cve', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = cveSettingsSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    // String vazia = limpar; trimmed.
+    let nvdApiKey: string | null | undefined = parsed.data.nvdApiKey;
+    if (typeof nvdApiKey === 'string') nvdApiKey = nvdApiKey.trim() || null;
+    await upsertCveSettings(
+      {
+        ...parsed.data,
+        ...(nvdApiKey !== undefined ? { nvdApiKey } : {}),
+      },
+      req.user?.email ?? 'unknown',
+    );
+    const fresh = await getCveSettings();
+    res.json(toCveSettingsDTO(fresh));
+  } catch (err) {
+    next(err);
+  }
+});
+
+const cveTestSchema = z.object({
+  /** Quando ausente, testa SEM key (rate limit baixo). String vazia também. */
+  apiKey: z.string().max(200).optional(),
+});
+
+router.post('/cve/test', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = cveTestSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    // Se vier vazio explicitamente: testa sem key. Se omisso: usa a do banco.
+    let keyToTest: string | null;
+    if (parsed.data.apiKey === undefined) {
+      const s = await getCveSettings();
+      keyToTest = s.nvdApiKey;
+    } else {
+      keyToTest = parsed.data.apiKey.trim() || null;
+    }
+    const result = await testNvdApiKey(keyToTest);
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/cve/sync', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    // Fire-and-forget. UI mostra "rodando..." e refresca o GET /admin/cve
+    // até `lastSyncAt` mudar. Não bloqueamos a request HTTP — sync pode
+    // durar minutos.
+    void (async () => {
+      const runs = [
+        ['NVD', () => syncNvd()],
+        ['CISA KEV', () => syncCisaKev()],
+        ['Ubuntu USN', () => syncUbuntu()],
+        ['RedHat Errata', () => syncRedHat()],
+        ['Debian DSA', () => syncDebian()],
+      ] as const;
+      for (const [name, fn] of runs) {
+        try {
+          await fn();
+        } catch (err) {
+          console.warn(`[admin /cve/sync] ${name} falhou:`, err);
+        }
+      }
+    })();
+    res.json({ ok: true, hint: 'sync iniciado em background — recarregue em alguns minutos' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Security findings (matcher CVE × packages) ───────────────────────
+//
+// Listagem cross-workspace pro admin global. Filtros: severity, status,
+// kev, serverId. Endpoint manual `/findings/match` força re-scan agora.
+
+const findingsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  serverId: z.coerce.number().int().optional(),
+  workspaceId: z.coerce.number().int().optional(),
+  status: z.enum(['open', 'resolved', 'ignored']).optional(),
+  severity: z.enum(['critical', 'high', 'medium', 'low', 'unknown']).optional(),
+  kevOnly: z.coerce.boolean().optional(),
+});
+
+router.get('/findings', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = findingsQuerySchema.safeParse(req.query);
+    if (!parsed.success) throw new ValidationError('query inválida', parsed.error.flatten());
+    const { limit, serverId, workspaceId, status, severity, kevOnly } = parsed.data;
+    const rows = await prisma.securityFinding.findMany({
+      where: {
+        ...(serverId ? { serverId } : {}),
+        ...(workspaceId ? { workspaceId } : {}),
+        ...(status ? { status } : { status: 'open' }), // default = só abertas
+        ...(severity ? { severity } : {}),
+        ...(kevOnly ? { inCisaKev: true } : {}),
+      },
+      include: {
+        server: { select: { label: true, hostname: true, publicId: true } },
+      },
+      orderBy: [
+        { inCisaKev: 'desc' },
+        { cvss3Score: 'desc' },
+        { lastSeenAt: 'desc' },
+      ],
+      take: limit,
+    });
+    res.json(
+      rows.map((r) => ({
+        publicId: r.publicId,
+        workspaceId: r.workspaceId,
+        server: r.server,
+        cveId: r.cveId,
+        severity: r.severity,
+        cvss3Score: r.cvss3Score,
+        inCisaKev: r.inCisaKev,
+        packageName: r.packageName,
+        installedVersion: r.installedVersion,
+        fixedVersion: r.fixedVersion,
+        advisorySource: r.advisorySource,
+        advisoryId: r.advisoryId,
+        status: r.status,
+        firstSeenAt: r.firstSeenAt.toISOString(),
+        lastSeenAt: r.lastSeenAt.toISOString(),
+        resolvedAt: r.resolvedAt ? r.resolvedAt.toISOString() : null,
+      })),
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/findings/match', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const serverIdRaw = req.body?.serverId;
+    if (serverIdRaw != null) {
+      const id = parseInt(String(serverIdRaw), 10);
+      if (!Number.isFinite(id)) throw new ValidationError('serverId inválido');
+      const r = await matchServer(id);
+      res.json(r);
+      return;
+    }
+    // Sem serverId = match em todos (async fire-and-forget pra evitar
+    // timeout em workspaces grandes).
+    void matchAllServers().catch((err) =>
+      console.warn('[admin /findings/match] global falhou:', err),
+    );
+    res.json({ ok: true, hint: 'matcher iniciado em background' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Email logs (auditoria de envios SMTP) ────────────────────────────
+//
+// Devolve os últimos N envios com response do provider. Pra debug
+// ("o email saiu?", "qual foi o erro do mail.baby?") e suporte
+// (usuário reporta UUID que recebeu → bate aqui).
+
+const emailLogsQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(500).default(100),
+  kind: z.string().max(60).optional(),
+  uuid: z.string().uuid().optional(),
+  recipient: z.string().max(255).optional(),
+  okOnly: z.coerce.boolean().optional(),
+  failOnly: z.coerce.boolean().optional(),
+});
+
+router.get('/email-logs', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = emailLogsQuerySchema.safeParse(req.query);
+    if (!parsed.success) throw new ValidationError('query inválida', parsed.error.flatten());
+    const { limit, kind, uuid, recipient, okOnly, failOnly } = parsed.data;
+    const rows = await prisma.emailLog.findMany({
+      where: {
+        ...(kind ? { kind } : {}),
+        ...(uuid ? { uuid } : {}),
+        ...(recipient ? { recipient: { contains: recipient, mode: 'insensitive' } } : {}),
+        ...(okOnly ? { ok: true } : {}),
+        ...(failOnly ? { ok: false } : {}),
+      },
+      orderBy: { sentAt: 'desc' },
+      take: limit,
+    });
+    res.json(
+      rows.map((r) => ({
+        uuid: r.uuid,
+        kind: r.kind,
+        recipient: r.recipient,
+        subject: r.subject,
+        ok: r.ok,
+        providerMessageId: r.providerMessageId,
+        providerHttpStatus: r.providerHttpStatus,
+        providerResponse: r.providerResponse,
+        latencyMs: r.latencyMs,
+        workspaceId: r.workspaceId,
+        sourceIp: r.sourceIp,
+        sentAt: r.sentAt.toISOString(),
+      })),
+    );
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Users (admin) ───────────────────────────────────────────────────
+//
+// Listagem global: admin enxerga TODOS os workspaces. Soft-delete dos
+// workspaces NÃO esconde os users — o filtro `activeOnly` resolve.
+// Mudança de role é a única mutation por enquanto; "deletar user"
+// fica out-of-scope (delete em cascade rebenta dados de servidor).
+
+import type {
+  AdminUserDTO,
+  AdminUsersResponse,
+  AdminPlanDTO,
+  AdminPlansResponse,
+  FeatureCatalogEntry,
+} from '@repo/types';
+import {
+  FEATURE_CATALOG,
+  CORE_PLAN_CODES,
+  isValidFeature,
+  WILDCARD_FEATURE,
+} from '@/lib/featureCatalog';
+
+const usersQuerySchema = z.object({
+  q: z.string().trim().max(120).optional(),
+  role: z.enum(['admin', 'user']).optional(),
+  subscriptionStatus: z.enum(['trialing', 'active', 'past_due', 'canceled', 'none']).optional(),
+  activeOnly: z
+    .union([z.boolean(), z.enum(['true', 'false'])])
+    .optional()
+    .transform((v) => (v == null ? undefined : v === true || v === 'true')),
+  limit: z.coerce.number().int().min(1).max(500).optional(),
+  offset: z.coerce.number().int().min(0).optional(),
+});
+
+router.get('/users', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = usersQuerySchema.safeParse(req.query);
+    if (!parsed.success) throw new ValidationError('query inválida', parsed.error.flatten());
+    const { q, role, subscriptionStatus, activeOnly } = parsed.data;
+    const limit = parsed.data.limit ?? 100;
+    const offset = parsed.data.offset ?? 0;
+
+    // where dinâmico — sem joins forçados, Prisma escolhe o plano de query
+    // bom o suficiente pra alguns milhares de users (admin não vai paginar
+    // muito; é pra ter visibilidade, não dashboard de BI).
+    const where: Record<string, unknown> = {};
+    if (role) where.role = role;
+    if (q) {
+      where.OR = [
+        { email: { contains: q, mode: 'insensitive' } },
+        { name: { contains: q, mode: 'insensitive' } },
+        { workspace: { name: { contains: q, mode: 'insensitive' } } },
+        { workspace: { slug: { contains: q, mode: 'insensitive' } } },
+      ];
+    }
+    if (activeOnly === true) where.workspace = { ...(where.workspace as object | undefined), deletedAt: null };
+    if (activeOnly === false) where.workspace = { ...(where.workspace as object | undefined), deletedAt: { not: null } };
+
+    const [rows, total] = await Promise.all([
+      prisma.user.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        take: limit,
+        skip: offset,
+        include: {
+          workspace: {
+            include: {
+              subscription: { include: { plan: true } },
+              _count: { select: { servers: true } },
+            },
+          },
+        },
+      }),
+      prisma.user.count({ where }),
+    ]);
+
+    // Filtro de subscription rola in-memory pra evitar where Prisma complexo
+    // — admin não roda volumetria absurda aqui.
+    const filtered = subscriptionStatus
+      ? rows.filter((u) => {
+          const sub = u.workspace.subscription;
+          const status = sub ? sub.status : 'none';
+          return status === subscriptionStatus;
+        })
+      : rows;
+
+    const out: AdminUserDTO[] = filtered.map((u) => {
+      const sub = u.workspace.subscription;
+      let locale: AdminUserDTO['locale'] = null;
+      if (u.preferencesJson) {
+        try {
+          const p = JSON.parse(u.preferencesJson) as { locale?: AdminUserDTO['locale'] };
+          if (p.locale === 'pt-BR' || p.locale === 'en' || p.locale === 'es') locale = p.locale;
+        } catch {
+          // ignore
+        }
+      }
+      return {
+        id: u.id,
+        publicId: u.publicId,
+        email: u.email,
+        name: u.name,
+        role: u.role as AdminUserDTO['role'],
+        createdAt: u.createdAt.toISOString(),
+        // Legado: rows criadas antes da coluna `emailVerifiedAt` existir
+        // têm NULL. Como o User só nasce via /signup/verify, tratamos
+        // NULL como verificado em `createdAt` (proxy seguro).
+        emailVerifiedAt: (u.emailVerifiedAt ?? u.createdAt).toISOString(),
+        workspace: {
+          id: u.workspace.id,
+          publicId: u.workspace.publicId,
+          name: u.workspace.name,
+          slug: u.workspace.slug,
+          planCode: u.workspace.plan,
+          serverLimit: u.workspace.serverLimit,
+          deletedAt: u.workspace.deletedAt ? u.workspace.deletedAt.toISOString() : null,
+        },
+        subscription: sub
+          ? {
+              planCode: sub.plan.code,
+              status: sub.status as 'trialing' | 'active' | 'past_due' | 'canceled' | 'none',
+              trialEndsAt: sub.trialEndsAt ? sub.trialEndsAt.toISOString() : null,
+              currentPeriodEnd: sub.currentPeriodEnd ? sub.currentPeriodEnd.toISOString() : null,
+              lifetime: sub.lifetime,
+            }
+          : null,
+        serverCount: u.workspace._count.servers,
+        locale,
+      };
+    });
+
+    const response: AdminUsersResponse = { users: out, total };
+    res.json(response);
+  } catch (err) {
+    next(err);
+  }
+});
+
+const userPatchSchema = z.object({
+  role: z.enum(['admin', 'user']).optional(),
+});
+
+router.patch('/users/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = Number.parseInt(req.params.id ?? '', 10);
+    if (!Number.isFinite(id) || id <= 0) throw new ValidationError('id inválido');
+    const parsed = userPatchSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    // Segurança: o admin não pode tirar a própria role admin — evita
+    // se trancar fora do próprio painel.
+    if (parsed.data.role && parsed.data.role !== 'admin' && req.user?.uid === id) {
+      throw new ValidationError('você não pode remover seu próprio papel de admin');
+    }
+    const target = await prisma.user.findUnique({ where: { id }, select: { id: true } });
+    if (!target) throw new ValidationError('usuário não encontrado');
+    await prisma.user.update({ where: { id }, data: parsed.data });
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Remove um usuário. Bloqueios:
+ *   • self-delete (admin tentando se apagar)
+ *   • owner de workspace (papel 'owner') — orfanaria o workspace
+ * O modelo `User` não tem dependências FK saindo dele (preferences é
+ * coluna inline), então o `delete` é seguro sem cascade extra.
+ */
+router.delete('/users/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = Number.parseInt(req.params.id ?? '', 10);
+    if (!Number.isFinite(id) || id <= 0) throw new ValidationError('id inválido');
+    if (req.user?.uid === id) {
+      throw new ValidationError('você não pode excluir sua própria conta');
+    }
+    const target = await prisma.user.findUnique({
+      where: { id },
+      select: { id: true, role: true, workspaceId: true },
+    });
+    if (!target) throw new ValidationError('usuário não encontrado');
+
+    // Owner = dono do workspace. Como cada conta normalmente é 1 user =
+    // 1 workspace, "excluir o owner" significa desativar a conta inteira:
+    // soft-delete do workspace (deletedAt). Reversível, preserva dados, e
+    // bloqueia login/refresh (guard em auth.ts). O workspace 1 (interno)
+    // é protegido.
+    if (target.role === 'owner') {
+      if (target.workspaceId === 1) {
+        throw new ValidationError('o workspace interno não pode ser desativado');
+      }
+      await prisma.workspace.update({
+        where: { id: target.workspaceId },
+        data: { deletedAt: new Date() },
+      });
+      await invalidateEntitlements(target.workspaceId);
+      res.json({ ok: true, softDeletedWorkspace: true });
+      return;
+    }
+
+    // Membro não-owner: remove só o registro do usuário; workspace fica.
+    await prisma.user.delete({ where: { id } });
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Troca de plano de um usuário (admin override). Plano vive no workspace,
+// então mexe em Workspace.plan + WorkspaceSubscription. Aplica na hora,
+// sem gateway (cortesia). Founder vira lifetime.
+const userPlanSchema = z.object({ planCode: z.string().trim().min(2).max(40) });
+
+router.patch('/users/:id/plan', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = Number.parseInt(req.params.id ?? '', 10);
+    if (!Number.isFinite(id) || id <= 0) throw new ValidationError('id inválido');
+    const parsed = userPlanSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+
+    const user = await prisma.user.findUnique({
+      where: { id },
+      select: { id: true, workspaceId: true },
+    });
+    if (!user) throw new ValidationError('usuário não encontrado');
+
+    const plan = await prisma.plan.findUnique({ where: { code: parsed.data.planCode } });
+    if (!plan || !plan.active) throw new ValidationError('plano não disponível');
+    const isFounder = plan.code === 'founder';
+
+    await prisma.$transaction(async (tx) => {
+      await tx.workspace.update({
+        where: { id: user.workspaceId },
+        data: { plan: plan.code, serverLimit: plan.maxServers },
+      });
+      await tx.workspaceSubscription.upsert({
+        where: { workspaceId: user.workspaceId },
+        update: {
+          planId: plan.id,
+          status: 'active',
+          trialEndsAt: null,
+          lifetime: isFounder,
+          cancelAtPeriodEnd: false,
+          canceledAt: null,
+          pendingPlanId: null,
+        },
+        create: {
+          workspaceId: user.workspaceId,
+          planId: plan.id,
+          status: 'active',
+          lifetime: isFounder,
+        },
+      });
+    });
+
+    await invalidateEntitlements(user.workspaceId);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Plans (admin) ───────────────────────────────────────────────────
+//
+// CRUD do catálogo de planos. Regras:
+//   • Planos core (free/pro/founder) não podem ser deletados nem ter
+//     `code` alterado — só preço, features, name, maxServers, etc.
+//   • `*` (wildcard) na lista de features é válido só pra founder OU
+//     planos custom que o admin escolher explicitamente.
+//   • Deletar exige zero subscriptions ativas — senão 409.
+
+function toPlanDTO(
+  p: {
+    id: number;
+    code: string;
+    name: string;
+    maxServers: number | null;
+    features: string[];
+    monthlyPriceCents: number;
+    publiclyListed: boolean;
+    active: boolean;
+    createdAt: Date;
+    updatedAt: Date;
+  },
+  subscriberCount: number,
+): AdminPlanDTO {
+  return {
+    id: p.id,
+    code: p.code,
+    name: p.name,
+    maxServers: p.maxServers,
+    features: p.features,
+    monthlyPriceCents: p.monthlyPriceCents,
+    publiclyListed: p.publiclyListed,
+    active: p.active,
+    createdAt: p.createdAt.toISOString(),
+    updatedAt: p.updatedAt.toISOString(),
+    subscriberCount,
+    isCore: CORE_PLAN_CODES.has(p.code),
+  };
+}
+
+router.get('/plans', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const rows = await prisma.plan.findMany({
+      orderBy: { monthlyPriceCents: 'asc' },
+      include: { _count: { select: { subscriptions: true } } },
+    });
+    const plans = rows.map((p) => toPlanDTO(p, p._count.subscriptions));
+    const features: FeatureCatalogEntry[] = FEATURE_CATALOG.map((f) => ({ ...f }));
+    const response: AdminPlansResponse = { plans, features };
+    res.json(response);
+  } catch (err) {
+    next(err);
+  }
+});
+
+const featuresSchema = z
+  .array(z.string().max(80))
+  .max(50)
+  .refine((arr) => arr.every(isValidFeature), {
+    message: 'feature code inválido — use o catálogo (`/api/admin/plans` retorna a lista).',
+  })
+  .refine((arr) => !(arr.includes(WILDCARD_FEATURE) && arr.length > 1), {
+    message: '`*` (wildcard) não pode coexistir com outros codes — use só ele ou só os codes.',
+  });
+
+const planCreateSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(2)
+    .max(40)
+    .regex(/^[a-z][a-z0-9-]*$/, 'code só aceita lowercase, dígitos e hífen, começando com letra'),
+  name: z.string().trim().min(2).max(120),
+  maxServers: z.number().int().nonnegative().max(100000).nullable(),
+  features: featuresSchema,
+  monthlyPriceCents: z.number().int().nonnegative().max(10_000_000),
+  publiclyListed: z.boolean().optional(),
+  active: z.boolean().optional(),
+});
+
+router.post('/plans', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = planCreateSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const { code } = parsed.data;
+    const existing = await prisma.plan.findUnique({ where: { code } });
+    if (existing) throw new ValidationError(`já existe plano com code "${code}"`);
+    const created = await prisma.plan.create({
+      data: {
+        code,
+        name: parsed.data.name,
+        maxServers: parsed.data.maxServers,
+        features: parsed.data.features,
+        monthlyPriceCents: parsed.data.monthlyPriceCents,
+        publiclyListed: parsed.data.publiclyListed ?? true,
+        active: parsed.data.active ?? true,
+      },
+    });
+    res.status(201).json(toPlanDTO(created, 0));
+  } catch (err) {
+    next(err);
+  }
+});
+
+const planPatchSchema = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
+  maxServers: z.number().int().nonnegative().max(100000).nullable().optional(),
+  features: featuresSchema.optional(),
+  monthlyPriceCents: z.number().int().nonnegative().max(10_000_000).optional(),
+  publiclyListed: z.boolean().optional(),
+  active: z.boolean().optional(),
+});
+
+router.patch('/plans/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = Number.parseInt(req.params.id ?? '', 10);
+    if (!Number.isFinite(id) || id <= 0) throw new ValidationError('id inválido');
+    const parsed = planPatchSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const existing = await prisma.plan.findUnique({
+      where: { id },
+      include: { _count: { select: { subscriptions: true } } },
+    });
+    if (!existing) throw new ValidationError('plano não encontrado');
+    // Core não pode ser inativado — quebraria signup/free flow.
+    if (CORE_PLAN_CODES.has(existing.code) && parsed.data.active === false) {
+      throw new ValidationError(`plano core "${existing.code}" não pode ser inativado`);
+    }
+    const updated = await prisma.plan.update({ where: { id }, data: parsed.data });
+    res.json(toPlanDTO(updated, existing._count.subscriptions));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/plans/:id', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = Number.parseInt(req.params.id ?? '', 10);
+    if (!Number.isFinite(id) || id <= 0) throw new ValidationError('id inválido');
+    const existing = await prisma.plan.findUnique({
+      where: { id },
+      include: { _count: { select: { subscriptions: true } } },
+    });
+    if (!existing) throw new ValidationError('plano não encontrado');
+    if (CORE_PLAN_CODES.has(existing.code)) {
+      throw new ValidationError(`plano core "${existing.code}" não pode ser deletado`);
+    }
+    if (existing._count.subscriptions > 0) {
+      throw new ValidationError(
+        `plano em uso por ${existing._count.subscriptions} workspace(s) — migre antes de deletar`,
+      );
+    }
+    await prisma.plan.delete({ where: { id } });
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Billing settings (admin) ────────────────────────────────────────
+//
+// Configuração do gateway AbacatePay — singleton. Os campos sensíveis
+// (`apiKey`, `webhookSecret`) são mascarados como `***` no GET; o PUT
+// só sobrescreve quando o valor enviado é diferente de `***` (UI manda
+// `***` quando não quer mexer, ou o valor novo quando o admin digitou).
+import { abacate, BillingNotConfigured, AbacateApiError } from '@/lib/abacatepay/client';
+import type {
+  BillingSettingsDTO,
+  BillingSettingsUpdateInput as _BillingSettingsUpdateInput,
+} from '@repo/types';
+void (null as unknown as _BillingSettingsUpdateInput);
+
+const MASKED = '***';
+
+function mask(v: string | null): string | null {
+  if (!v) return null;
+  if (v.length <= 4) return MASKED;
+  return `${MASKED}${v.slice(-4)}`;
+}
+
+function publicWebhookUrl(req: Request): string {
+  // Preferência: PUBLIC_API_URL env (prod). Fallback: deduz pelo host.
+  const envBase = process.env.PUBLIC_API_URL?.replace(/\/$/, '');
+  if (envBase) return `${envBase}/api/billing/webhook`;
+  const proto = (req.headers['x-forwarded-proto'] as string | undefined) ?? req.protocol;
+  const host = (req.headers['x-forwarded-host'] as string | undefined) ?? req.get('host');
+  return `${proto}://${host}/api/billing/webhook`;
+}
+
+async function loadBillingSettings(): Promise<{
+  apiKey: string | null;
+  webhookSecret: string | null;
+  webhookId: string | null;
+  environment: 'dev' | 'live';
+  active: boolean;
+  trialEnabled: boolean;
+  trialDays: number;
+  updatedAt: Date | null;
+  updatedBy: string | null;
+}> {
+  const row = await prisma.billingSettings.findUnique({ where: { id: 1 } });
+  return {
+    apiKey: row?.apiKey ?? null,
+    webhookSecret: row?.webhookSecret ?? null,
+    webhookId: row?.webhookId ?? null,
+    environment: row?.environment === 'live' ? 'live' : 'dev',
+    active: row?.active ?? false,
+    trialEnabled: row?.trialEnabled ?? false,
+    trialDays: row?.trialDays ?? 14,
+    updatedAt: row?.updatedAt ?? null,
+    updatedBy: row?.updatedBy ?? null,
+  };
+}
+
+function toBillingSettingsDTO(s: Awaited<ReturnType<typeof loadBillingSettings>>, req: Request): BillingSettingsDTO {
+  return {
+    provider: 'abacatepay',
+    apiKey: mask(s.apiKey),
+    apiKeySet: !!s.apiKey,
+    webhookSecret: mask(s.webhookSecret),
+    webhookSecretSet: !!s.webhookSecret,
+    webhookId: s.webhookId,
+    environment: s.environment,
+    active: s.active,
+    trialEnabled: s.trialEnabled,
+    trialDays: s.trialDays,
+    webhookEndpointUrl: publicWebhookUrl(req),
+    updatedAt: s.updatedAt?.toISOString() ?? null,
+    updatedBy: s.updatedBy,
+  };
+}
+
+router.get('/billing-settings', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const s = await loadBillingSettings();
+    res.json(toBillingSettingsDTO(s, req));
+  } catch (err) {
+    next(err);
+  }
+});
+
+const billingPatchSchema = z.object({
+  // String vazia = limpar o campo. `***` = preservar valor atual.
+  apiKey: z.string().max(500).optional(),
+  webhookSecret: z.string().max(500).optional(),
+  webhookId: z.string().max(120).nullable().optional(),
+  environment: z.enum(['dev', 'live']).optional(),
+  active: z.boolean().optional(),
+  trialEnabled: z.boolean().optional(),
+  trialDays: z.number().int().min(1).max(90).optional(),
+});
+
+router.put('/billing-settings', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = billingPatchSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+
+    const current = await loadBillingSettings();
+    const data: Record<string, unknown> = {};
+
+    if (parsed.data.apiKey !== undefined) {
+      if (parsed.data.apiKey === MASKED) {
+        // Sentinel "manter atual" — ignora.
+      } else if (parsed.data.apiKey === '') {
+        data.apiKey = null;
+      } else {
+        data.apiKey = parsed.data.apiKey;
+      }
+    }
+    if (parsed.data.webhookSecret !== undefined) {
+      if (parsed.data.webhookSecret === MASKED) {
+        // Mantém.
+      } else if (parsed.data.webhookSecret === '') {
+        data.webhookSecret = null;
+      } else {
+        data.webhookSecret = parsed.data.webhookSecret;
+      }
+    }
+    if (parsed.data.webhookId !== undefined) data.webhookId = parsed.data.webhookId;
+    if (parsed.data.environment !== undefined) data.environment = parsed.data.environment;
+    if (parsed.data.active !== undefined) data.active = parsed.data.active;
+    if (parsed.data.trialEnabled !== undefined) data.trialEnabled = parsed.data.trialEnabled;
+    if (parsed.data.trialDays !== undefined) data.trialDays = parsed.data.trialDays;
+
+    const email = (req as Request & { user?: { email?: string } }).user?.email ?? 'admin';
+    data.updatedBy = email;
+
+    // Upsert manual — id=1 fixo.
+    await prisma.billingSettings.upsert({
+      where: { id: 1 },
+      create: { id: 1, ...(data as Record<string, never>) },
+      update: data,
+    });
+
+    const after = await loadBillingSettings();
+    void current; // ack
+    res.json(toBillingSettingsDTO(after, req));
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Registra (ou re-registra) o webhook no AbacatePay. Usa o
+ * `webhookSecret` configurado + a URL pública deduzida. Salva o
+ * `webhookId` devolvido pra permitir delete/rotation depois.
+ */
+router.post('/billing-settings/register-webhook', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const s = await loadBillingSettings();
+    if (!s.apiKey || !s.webhookSecret) {
+      throw new ValidationError('apiKey e webhookSecret precisam estar configurados antes');
+    }
+    const endpoint = publicWebhookUrl(req);
+    if (!endpoint.startsWith('https://')) {
+      throw new ValidationError('webhook endpoint precisa ser HTTPS — configure PUBLIC_API_URL');
+    }
+    try {
+      const created = await abacate.webhooks.register({
+        name: 'sCenter',
+        endpoint,
+        secret: s.webhookSecret,
+        events: [
+          // Modelo "sCenter owns the ledger" → checkout.* é o principal.
+          'checkout.completed',
+          'checkout.refunded',
+          'checkout.lost',
+          // Subscription.* mantidos pra retrocompat / migration de planos.
+          'subscription.completed',
+          'subscription.renewed',
+          'subscription.cancelled',
+          'subscription.trial_started',
+          // PIX one-shot (futuros addons avulsos).
+          'transparent.completed',
+        ],
+      });
+      await prisma.billingSettings.update({
+        where: { id: 1 },
+        data: { webhookId: created.id },
+      });
+      const after = await loadBillingSettings();
+      res.json(toBillingSettingsDTO(after, req));
+    } catch (err) {
+      if (err instanceof BillingNotConfigured) {
+        throw new HttpError(503, 'billing inativo — ative antes de registrar webhook');
+      }
+      if (err instanceof AbacateApiError) {
+        throw new HttpError(502, `gateway: ${err.message}`);
+      }
+      throw err;
+    }
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Billing events (admin) ──────────────────────────────────────────
+//
+// Listagem unificada do log do gateway: webhooks recebidos +
+// chamadas saindo. Útil pra debug ("PIX Automático not available"
+// fica visível aqui sem precisar abrir o stdout do backend).
+//
+// Filtros suportados:
+//   • ?type=webhook|outgoing   → segrega por direção
+//   • ?status=ok|error         → ok = HTTP 2xx + processed; error = 4xx/5xx ou error col preenchida
+//   • ?limit=N                 → default 100, max 500
+
+router.get('/billing-events', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const type = typeof req.query.type === 'string' ? req.query.type : '';
+    const statusFilter = typeof req.query.status === 'string' ? req.query.status : '';
+    const limitQ = Number.parseInt(String(req.query.limit ?? '100'), 10);
+    const limit = Math.min(500, Math.max(1, Number.isFinite(limitQ) ? limitQ : 100));
+
+    const wantWebhook = type === '' || type === 'webhook';
+    const wantOutgoing = type === '' || type === 'outgoing';
+
+    const [webhooks, outgoing] = await Promise.all([
+      wantWebhook
+        ? prisma.billingWebhookEvent.findMany({
+            orderBy: { receivedAt: 'desc' },
+            take: limit,
+            select: {
+              id: true,
+              publicId: true,
+              eventId: true,
+              eventType: true,
+              processedAt: true,
+              error: true,
+              receivedAt: true,
+            },
+          })
+        : Promise.resolve([]),
+      wantOutgoing
+        ? prisma.billingGatewayCall.findMany({
+            orderBy: { createdAt: 'desc' },
+            take: limit,
+            select: {
+              id: true,
+              publicId: true,
+              method: true,
+              path: true,
+              status: true,
+              durationMs: true,
+              error: true,
+              workspaceId: true,
+              createdAt: true,
+            },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    type Row =
+      | {
+          kind: 'webhook';
+          id: number;
+          publicId: string;
+          when: string;
+          eventId: string;
+          eventType: string;
+          ok: boolean;
+          summary: string;
+        }
+      | {
+          kind: 'outgoing';
+          id: number;
+          publicId: string;
+          when: string;
+          method: string;
+          path: string;
+          status: number;
+          durationMs: number;
+          ok: boolean;
+          summary: string;
+          workspaceId: number | null;
+        };
+
+    const rows: Row[] = [];
+    for (const w of webhooks) {
+      const ok = w.processedAt != null && (w.error == null || w.error.startsWith('noop'));
+      rows.push({
+        kind: 'webhook',
+        id: w.id,
+        publicId: w.publicId,
+        when: w.receivedAt.toISOString(),
+        eventId: w.eventId,
+        eventType: w.eventType,
+        ok,
+        summary: w.error ?? (w.processedAt ? 'processed' : 'pending'),
+      });
+    }
+    for (const o of outgoing) {
+      const ok = o.error == null && o.status >= 200 && o.status < 300;
+      rows.push({
+        kind: 'outgoing',
+        id: o.id,
+        publicId: o.publicId,
+        when: o.createdAt.toISOString(),
+        method: o.method,
+        path: o.path,
+        status: o.status,
+        durationMs: o.durationMs,
+        ok,
+        summary: o.error ?? `HTTP ${o.status} · ${o.durationMs}ms`,
+        workspaceId: o.workspaceId,
+      });
+    }
+
+    // Ordem cronológica desc + filtro de status
+    rows.sort((a, b) => b.when.localeCompare(a.when));
+    const filtered = statusFilter
+      ? rows.filter((r) => (statusFilter === 'ok' ? r.ok : !r.ok))
+      : rows;
+
+    res.json({ rows: filtered.slice(0, limit), total: rows.length });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/billing-events/:publicId', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const publicId = (req.params.publicId ?? '').trim();
+    if (!publicId) throw new ValidationError('publicId obrigatório');
+    // Tenta nos dois logs — só um vai bater.
+    const [webhook, outgoing] = await Promise.all([
+      prisma.billingWebhookEvent.findUnique({ where: { publicId } }),
+      prisma.billingGatewayCall.findUnique({ where: { publicId } }),
+    ]);
+    if (webhook) {
+      res.json({
+        kind: 'webhook',
+        eventId: webhook.eventId,
+        eventType: webhook.eventType,
+        receivedAt: webhook.receivedAt.toISOString(),
+        processedAt: webhook.processedAt?.toISOString() ?? null,
+        error: webhook.error,
+        payload: safeJsonParse(webhook.payloadJson),
+      });
+      return;
+    }
+    if (outgoing) {
+      res.json({
+        kind: 'outgoing',
+        method: outgoing.method,
+        path: outgoing.path,
+        status: outgoing.status,
+        durationMs: outgoing.durationMs,
+        error: outgoing.error,
+        workspaceId: outgoing.workspaceId,
+        createdAt: outgoing.createdAt.toISOString(),
+        requestBody: outgoing.requestBody ? safeJsonParse(outgoing.requestBody) : null,
+        responseBody: outgoing.responseBody ? safeJsonParse(outgoing.responseBody) : null,
+      });
+      return;
+    }
+    res.status(404).json({ error: 'evento não encontrado' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Google OAuth settings ───────────────────────────────────────────
+
+router.get('/google-oauth', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const s = await getGoogleSettings();
+    res.json({
+      clientId: s.clientId,
+      active: s.active,
+      updatedAt: s.updatedAt ? s.updatedAt.toISOString() : null,
+      updatedBy: s.updatedBy,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+const googleOAuthPatchSchema = z.object({
+  // String vazia limpa, undefined mantém.
+  clientId: z.string().max(255).optional(),
+  active: z.boolean().optional(),
+});
+
+router.patch('/google-oauth', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = googleOAuthPatchSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    // Bloqueio defensivo: ligar `active` sem clientId é incoerente — falhamos
+    // cedo em vez de deixar o front renderizar um botão quebrado.
+    if (parsed.data.active === true) {
+      const current = await getGoogleSettings();
+      const nextClientId =
+        parsed.data.clientId !== undefined
+          ? (parsed.data.clientId.trim() || null)
+          : current.clientId;
+      if (!nextClientId) {
+        throw new ValidationError('clientId é obrigatório quando active=true');
+      }
+    }
+    const s = await upsertGoogleSettings(parsed.data, req.user!.email);
+    res.json({
+      clientId: s.clientId,
+      active: s.active,
+      updatedAt: s.updatedAt ? s.updatedAt.toISOString() : null,
+      updatedBy: s.updatedBy,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+function safeJsonParse(s: string): unknown {
+  try {
+    return JSON.parse(s);
+  } catch {
+    return s; // mantém como string se não for JSON válido
+  }
+}
 
 export default router;

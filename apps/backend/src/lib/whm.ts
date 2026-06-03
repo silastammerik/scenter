@@ -235,6 +235,9 @@ export async function collectServer(conn: WhmConnection): Promise<CollectResult>
       loadAvg5: load?.five ?? null,
       loadAvg15: load?.fifteen ?? null,
       cpanelVersion: version,
+      // Resolvido depois em toServerDTO usando o cache cpanelsync — aqui
+      // só populamos null pra satisfazer o tipo no momento do collect.
+      latestCpanelVersion: null,
       accountsTotal: accountsCollected ? accs.length : null,
       diskUsedMB: accountsCollected ? accs.reduce((sum, a) => sum + a.diskUsedMB, 0) : null,
       bandwidthMB: accountsCollected ? accs.reduce((sum, a) => sum + a.bandwidthMB, 0) : null,
@@ -273,6 +276,10 @@ export async function collectServer(conn: WhmConnection): Promise<CollectResult>
       diskstats: [],
       mdadm: [],
       panels: [],
+      rebootRequired: null,
+      rebootRequiredPkgs: [],
+      primaryIp: null,
+      securityCounts: null,
       source: 'whm',
     },
   };

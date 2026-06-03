@@ -33,6 +33,7 @@ export interface LicenseInfo {
   status: 'ativa' | 'expirando';
 }
 
+/** Tipo legado pra dados mockados da landing — diferente do ServerDTO real. */
 export interface Server {
   id: number;
   hostname: string;
@@ -67,11 +68,13 @@ export interface Account {
   bw: string;
 }
 
-export type ActivityKind = 'ok' | 'warn' | 'crit' | 'info';
+// (Tipo legado pra dados mockados da home antiga. Mantido temporariamente
+// até remover o uso. Ver ActivityDTO mais abaixo pro modelo real.)
+export type MockActivityTone = 'ok' | 'warn' | 'crit' | 'info';
 
 export interface ActivityItem {
   t: string;
-  kind: ActivityKind;
+  kind: MockActivityTone;
   msg: string;
   detail: string;
 }
@@ -146,6 +149,12 @@ export interface ServerSnapshotDTO {
   loadAvg5: number | null;
   loadAvg15: number | null;
   cpanelVersion: string | null;
+  /**
+   * Versão mais nova publicada pelo cPanel dentro do MESMO major do
+   * `cpanelVersion` instalado. null quando: não tem cPanel, já está na
+   * mais nova, ou ainda não conseguimos consultar o feed cpanelsync.
+   */
+  latestCpanelVersion: string | null;
   accountsTotal: number | null;
   diskUsedMB: number | null;
   bandwidthMB: number | null;
@@ -187,13 +196,35 @@ export interface ServerSnapshotDTO {
   mailQueueSize: number | null;
   dnsZones: DnsZone[];
 
+  /** Servidor precisa de reboot (kernel/libs core foram atualizadas
+   *  mas ainda não aplicadas). null em servidores WHM-only (sem agent). */
+  rebootRequired: boolean | null;
+  /** Lista de pacotes que pediram o reboot — vazia quando não precisa. */
+  rebootRequiredPkgs: string[];
+  /** IP primário do servidor (saída pra internet). Vem do agent. null em
+   *  servidores sem agent ainda. */
+  primaryIp: string | null;
+
+  /**
+   * Contagem do último audit de segurança — derivada do `securityJson`.
+   * Permite a tabela `/servers` mostrar "5 vulneráveis, 1 aviso" sem
+   * baixar o report completo. Null quando não há audit ainda.
+   */
+  securityCounts: {
+    fail: number;
+    warn: number;
+    pass: number;
+    unknown: number;
+  } | null;
+
   source: 'whm' | 'agent' | 'merged';
 }
 
 export type ServerMode = 'agent-only' | 'whm-only' | 'both' | 'pending';
 
 export interface ServerDTO {
-  id: number;
+  /** publicId (cuid) — o id seguro pra URLs e ações externas. */
+  id: string;
   label: string;
   hostname: string;
   /** Null until WHM credentials are added. */
@@ -301,6 +332,11 @@ export interface UserDTO {
   email: string;
   name: string;
   role: UserRole;
+  /**
+   * URL https da foto de perfil. Preenchido quando o user logou via Google
+   * (atualizado a cada login Google). null pra contas só com email+senha.
+   */
+  avatarUrl: string | null;
   createdAt: string;
 }
 
@@ -308,6 +344,123 @@ export interface UserPreferences {
   dark: boolean;
   accent: string;
   displayFont: string;
+  /**
+   * Override do usuário pra visualização do feed "Atividade recente".
+   * Quando undefined, o frontend usa o default do sistema. Sempre
+   * clampado pelo `SystemSettingsDTO.activityRetentionMaxRows` /
+   * `activityRetentionDays` no backend antes de retornar dados.
+   */
+  activityViewMaxCount?: number;
+  activityViewMaxDays?: number;
+  /**
+   * Severidades de vulnerabilidade pelas quais o usuário quer ser notificado
+   * por email. Default recomendado = só `critical` (evita avalanche). KEV já
+   * cai em `critical` via override no matcher.
+   */
+  vulnNotifySeverities?: VulnSeverity[];
+  /** Idioma do usuário. Source-of-truth pra emails (que não têm UI). No
+   *  frontend, persistência cross-device — URL prefix tem prioridade. */
+  locale?: 'pt-BR' | 'en' | 'es';
+  /**
+   * Timestamp ISO da atividade mais recente que o usuário já viu no
+   * sininho de notificações. Tudo com `occurredAt > notificationsLastSeenAt`
+   * conta como não-lido (bolinha vermelha + filtro do dropdown).
+   * Persistido server-side pra funcionar cross-device.
+   */
+  notificationsLastSeenAt?: string;
+  /**
+   * Habilita notificações nativas do browser pra alertas (abertos +
+   * resolvidos). Requer também `Notification.permission === 'granted'` —
+   * o toggle UI só liga quando ambas as condições são verdade.
+   * Default false: o user precisa optar (e dar permissão) explicitamente.
+   */
+  notificationsBrowserEnabled?: boolean;
+  /**
+   * Timestamp ISO do último "digest" enviado (notification de resumo
+   * de alertas críticos antigos). Usado pra rate-limit: dispara no
+   * máximo 1× por dia, mesmo que o user abra o sCenter várias vezes.
+   */
+  notificationsLastDigestAt?: string;
+}
+
+export type VulnSeverity = 'critical' | 'high' | 'medium' | 'low';
+
+/**
+ * Configurações globais do sistema, expostas pela rota /api/admin/system
+ * (admin-only). O frontend usa esses valores como teto do override
+ * por-usuário e como default quando o usuário não personalizou.
+ */
+export interface SystemSettingsDTO {
+  activityRetentionDays: number;
+  activityRetentionMaxRows: number;
+  brandAccent: string;
+  brandFont: string;
+  brandThemeDefault: 'dark' | 'light';
+  /** Cron 5-field UTC pro probe HTTP default criado em cada servidor. */
+  defaultPingCronExpr: string;
+  updatedAt: string;
+  updatedBy: string | null;
+}
+
+export interface SystemSettingsUpdateInput {
+  activityRetentionDays?: number;
+  activityRetentionMaxRows?: number;
+  brandAccent?: string;
+  brandFont?: string;
+  brandThemeDefault?: 'dark' | 'light';
+  defaultPingCronExpr?: string;
+}
+
+/**
+ * Resultado de reaplicar o cron default em probes que ainda têm o nome
+ * "Ping (default)". `updated` = probes que tinham cron antigo e agora
+ * usam o novo; `skipped` = probes que o user customizou (deixou intactos).
+ */
+export interface ReapplyDefaultProbesResult {
+  updated: number;
+  skipped: number;
+  total: number;
+}
+
+// ── SMTP / Email ──────────────────────────────────────────────────────────
+
+export type EmailProvider = 'mailbaby';
+
+export interface SmtpSettingsDTO {
+  provider: EmailProvider;
+  /** Mascarado — backend só retorna se está preenchido, nunca o valor. */
+  hasApiKey: boolean;
+  baseUrl: string | null;
+  fromEmail: string | null;
+  fromName: string | null;
+  active: boolean;
+  updatedAt: string;
+  updatedBy: string | null;
+}
+
+export interface SmtpSettingsUpdateInput {
+  provider?: EmailProvider;
+  apiKey?: string;
+  baseUrl?: string;
+  fromEmail?: string;
+  fromName?: string;
+  active?: boolean;
+}
+
+export interface SmtpTestInput {
+  toEmail: string;
+  toName?: string;
+  subject?: string;
+  body?: string;
+}
+
+export interface SmtpTestResult {
+  ok: boolean;
+  /** Latência total da request ao provider em ms. */
+  latencyMs: number;
+  /** ID/handle retornado pelo provider (mail.baby retorna message_id). */
+  messageId?: string | null;
+  error?: string;
 }
 
 export interface LoginInput {
@@ -329,6 +482,285 @@ export interface CreateServerInput {
   username?: string;
   apiToken?: string;
   insecureTLS?: boolean;
+}
+
+/**
+ * Edit dos metadados do servidor. `apiToken` NÃO entra aqui — rotacionar
+ * credenciais usa o fluxo dedicado `AddWhmCredentialsInput` que valida
+ * via `probeVersion` antes de gravar.
+ */
+export interface UpdateServerInput {
+  label?: string;
+  hostname?: string;
+  group?: string | null;
+  port?: number | null;
+  username?: string | null;
+  insecureTLS?: boolean;
+}
+
+// ── Backups (cPanel/Plesk/external) ──────────────────────────────────────
+
+export type BackupSource = 'cpanel' | 'jetbackup' | 'plesk' | 'external';
+export type BackupStatus = 'ok' | 'partial' | 'fail' | 'late' | 'unknown';
+
+export interface BackupRunDTO {
+  id: string;
+  serverId: string;
+  serverLabel: string;
+  source: BackupSource;
+  status: BackupStatus;
+  /** Data nominal (00:00 UTC do dia). ISO. */
+  runDate: string;
+  startedAt: string;
+  finishedAt: string | null;
+  sizeBytes: number | null;
+  itemsCount: number | null;
+  failedCount: number | null;
+  failedItems: string[] | null;
+  errorSummary: string | null;
+}
+
+export interface BackupDestinationDTO {
+  id: string;
+  serverId: string;
+  serverLabel: string;
+  source: BackupSource;
+  externalId: string;
+  name: string;
+  type: string;
+  enabled: boolean;
+  lastUsedAt: string | null;
+}
+
+/**
+ * Linha da matriz (heatmap) — 1 servidor com seu status por dia das
+ * últimas N janelas. Usado pela página /backups.
+ */
+export interface BackupMatrixRow {
+  serverId: string;
+  serverLabel: string;
+  serverHostname: string;
+  source: BackupSource | null;
+  /** Lista alinhada com `days` (mesmo índice). null = sem dado pra esse dia. */
+  cells: Array<BackupStatus | null>;
+  /** Última run nesse server (qualquer status). */
+  lastStatus: BackupStatus | null;
+  lastRunDate: string | null;
+  lastSizeBytes: number | null;
+  lastItemsCount: number | null;
+  destinationsCount: number;
+}
+
+export interface BackupMatrixResponse {
+  /** Datas em ordem cronológica (mais antiga → mais nova), formato YYYY-MM-DD. */
+  days: string[];
+  rows: BackupMatrixRow[];
+}
+
+// ── Scheduled proxy probes (ping agendado via proxy) ──────────────────────
+
+/**
+ * Tipo de probe agendado. Cada kind tem semântica própria pra `target`
+ * e schema próprio de `params`:
+ *
+ *   - `icmp`       — ping ICMP (target = host/IP, sem params)
+ *   - `http`       — GET na URL (target = URL completa, params = HttpProbeParams)
+ *   - `tcp`        — open socket (target = host, params = { port })
+ *   - `dns`        — resolve hostname (target = host, params = { recordType, expectedValue?, resolver? })
+ *   - `ssl_expiry` — TLS handshake + lê cert expiry (target = host, params = { port?, warnDaysBeforeExpiry?, serverName? })
+ */
+export type ProbeKind = 'icmp' | 'http' | 'tcp' | 'dns' | 'ssl_expiry';
+
+export interface HttpProbeParams {
+  /** Status codes aceitos como OK. Default = [200..299]. */
+  expectedStatuses?: number[];
+  /** Substring que DEVE aparecer no body. Quando omitido, só valida status. */
+  expectStringMatch?: string;
+  method?: 'GET' | 'HEAD';
+  followRedirects?: boolean;
+}
+
+export interface TcpProbeParams {
+  port: number;
+}
+
+export interface DnsProbeParams {
+  recordType: 'A' | 'AAAA' | 'CNAME' | 'MX' | 'TXT' | 'NS';
+  /** Substring que DEVE aparecer em pelo menos um registro retornado. */
+  expectedValue?: string;
+  /** IP do resolver custom (ex.: `8.8.8.8`). */
+  resolver?: string;
+}
+
+export interface SslExpiryProbeParams {
+  /** Default 443. */
+  port?: number;
+  /** Default 14. Probe vira ok=false quando daysToExpiry <= warnDays. */
+  warnDaysBeforeExpiry?: number;
+  /** SNI hostname (quando o cert é diferente do target). */
+  serverName?: string;
+}
+
+export type ProbeParams =
+  | HttpProbeParams
+  | TcpProbeParams
+  | DnsProbeParams
+  | SslExpiryProbeParams
+  | Record<string, never>;
+
+export interface ScheduledProxyProbeDTO {
+  /** publicId (cuid). */
+  id: string;
+  /** publicId do servidor. */
+  serverId: string;
+  serverLabel: string;
+  name: string;
+  /** Tipo do probe. */
+  kind: ProbeKind;
+  /** Alvo (semântica depende do `kind`). */
+  target: string;
+  /** Config type-specific (parseada de paramsJson). */
+  params: Record<string, unknown> | null;
+  timeoutSec: number;
+  /** Cron 5-field UTC. */
+  cronExpr: string;
+  enabled: boolean;
+  nextRunAt: string;
+  lastRunAt: string | null;
+  lastLatencyMs: number | null;
+  /**
+   * Semântica varia por kind:
+   *   - icmp:       loss% × 100
+   *   - http:       HTTP status code (200, 404, …)
+   *   - tcp/dns:    0 quando OK
+   *   - ssl_expiry: dias até expirar (negativo = expirou)
+   */
+  lastStatus: number | null;
+  lastOk: boolean | null;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ScheduledProxyProbeCreateInput {
+  name?: string;
+  kind?: ProbeKind;
+  target?: string;
+  params?: Record<string, unknown>;
+  timeoutSec?: number;
+  cronExpr: string;
+  enabled?: boolean;
+}
+
+export interface ScheduledProxyProbeUpdateInput {
+  name?: string;
+  kind?: ProbeKind;
+  target?: string;
+  params?: Record<string, unknown>;
+  timeoutSec?: number;
+  cronExpr?: string;
+  enabled?: boolean;
+}
+
+/** Ponto histórico de latência — usado pelo gráfico de probe. */
+export interface ProxyProbeResultPoint {
+  at: string;
+  ok: boolean;
+  latencyMs: number | null;
+  status: number | null;
+  observedRemoteIp: string | null;
+  error: string | null;
+}
+
+// ── Object Storage (S3-compatible, default Magalu Cloud) ─────────────────
+
+/**
+ * Configuração de Object Storage S3-compat exposta pelo backend. Secret
+ * access key sempre mascarado — UI só sabe se foi setado, não o valor.
+ */
+export interface ObjectStorageSettingsDTO {
+  provider: string;
+  endpoint: string | null;
+  region: string | null;
+  accessKey: string | null;
+  /** True se uma secret está gravada — valor real nunca volta. */
+  hasSecret: boolean;
+  defaultBucket: string | null;
+  pathStyle: boolean;
+  active: boolean;
+  updatedAt: string;
+}
+
+export interface ObjectStorageSettingsUpdateInput {
+  provider?: string;
+  endpoint?: string | null;
+  region?: string | null;
+  accessKey?: string | null;
+  /** Empty string = limpar; omitido = mantém atual; outro = grava. */
+  secretKey?: string | null;
+  defaultBucket?: string | null;
+  pathStyle?: boolean;
+  active?: boolean;
+}
+
+/**
+ * Resultado do teste de conexão S3. ListBuckets é o canário — se passa,
+ * as credenciais são válidas e o endpoint está alcançável.
+ */
+export interface ObjectStorageTestResult {
+  ok: boolean;
+  /** Latência do request (DNS+TLS+resposta). null se falhou antes. */
+  latencyMs: number | null;
+  /** Lista de buckets encontrados (até 50). Útil pra UX "encontramos X buckets". */
+  buckets: string[];
+  error: string | null;
+}
+
+// ── Proxy outbound (webshare etc.) ────────────────────────────────────────
+
+export type ProxyProtocol = 'http' | 'socks5';
+
+/**
+ * Configuração de proxy outbound exposta pelo backend. Password sempre
+ * mascarado na resposta (UI só sabe se foi setado, não o valor).
+ */
+export interface ProxySettingsDTO {
+  protocol: ProxyProtocol;
+  host: string | null;
+  port: number | null;
+  username: string | null;
+  /** True se uma senha está gravada — valor real nunca volta. */
+  hasPassword: boolean;
+  active: boolean;
+  /** Tag livre indicando origem da credencial (webshare, brightdata...). */
+  provider: string;
+  updatedAt: string;
+}
+
+export interface ProxySettingsUpdateInput {
+  protocol?: ProxyProtocol;
+  host?: string | null;
+  port?: number | null;
+  username?: string | null;
+  /** Se string vazia, limpa a senha. Se omitido, mantém atual. */
+  password?: string | null;
+  active?: boolean;
+  provider?: string;
+}
+
+/**
+ * Resultado de um probe via proxy — usado tanto pelo botão "Testar"
+ * do admin quanto pelo "Ping via proxy" do server detail.
+ */
+export interface ProxyTestResult {
+  ok: boolean;
+  /** Latência total do request (DNS+connect+TLS+resposta). null se falhou. */
+  latencyMs: number | null;
+  /** Status HTTP recebido (se chegou em resposta). null se falhou antes. */
+  status: number | null;
+  /** IP/host visto do outro lado (quando o probe alvo retorna isso). */
+  observedRemoteIp: string | null;
+  error: string | null;
 }
 
 export interface AddWhmCredentialsInput {
@@ -525,6 +957,22 @@ export interface AgentHeartbeat {
    * está disponível.
    */
   systemdServices?: ServerService[];
+  /**
+   * Logins de root inéditos desde o último heartbeat. O agent mantém um
+   * marcador em `/var/lib/scenter/last_login_seen` (timestamp epoch) e
+   * envia só as entradas posteriores. Vazio na maior parte dos heartbeats.
+   */
+  recentRootLogins?: AgentRootLoginEntry[];
+  /**
+   * Indica se o servidor precisa ser reiniciado (kernel/libs core
+   * atualizadas mas ainda não foram aplicadas). Backend usa pra disparar
+   * alerta `reboot_required` (warning).
+   */
+  rebootRequired?: boolean;
+  /** Pacotes que pediram o reboot (Ubuntu: /var/run/reboot-required.pkgs). */
+  rebootRequiredPkgs?: string[];
+  /** IP "primário" usado pra sair pra internet (`ip route get 1.1.1.1`). */
+  primaryIp?: string | null;
 }
 
 // ── Package updates ───────────────────────────────────────────────────────
@@ -552,6 +1000,188 @@ export interface PackageUpdatesReport {
   /** Indica se o agent encontrou erro no probe (ex.: gerenciador não
    * instalado). Quando true, `updates` é vazio mas reportamos pra UI. */
   error: string | null;
+}
+
+// ── Alertas (threshold engine) ────────────────────────────────────────────
+
+export type AlertSeverity = 'critical' | 'warning' | 'info';
+
+/**
+ * IDs estáveis das regras. Renomear quebra histórico — adicione novos.
+ * Mapping pra `Alert.ruleId` no banco.
+ */
+/**
+ * Tipo de cada parâmetro tunável de uma regra — define apresentação +
+ * validação no frontend. Backend valida com bounds do registry.
+ */
+export type AlertRuleParamType = 'percent' | 'minutes' | 'days' | 'ratio' | 'count';
+
+export interface AlertRuleParamDef {
+  type: AlertRuleParamType;
+  default: number;
+  min: number;
+  max: number;
+  label: string;
+  unit: string;
+}
+
+export interface AlertRuleDef {
+  id: AlertRuleId;
+  category: 'resources' | 'availability' | 'security' | 'updates' | 'cpanel';
+  severity: 'info' | 'warning' | 'critical';
+  defaultEnabled: boolean;
+  label: string;
+  description: string;
+  params: Record<string, AlertRuleParamDef>;
+}
+
+/**
+ * Estado de uma regra no workspace — junta metadados do registry com o
+ * override (se houver). UI usa pra renderizar lista + form de edit.
+ */
+export interface AlertRuleStateDTO {
+  def: AlertRuleDef;
+  /** Quando `null`, vale o defaultEnabled do `def`. */
+  enabled: boolean | null;
+  /** Override dos params; quando vazio, usa defaults do `def`. */
+  params: Record<string, number> | null;
+  /** Email do user que customizou (se houver override). */
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
+export interface AlertRuleUpdateInput {
+  enabled?: boolean;
+  params?: Record<string, number>;
+}
+
+/**
+ * Estado de uma regra POR SERVIDOR — junta metadados + estado vigente
+ * (effective) + snapshots das duas fontes (workspace / server) pra UI
+ * mostrar "personalizado aqui vs herdado do workspace".
+ */
+export interface ServerAlertRuleSourceState {
+  enabled: boolean;
+  params: Record<string, number> | null;
+  updatedBy: string | null;
+  updatedAt: string;
+}
+
+export interface ServerAlertRuleStateDTO {
+  def: AlertRuleDef;
+  /** De onde veio o estado efetivo: server / workspace / default. */
+  origin: 'server' | 'workspace' | 'default';
+  effectiveEnabled: boolean;
+  effectiveParams: Record<string, number> | null;
+  workspaceState: ServerAlertRuleSourceState | null;
+  serverState: ServerAlertRuleSourceState | null;
+}
+
+/**
+ * Subconjunto de regras consideradas "monitoramento básico" — CPU/RAM/disco
+ * e disponibilidade do agent. Esses são os alertas exibidos na página
+ * /alerts (estado atual operacional). Os DEMAIS rule ids também viram
+ * Alert no banco mas pertencem conceitualmente a outras páginas:
+ *   - security_fail / security_warn → página Hardening
+ *   - updates_* / reboot_required   → aba "Atualizações" do server detail
+ *   - cpanel_outdated               → aba "Visão geral" do server detail
+ *
+ * Manter esse split mantém /alerts focado na pergunta "o que tá quebrado
+ * AGORA?" sem inundar com hardening que vive em outro lugar.
+ */
+export const MONITORING_RULE_IDS = [
+  'disk_critical',
+  'disk_high',
+  'disk_other_critical',
+  'disk_other_high',
+  'ram_high',
+  'load_high',
+  'agent_offline',
+] as const;
+
+export type MonitoringRuleId = (typeof MONITORING_RULE_IDS)[number];
+
+export type AlertRuleId =
+  | 'disk_critical'
+  | 'disk_high'
+  | 'disk_other_critical'
+  | 'disk_other_high'
+  | 'agent_offline'
+  | 'security_fail'
+  | 'security_warn'
+  | 'updates_security'
+  | 'updates_stale'
+  | 'ram_high'
+  | 'load_high'
+  | 'reboot_required'
+  | 'cpanel_outdated';
+
+export interface AlertDTO {
+  /** publicId (cuid). */
+  id: string;
+  /** publicId do servidor — string. */
+  serverId: string;
+  /** Útil pra mostrar contexto na lista global de alertas. */
+  serverLabel: string;
+  ruleId: AlertRuleId;
+  severity: AlertSeverity;
+  title: string;
+  message: string;
+  found: string | null;
+  triggeredAt: string;
+  resolvedAt: string | null;
+}
+
+// ── Atividades (feed) ─────────────────────────────────────────────────────
+
+export type ActivityKind =
+  | 'root_login'              // novo login do root no servidor
+  | 'agent_online'            // 1º heartbeat após offline / instalação
+  | 'agent_offline'           // agent ficou em silêncio > threshold
+  | 'snapshot_first'          // 1ª coleta de dados desse servidor
+  | 'alert_opened'            // threshold engine abriu um alerta
+  | 'alert_resolved'          // threshold engine fechou um alerta
+  | 'cpanel_update_available' // nova versão patch do cPanel disponível
+  | 'cve_autoapply_dryrun'    // engine simulou (1ª vez) o que aplicaria
+  | 'cve_autoapply_applied';  // engine aplicou updates de CVE automaticamente
+
+export type ActivitySeverity = 'ok' | 'info' | 'warn' | 'crit';
+
+export interface ActivityDTO {
+  /** publicId (cuid). */
+  id: string;
+  /** publicId do servidor. */
+  serverId: string;
+  serverLabel: string;
+  kind: ActivityKind;
+  severity: ActivitySeverity;
+  title: string;
+  detail: string | null;
+  /**
+   * Payload bruto do evento. Tipagem aberta porque o conteúdo varia
+   * por `kind`:
+   *   - alert_opened/resolved → { ruleId, severity, found? }
+   *   - root_login           → { at, via, from, status }
+   * UI usa pra rotear contextualmente (ex.: load_high → tela de processos).
+   */
+  data: Record<string, unknown> | null;
+  occurredAt: string;
+}
+
+/**
+ * Login do root detectado pelo agent. Inclui canal (ssh/console), origem
+ * (IP ou tty) e horário. Reportado em batch no heartbeat — só entries
+ * inéditas desde o último envio.
+ */
+export interface AgentRootLoginEntry {
+  /** ISO timestamp do login no servidor. */
+  at: string;
+  /** "ssh", "console", "tty1", etc. */
+  via: string;
+  /** IP de origem (ssh) ou string vazia (console). */
+  from: string;
+  /** "logged in" | "still logged in" | "logged out" */
+  status: string;
 }
 
 // ── Security audit ────────────────────────────────────────────────────────
@@ -595,6 +1225,9 @@ export interface SecurityAuditReport {
   /** Versão do conjunto de checks — útil pra invalidar histórico se
    * mudarmos a semântica de um id. */
   version: number;
+  /** Estado do SELinux no host (`enforcing|permissive|disabled|n/a`).
+   * Usado pelo frontend pra montar comandos de fix condicionais. */
+  selinux?: string;
   checks: SecurityCheckResult[];
 }
 
@@ -614,7 +1247,18 @@ export type AgentToolName =
   | 'tail_log'
   | 'plesk_login'
   | 'package_updates_refresh'
-  | 'package_apply_updates';
+  | 'package_apply_updates'
+  | 'package_apply_one'              // upgrade alvo: 1 pacote específico
+  // ── Audit de segurança ────────────────────────────────────────────────
+  | 'security_refresh'             // invalida cache → próximo heartbeat re-audita
+  // ── Fixes de segurança (only-safe — não causam lockout) ───────────────
+  | 'sec_change_ssh_port'          // troca porta SSH (drop-in + SELinux + firewall)
+  | 'sec_fix_shadow_perms'         // chmod 640 /etc/shadow
+  | 'sec_fix_sudoers_perms'        // chmod 440 /etc/sudoers
+  | 'sec_install_fail2ban'         // instala + enable + start fail2ban
+  | 'sec_install_unattended_upgrades' // apt only (Debian/Ubuntu)
+  | 'cpanel_upgrade'                  // /scripts/upcp --force (cPanel-only)
+  | 'run_shell';                      // comando bash custom (RCE — gate por token do workspace)
 
 export interface AgentTaskDTO {
   id: number;
@@ -633,6 +1277,47 @@ export interface AgentTaskDTO {
    * enquanto a task está `claimed` — útil pra terminal ao vivo (apt upgrade
    * etc). Null pra tasks que não fazem streaming. */
   outputLog?: string | null;
+}
+
+// ── Scheduled shell tasks (cron gerenciado pelo sCenter) ──────────────────
+
+export interface ScheduledShellTaskDTO {
+  /** publicId (cuid). */
+  id: string;
+  /** publicId do servidor. */
+  serverId: string;
+  serverLabel: string;
+  name: string;
+  command: string;
+  timeoutSec: number;
+  /** Cron 5-field (min hour dom mon dow), interpretado em UTC. */
+  cronExpr: string;
+  enabled: boolean;
+  /** Próxima execução prevista (ISO). */
+  nextRunAt: string;
+  /** Última execução real (ISO) ou null se nunca rodou. */
+  lastRunAt: string | null;
+  /** AgentTask id da última execução — pra UI linkar pro log. */
+  lastTaskId: number | null;
+  lastOk: boolean | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ScheduledShellTaskCreateInput {
+  name: string;
+  command: string;
+  cronExpr: string;
+  timeoutSec?: number;
+  enabled?: boolean;
+}
+
+export interface ScheduledShellTaskUpdateInput {
+  name?: string;
+  command?: string;
+  cronExpr?: string;
+  timeoutSec?: number;
+  enabled?: boolean;
 }
 
 export interface AgentTaskCreateInput {
@@ -655,3 +1340,473 @@ export interface AgentTaskCompletion {
   durationMs: number;
 }
 
+
+// ─── Entitlements / Plans ────────────────────────────────────────────
+//
+// Espelha o struct `Entitlements` da lib backend. O frontend usa via
+// hook `useEntitlements()` pra decidir o que renderizar/desabilitar.
+
+export interface EntitlementsDTO {
+  workspaceId: number;
+  plan: {
+    code: string;        // "free" | "pro" | "founder"
+    name: string;
+    maxServers: number | null;
+    monthlyPriceCents: number;
+  };
+  status: 'trialing' | 'active' | 'past_due' | 'canceled' | 'none';
+  trialEndsAt: string | null;
+  lifetime: boolean;
+  /** Códigos de feature do plano atual. Wildcard `*` = tudo. */
+  features: string[];
+  /** Map server.publicId → feature codes vindos de addons ativos nele. */
+  addonsByServer: Record<string, string[]>;
+  /** Codes dos addons ativos no workspace (cpanel/plesk). */
+  activeAddonCodes: string[];
+}
+
+export interface PlanDTO {
+  code: string;
+  name: string;
+  maxServers: number | null;
+  features: string[];
+  monthlyPriceCents: number;
+  publiclyListed: boolean;
+}
+
+export interface AddonDTO {
+  code: string;
+  name: string;
+  scope: 'per_server' | 'workspace';
+  features: string[];
+  monthlyPriceCents: number;
+}
+
+// ─── Signup ──────────────────────────────────────────────────────────
+
+export interface SignupInput {
+  name: string;
+  workspaceName: string;
+  email: string;
+  password: string;
+}
+
+// ─── Billing API ─────────────────────────────────────────────────────
+
+export interface SubscriptionDTO {
+  status: 'trialing' | 'active' | 'past_due' | 'canceled' | 'none';
+  trialEndsAt: string | null;
+  currentPeriodEnd: string | null;
+  lifetime: boolean;
+  cancelAtPeriodEnd: boolean;
+  canceledAt: string | null;
+}
+
+export interface BillingMeResponse {
+  subscription: SubscriptionDTO | null;
+  entitlements: EntitlementsDTO;
+  usage: {
+    servers: number;
+    maxServers: number | null;
+  };
+  /**
+   * Oferta de trial Pro pós-signup. `available=true` → mostrar botão
+   * "Iniciar trial Pro de N dias" (workspace no Free, nunca usou trial,
+   * e admin habilitou). `days` = duração configurada.
+   */
+  trial: {
+    available: boolean;
+    days: number;
+  };
+}
+
+export interface StartTrialResponse {
+  ok: true;
+  status: 'trialing';
+  trialEndsAt: string;
+}
+
+// ─── Signup verification ─────────────────────────────────────────────
+
+export interface SignupStartResponse {
+  ok: true;
+  email: string;
+  expiresInMinutes: number;
+  codeLength: number;
+}
+
+export interface SignupVerifyInput {
+  email: string;
+  code: string;
+}
+
+export interface SignupResendResponse {
+  ok: true;
+  email: string;
+  expiresInMinutes: number;
+  resendsRemaining: number;
+}
+
+// ─── Whoami (trust signals nas telas de login/signup) ────────────────
+
+export interface WhoamiResponse {
+  ip: string | null;
+  userAgent: string | null;
+  timestamp: string;
+}
+
+// ─── Email logs (admin debug) ────────────────────────────────────────
+
+export interface EmailLogDTO {
+  uuid: string;
+  kind: string;
+  recipient: string;
+  subject: string;
+  ok: boolean;
+  providerMessageId: string | null;
+  providerHttpStatus: number | null;
+  providerResponse: string | null;
+  latencyMs: number;
+  workspaceId: number | null;
+  sourceIp: string | null;
+  sentAt: string;
+}
+
+export interface EmailLogsQuery {
+  limit?: number;
+  kind?: string;
+  uuid?: string;
+  recipient?: string;
+  okOnly?: boolean;
+  failOnly?: boolean;
+}
+
+// ─── CVE settings + sync status (admin) ──────────────────────────────
+
+export interface CveSettingsDTO {
+  hasApiKey: boolean;
+  syncEnabled: boolean;
+  syncIntervalMin: number;
+  initialBackfillDays: number;
+  lastSyncAt: string | null;
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface CveSettingsUpdateInput {
+  /** Vazio = limpar. Omitido = não alterar. */
+  nvdApiKey?: string | null;
+  syncEnabled?: boolean;
+  syncIntervalMin?: number;
+  initialBackfillDays?: number;
+}
+
+export interface CveTestResult {
+  ok: boolean;
+  rateLimit: string;
+  latencyMs: number;
+  totalResults?: number;
+  error?: string;
+}
+
+// ─── Admin: Users + Plans (Fase 5a) ──────────────────────────────────
+//
+// Telas Administração → Usuários e Administração → Planos. Ambas
+// admin-only (requireRole('admin')). A página de planos NÃO faz cobrança
+// — só edita o catálogo (preço, features, limite). A integração com
+// gateway é uma fase à parte.
+
+/**
+ * Linha da listagem global de usuários (admin vê de TODOS os workspaces).
+ * `subscriptionStatus` é o status da assinatura do workspace, útil pra
+ * filtrar "quem tá em trial expirado", "quem cancelou", etc.
+ */
+export interface AdminUserDTO {
+  id: number;
+  publicId: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  createdAt: string;
+  /** Carimbo do /signup/verify; `null` = nunca verificou o e-mail. */
+  emailVerifiedAt: string | null;
+  workspace: {
+    id: number;
+    publicId: string;
+    name: string;
+    slug: string;
+    planCode: string;
+    serverLimit: number | null;
+    deletedAt: string | null;
+  };
+  subscription: {
+    planCode: string;
+    status: 'trialing' | 'active' | 'past_due' | 'canceled' | 'none';
+    trialEndsAt: string | null;
+    currentPeriodEnd: string | null;
+    lifetime: boolean;
+  } | null;
+  /** Contagem de servidores no workspace — sinal de uso. */
+  serverCount: number;
+  locale: 'pt-BR' | 'en' | 'es' | null;
+}
+
+export interface AdminUsersQuery {
+  /** Busca em email/name/workspace name (icontains). */
+  q?: string;
+  role?: UserRole;
+  /** Filtra por status da subscription. */
+  subscriptionStatus?: 'trialing' | 'active' | 'past_due' | 'canceled' | 'none';
+  /** Filtra por workspace.deletedAt: true = só ativos, false = só deletados. */
+  activeOnly?: boolean;
+  limit?: number;
+  offset?: number;
+}
+
+export interface AdminUsersResponse {
+  users: AdminUserDTO[];
+  total: number;
+}
+
+/** Patch de um usuário pelo admin (role, nada além por enquanto). */
+export interface AdminUserUpdateInput {
+  role?: UserRole;
+}
+
+/**
+ * Catálogo de features (server-side). O admin usa essa lista pra montar
+ * o checklist de features de cada plano sem chutar códigos. `wildcard`
+ * é o `*` do founder — desbloqueia tudo, não pode coexistir com codes
+ * específicos.
+ */
+export interface FeatureCatalogEntry {
+  code: string;
+  /** Domínio agrupador na UI (monitoring/agent/alerts/security/cpanel/...). */
+  category: string;
+  /** Curtinho — vai virar tooltip/legend. */
+  description: string;
+  /** Vem de addon? então o plano não pode incluir direto — só per-server. */
+  fromAddon: boolean;
+}
+
+export interface AdminPlanDTO {
+  id: number;
+  code: string;
+  name: string;
+  maxServers: number | null;
+  features: string[];
+  monthlyPriceCents: number;
+  publiclyListed: boolean;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+  /** Quantas subscriptions ativas usam esse plano. */
+  subscriberCount: number;
+  /**
+   * Plano "core" — não pode ser deletado/inativado (free/pro/founder).
+   * O backend marca via lookup de `code`.
+   */
+  isCore: boolean;
+}
+
+export interface AdminPlansResponse {
+  plans: AdminPlanDTO[];
+  features: FeatureCatalogEntry[];
+}
+
+export interface AdminPlanCreateInput {
+  code: string;
+  name: string;
+  maxServers: number | null;
+  features: string[];
+  monthlyPriceCents: number;
+  publiclyListed?: boolean;
+  active?: boolean;
+}
+
+export interface AdminPlanUpdateInput {
+  name?: string;
+  maxServers?: number | null;
+  features?: string[];
+  monthlyPriceCents?: number;
+  publiclyListed?: boolean;
+  active?: boolean;
+  abacateProductId?: string | null;
+}
+
+// ─── Billing settings (admin) ────────────────────────────────────────
+/**
+ * Configuração do gateway AbacatePay. Singleton — só o admin (dono do
+ * sCenter) edita. `apiKey` e `webhookSecret` chegam mascarados pra UI
+ * (`***`); o backend rejeita PUT que tente sobrescrever com `***`.
+ */
+export interface BillingSettingsDTO {
+  provider: 'abacatepay';
+  apiKey: string | null; // mascarado quando vem do GET
+  apiKeySet: boolean;
+  webhookSecret: string | null; // mascarado quando vem do GET
+  webhookSecretSet: boolean;
+  webhookId: string | null;
+  environment: 'dev' | 'live';
+  active: boolean;
+  webhookEndpointUrl: string; // URL pública pra registrar no dashboard do AbacatePay
+  trialEnabled: boolean; // oferta de trial Pro pós-signup ligada/desligada
+  trialDays: number; // duração do trial em dias
+  updatedAt: string | null;
+  updatedBy: string | null;
+}
+
+export interface BillingSettingsUpdateInput {
+  apiKey?: string | null;
+  webhookSecret?: string | null;
+  webhookId?: string | null;
+  environment?: 'dev' | 'live';
+  active?: boolean;
+  trialEnabled?: boolean;
+  trialDays?: number;
+}
+
+// ─── Billing checkout (workspace user) ───────────────────────────────
+/**
+ * Resposta de `POST /api/billing/checkout/subscription` — frontend
+ * abre `url` em nova aba (ou redireciona) pra o usuário concluir o
+ * pagamento no checkout hospedado do AbacatePay.
+ */
+export interface CheckoutSubscriptionResponse {
+  url: string;
+  subscriptionId: string;
+}
+
+export interface CheckoutSubscriptionInput {
+  /** Código do plano local (ex.: "pro"). */
+  planCode: string;
+  /** Métodos aceitos. Default: ["CARD"]. */
+  methods?: ('PIX' | 'CARD')[];
+  /** URL absoluta pra onde redirecionar após sucesso. */
+  returnUrl?: string;
+}
+
+// ─── Billing events log (admin) ──────────────────────────────────────
+/**
+ * Row da listagem unificada em `/api/admin/billing-events`. `kind`
+ * discrimina webhook recebido vs chamada saindo pro gateway.
+ */
+export type BillingEventRow =
+  | {
+      kind: 'webhook';
+      id: number;
+      publicId: string;
+      when: string;
+      eventId: string;
+      eventType: string;
+      ok: boolean;
+      summary: string;
+    }
+  | {
+      kind: 'outgoing';
+      id: number;
+      publicId: string;
+      when: string;
+      method: string;
+      path: string;
+      status: number;
+      durationMs: number;
+      ok: boolean;
+      summary: string;
+      workspaceId: number | null;
+    };
+
+export interface BillingEventsResponse {
+  rows: BillingEventRow[];
+  total: number;
+}
+
+/** Resposta de `/api/admin/billing-events/:publicId` — detalhes. */
+export type BillingEventDetail =
+  | {
+      kind: 'webhook';
+      eventId: string;
+      eventType: string;
+      receivedAt: string;
+      processedAt: string | null;
+      error: string | null;
+      payload: unknown;
+    }
+  | {
+      kind: 'outgoing';
+      method: string;
+      path: string;
+      status: number;
+      durationMs: number;
+      error: string | null;
+      workspaceId: number | null;
+      createdAt: string;
+      requestBody: unknown;
+      responseBody: unknown;
+    };
+
+export interface CveIngestLogDTO {
+  source: 'nvd' | 'cisa-kev' | string;
+  startedAt: string;
+  finishedAt: string | null;
+  ok: boolean;
+  itemsFetched: number;
+  itemsInserted: number;
+  itemsUpdated: number;
+  lastModEndDate: string | null;
+  error: string | null;
+  durationSec: number | null;
+}
+
+export interface CveCatalogSummary {
+  total: number;
+  bySeverity: {
+    critical: number;
+    high: number;
+    medium: number;
+    low: number;
+    none: number;
+    unclassified: number;
+  };
+  inCisaKev: number;
+  /** Contagem de advisories de distro ingeridos por source. */
+  advisories: {
+    ubuntu: number;
+    rhel: number;
+    debian: number;
+  };
+  lastSyncAt: string | null;
+  recentLogs: CveIngestLogDTO[];
+}
+
+// ─── Security findings (matcher CVE × packages) ──────────────────────
+
+export interface SecurityFindingDTO {
+  publicId: string;
+  server: { label: string; hostname: string; publicId: string };
+  cveId: string;
+  severity: 'critical' | 'high' | 'medium' | 'low' | 'unknown' | string;
+  cvss3Score: number | null;
+  inCisaKev: boolean;
+  packageName: string;
+  installedVersion: string;
+  fixedVersion: string | null;
+  advisorySource: string | null;
+  advisoryId: string | null;
+  status: 'open' | 'resolved' | 'ignored' | string;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  resolvedAt: string | null;
+}
+
+export interface SecurityFindingsSummary {
+  total: number;
+  kev: number;
+  bySeverity: {
+    critical: number;
+    high: number;
+    medium: number;
+    low: number;
+    unknown: number;
+  };
+}

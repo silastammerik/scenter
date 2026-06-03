@@ -1,0 +1,81 @@
+{
+  "index": {
+    "title": "Suporte & Ajuda",
+    "subtitle": "Documentação organizada por categoria. Escolha um tópico abaixo ou busque por palavra-chave.",
+    "search_placeholder": "Buscar — ex.: cpanel, proxy, alerta, atalho…",
+    "search_clear": "Limpar busca",
+    "search_results_one": "{{count}} resultado",
+    "search_results_other": "{{count}} resultados",
+    "search_enter_hint": "↵ pra abrir o primeiro",
+    "search_empty": "Nada com \"{{query}}\". Tente outro termo ou navegue pelas categorias abaixo."
+  },
+  "breadcrumb": {
+    "root": "Ajuda"
+  },
+  "topic_nav": {
+    "prev": "Anterior",
+    "next": "Próximo"
+  },
+  "topic_not_found": {
+    "message_html": "Tópico <span class=\"font-mono\">{{topic}}</span> não existe em "
+  },
+  "category_not_found": {
+    "message_html": "Categoria <span class=\"font-mono\">/help/{{slug}}</span> não existe.",
+    "valid_categories": "As categorias válidas são:"
+  },
+  "translation_banner": {
+    "title": "Conteúdo em tradução",
+    "body": "Este artigo está sendo traduzido. Por enquanto o conteúdo abaixo aparece em português — você pode trocar o idioma no menu de topo a qualquer momento."
+  },
+  "categories": {
+    "comecar": {
+      "label": "Começar",
+      "description": "Primeiros passos: instalar agent, cadastrar servidor, novidades."
+    },
+    "servidores": {
+      "label": "Servidores",
+      "description": "Gerenciar servidores, agent e painéis (WHM/Plesk)."
+    },
+    "monitoramento": {
+      "label": "Monitoramento",
+      "description": "Métricas, alertas, atividades, probes de conectividade."
+    },
+    "operacao": {
+      "label": "Operação",
+      "description": "Atualizações de pacote, upgrade do cPanel, terminal e jobs agendados."
+    },
+    "seguranca": {
+      "label": "Segurança",
+      "description": "Vulnerabilidades (CVE) em pacotes do sistema, hardening (configuração) e glossário (CVE, KEV, CVSS, advisory)."
+    },
+    "troubleshooting": {
+      "label": "Troubleshooting",
+      "description": "Cenários comuns de problemas e como destravar."
+    }
+  },
+  "sections": {
+    "novidades": "Novidades",
+    "comecando": "Começando",
+    "servidores": "Servidores",
+    "agent": "Agent",
+    "painel-whm": "Painel WHM/Plesk",
+    "monitoramento": "Monitoramento",
+    "alertas": "Alertas",
+    "atividades": "Atividades",
+    "vulnerabilidades": "Vulnerabilidades (CVE)",
+    "cve-glossario": "O que é CVE",
+    "kev-glossario": "O que é CISA KEV",
+    "advisory-glossario": "O que é Advisory (USN/RHSA/DSA)",
+    "hardening": "Hardening (audit)",
+    "cve-feeds-admin": "CVE Feeds (admin)",
+    "atualizacoes": "Atualizações",
+    "cpanel-upgrade": "Upgrade cPanel",
+    "terminal": "Terminal",
+    "agendado": "Comandos agendados",
+    "proxy": "Proxy outbound",
+    "backups": "Backups",
+    "probes": "Probes de conectividade",
+    "atalhos": "Atalhos & URLs",
+    "troubleshooting": "Troubleshooting"
+  }
+}

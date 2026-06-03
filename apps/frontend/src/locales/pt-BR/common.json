@@ -1,0 +1,94 @@
+{
+  "app": {
+    "name": "sCenter",
+    "tagline": "Painel central de servidores cPanel & Plesk"
+  },
+  "feature_locked": {
+    "title": "Recurso de um plano superior",
+    "body": "Este recurso não está incluído no seu plano atual. Faça upgrade pra desbloquear.",
+    "upgrade": "Fazer upgrade",
+    "by_feature": {
+      "security.read": {
+        "title": "Sua segurança merece atenção",
+        "body": "Há falhas de hardening e vulnerabilidades (CVEs) neste ambiente que você está deixando de acompanhar. Faça upgrade e mantenha seus servidores protegidos."
+      },
+      "backups.read": {
+        "title": "Não descubra um backup quebrado tarde demais",
+        "body": "Sem a visão consolidada, uma falha de backup pode passar despercebida até você precisar restaurar. Faça upgrade e acompanhe todos os servidores num só lugar."
+      },
+      "monitoring.probes": {
+        "title": "Saiba na hora quando algo sair do ar",
+        "body": "Monitore disponibilidade e latência (HTTP/TCP/DNS/expiração de SSL) e seja avisado antes dos seus clientes. Faça upgrade pra ativar os probes."
+      },
+      "autoupdate": {
+        "title": "Mantenha-se protegido no automático",
+        "body": "Deixe o sCenter aplicar as correções de segurança automaticamente, na janela que você definir — sem precisar lembrar. Faça upgrade pra ativar o auto-update."
+      },
+      "agent.shell": {
+        "title": "Comandos direto no servidor",
+        "body": "Rode comandos shell pela web — ad-hoc ou agendados — sem abrir SSH manualmente. Faça upgrade pra liberar o terminal."
+      }
+    }
+  },
+  "actions": {
+    "save": "Salvar",
+    "cancel": "Cancelar",
+    "refresh": "Atualizar",
+    "delete": "Excluir",
+    "edit": "Editar",
+    "close": "Fechar",
+    "back": "Voltar",
+    "next": "Próximo",
+    "previous": "Anterior",
+    "confirm": "Confirmar",
+    "apply": "Aplicar",
+    "copy": "Copiar",
+    "copied": "Copiado"
+  },
+  "common": {
+    "loading": "Carregando…",
+    "loadingShort": "Carregando",
+    "saving": "Salvando…",
+    "saved": "Salvo",
+    "error": "Erro",
+    "ok": "OK",
+    "yes": "Sim",
+    "no": "Não",
+    "empty": "—",
+    "search": "Buscar",
+    "filter": "Filtrar",
+    "all": "Todos"
+  },
+  "language": {
+    "label": "Idioma",
+    "switcher": "Trocar idioma"
+  },
+  "install": {
+    "loading": "carregando…",
+    "form_invalid": "Preencha o nome e hostname do servidor",
+    "approve_failed": "Falha ao aprovar: {{error}}",
+    "approved_toast": "{{label}} adicionado ✓",
+    "signin_required_title": "Confirme a instalação do agent",
+    "signin_required_body": "Um servidor está aguardando sua aprovação (code {{code}}). Crie uma conta ou entre pra finalizar.",
+    "cta_signup": "Criar conta",
+    "cta_login": "Já tenho conta · Entrar",
+    "return_hint": "Você volta pra essa página depois de logar.",
+    "not_found_title": "Code não encontrado",
+    "not_found_body": "Esse code não existe ou já foi consumido. Rode o curl de novo no seu servidor pra gerar um code novo.",
+    "expired_title": "Code expirou",
+    "expired_body": "O code passou de 10 min sem aprovação. Rode o curl de novo no seu servidor.",
+    "already_approved_title": "Já aprovado",
+    "already_approved_body": "Este code já foi usado pra adicionar um servidor. Vá pro dashboard pra ver.",
+    "confirm_title": "Adicionar este servidor",
+    "confirm_body": "Confirme os dados abaixo. Você pode editar o nome e o hostname antes de confirmar.",
+    "field_label": "Nome (label)",
+    "field_hostname": "Hostname",
+    "field_group": "Grupo (opcional)",
+    "field_group_placeholder": "produção, staging, clientes…",
+    "cta_confirm": "Confirmar e adicionar",
+    "submitting": "Adicionando…",
+    "success_title": "Servidor adicionado",
+    "success_body": "O agent terminou a instalação e já está enviando dados. Abra o servidor pra ver.",
+    "success_cta": "Abrir servidor"
+  }
+}

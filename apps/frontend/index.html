@@ -1,17 +1,282 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR"><!-- pt-BR é o default; useSeoHead troca lang em runtime no client -->
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>sCenter — Painel central de servidores cPanel & Plesk</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="mask-icon" href="/favicon.svg" color="#06b6d4" />
+    <meta name="theme-color" content="#06b6d4" />
+
+    <!-- ── Meta primários ────────────────────────────────────────────────
+         Defaults pt-BR; substituídos por useSeoHead em runtime para outras
+         locales. Crawlers que NÃO executam JS (Bing, Yandex, Claude, GPT,
+         Perplexity) leem só esses valores estáticos, então têm que ser a
+         versão "principal" — a que mais traz tráfego (pt-BR no nosso caso). -->
+    <title>sCenter — Retome o controle de seus servidores</title>
+    <!-- Mantida em ~150 chars: Google trunca o SERP em ~155-160. -->
+    <meta
+      name="description"
+      content="Monitor de fleet Linux pra SysAdmin e DevOps. Cruza cada host com NVD + CISA KEV e alerta sobre a CVE crítica antes do exploit. Trial grátis."
+    />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href="https://scenter.cloud/" />
+    <meta name="author" content="sCenter" />
+    <meta name="generator" content="Vite + React 19" />
+
+    <!-- ── Open Graph (LinkedIn, Slack, WhatsApp, Discord, FB) ──────────── -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="sCenter" />
+    <meta property="og:title" content="sCenter — Retome o controle de seus servidores" />
+    <meta
+      property="og:description"
+      content="Monitor de fleet Linux pra SysAdmins e times DevOps. Cruza cada host com NVD + CISA KEV, alerta antes do exploit. Módulos opcionais cPanel, Plesk e DirectAdmin."
+    />
+    <meta property="og:url" content="https://scenter.cloud/" />
+    <meta property="og:locale" content="pt_BR" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:locale:alternate" content="es_419" />
+    <!-- PNG 1200×630 — universal (X/Twitter e WhatsApp não renderizam SVG).
+         Gerado a partir de og-image.svg (mantido como fonte editável). -->
+    <meta property="og:image" content="https://scenter.cloud/og-image.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="sCenter — Retome o controle de seus servidores. Monitor com CVE tracking (NVD + CISA KEV) e hardening." />
+
+    <!-- ── Twitter / X ───────────────────────────────────────────────────── -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="sCenter — Retome o controle de seus servidores" />
+    <meta
+      name="twitter:description"
+      content="Monitor de fleet Linux. Cruza cada host com NVD + CISA KEV, alerta antes do exploit. Módulos cPanel, Plesk e DirectAdmin."
+    />
+    <meta name="twitter:image" content="https://scenter.cloud/og-image.png" />
+
+    <!-- Hreflang declarado só pra pt-BR + x-default agora. Listar en/es
+         apontando pra mesma URL fazia Google ignorar o cluster inteiro.
+         Quando criarmos /en/ e /es/ com conteúdo distinto, voltamos. -->
+    <link rel="alternate" hreflang="pt-BR" href="https://scenter.cloud/" />
+    <link rel="alternate" hreflang="x-default" href="https://scenter.cloud/" />
+
+    <!-- ── JSON-LD estático (visível pra crawler que não roda JS) ─────────
+         Organization + WebSite + SoftwareApplication. Espelha o que o
+         useSeoHead injeta em runtime — quando ele rodar, substitui esses
+         pelos com `data-seo-jsonld` (evita duplicação). -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Organization",
+        "name": "sCenter",
+        "legalName": "sCenter Tecnologia LTDA",
+        "url": "https://scenter.cloud/",
+        "logo": "https://scenter.cloud/favicon.svg"
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "sCenter",
+        "url": "https://scenter.cloud/",
+        "inLanguage": "pt-BR"
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "sCenter",
+        "description": "Monitor de fleet Linux com CVE tracking (NVD + CISA KEV), alertas configuráveis, hardening e auditoria de backups. Módulos opcionais pra cPanel, Plesk e DirectAdmin.",
+        "url": "https://scenter.cloud/",
+        "operatingSystem": "Linux",
+        "applicationCategory": "DeveloperApplication",
+        "applicationSubCategory": "Server Monitoring",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "BRL",
+          "availability": "https://schema.org/InStock"
+        }
+      }
+    </script>
+
+    <!-- ── Fonts ────────────────────────────────────────────────────────────
+         Carregamento NÃO-bloqueante: o CSS de fontes não trava o first paint.
+         O texto renderiza imediatamente com a fallback do sistema e troca pela
+         web font quando ela chega (`display=swap`). Truque media="print" +
+         onload="this.media='all'" — padrão consolidado pra tirar fonte do
+         caminho crítico de render (melhora LCP). `<noscript>` garante a fonte
+         pra quem está sem JS.
+
+         TODO (próxima rodada de perf): a landing não precisa das 11 famílias —
+         só Geist (corpo) + Geist Mono (código). As decorativas (Changa, Lilita,
+         Anton, Fraunces, Boldonse, etc.) são do seletor de display-font do APP.
+         Vale self-host do Geist + lazy-load das decorativas só dentro do app. -->
+    <!-- Geist self-hosted — preload da que pinta o headline (LCP). crossorigin
+         é obrigatório no preload de fonte mesmo same-origin. -->
+    <link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- Google Fonts segue só pras famílias decorativas do app (não-bloqueante). -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800;900&family=Geist+Mono:wght@400;500;600&family=Changa:wght@400;500;600;700;800&family=Lilita+One&family=Bricolage+Grotesque:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Archivo+Black&family=Anton&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500;1,9..144,700&family=Boldonse&family=Familjen+Grotesk:wght@500;600;700&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Changa:wght@400;500;600;700;800&family=Lilita+One&family=Bricolage+Grotesque:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Archivo+Black&family=Anton&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500;1,9..144,700&family=Boldonse&family=Familjen+Grotesk:wght@500;600;700&display=swap"
     />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Changa:wght@400;500;600;700;800&family=Lilita+One&family=Bricolage+Grotesque:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Archivo+Black&family=Anton&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500;1,9..144,700&family=Boldonse&family=Familjen+Grotesk:wght@500;600;700&display=swap"
+      rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=Changa:wght@400;500;600;700;800&family=Lilita+One&family=Bricolage+Grotesque:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=Archivo+Black&family=Anton&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500;1,9..144,700&family=Boldonse&family=Familjen+Grotesk:wght@500;600;700&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
   </head>
   <body>
+    <!-- ── SEO fallback ────────────────────────────────────────────────────
+         Crawlers que não executam JavaScript (Bing, Yandex, DuckDuckGo,
+         ClaudeBot, GPTBot, PerplexityBot, CCBot, Applebot-Extended) leem
+         esse bloco direto. Reflete a hierarquia textual da landing em
+         pt-BR (idioma default da home). Usuários reais com JS nunca veem
+         (noscript fica escondido). Googlebot vê os dois e dá prioridade
+         ao conteúdo renderizado pelo React.
+
+         Manter ATUALIZADO quando reescrever copy da landing — esse bloco
+         é a única coisa que crawlers veem. Considere automatizar via
+         script de build futuramente. -->
+    <noscript>
+      <main lang="pt-BR">
+        <header>
+          <p>Para SysAdmins e times DevOps com fleet Linux.</p>
+          <h1>Retome o controle de seus servidores.</h1>
+          <!-- (era "Retome o controle da sua frota Linux." antes do reposicionamento) -->
+          <p>
+            Um painel pra toda a frota: CPU, disco e load em tempo real, CVEs cruzadas com
+            NVD + CISA KEV, backups auditados e alertas que disparam antes do incidente.
+            Chega de logar servidor a servidor pra saber o que está acontecendo.
+          </p>
+          <p>
+            <a href="https://app.scenter.cloud/signup">Criar conta — é grátis</a> ·
+            <a href="https://app.scenter.cloud/login">Entrar</a>
+          </p>
+          <p>
+            Instale o agent no seu servidor:<br />
+            <code>curl -fsSL https://api.scenter.cloud/agent/install.sh | sudo bash</code>
+          </p>
+          <p>
+            Módulos opcionais: cPanel · Plesk · DirectAdmin.
+          </p>
+        </header>
+
+        <section id="problem">
+          <h2>Você descobre quando já é tarde.</h2>
+          <p>
+            CVE crítica saiu há 4 horas. Disco bateu 95% às 3 da manhã. O backup nem rodou
+            ontem. Ferramentas genéricas não cruzam vulnerabilidade com seu inventário,
+            logs estão em 8 lugares, e quando o alerta chega o exploit já está rodando.
+          </p>
+          <p>
+            sCenter inverte isso: monitora, cruza com NVD + CISA KEV e te avisa antes do
+            incidente virar problema.
+          </p>
+        </section>
+
+        <section id="how">
+          <h2>Conecte. Detecte. Proteja. Responda.</h2>
+          <ol>
+            <li>
+              <h3>Conecte</h3>
+              <p>
+                Um curl, sem token. O agent abre um code de aprovação, você confirma no
+                dashboard e ele está enviando dados. Funciona em qualquer distro Linux.
+                Se houver cPanel/WHM, Plesk Obsidian ou DirectAdmin, o módulo é detectado
+                e adiciona inventário de contas + backups.
+              </p>
+            </li>
+            <li>
+              <h3>Detecte</h3>
+              <p>
+                Recursos a cada 60s (CPU, RAM, disco, network, load), serviços e processos,
+                probes HTTP/TCP/DNS/SSL/ICMP. Tudo num painel — você vê o servidor quente
+                e o serviço caindo antes do usuário abrir o ticket.
+              </p>
+            </li>
+            <li>
+              <h3>Proteja</h3>
+              <p>
+                Cruzamos seu inventário (kernel, pacotes, painel) com NVD + CISA KEV em
+                tempo real. Só os CVEs que realmente afetam você aparecem, com severidade,
+                status de exploit e link pro fix. Hardening de SSH, sysctl e fail2ban
+                com botão.
+              </p>
+            </li>
+            <li>
+              <h3>Responda</h3>
+              <p>
+                13 regras de alerta com thresholds editáveis (workspace e per-server).
+                Notificação no navegador quando dispara e quando resolve. Comandos shell
+                agendados, terminal direto no servidor, login WHM/Plesk em 1 clique —
+                tudo auditado.
+              </p>
+            </li>
+          </ol>
+        </section>
+
+        <section id="security">
+          <h2>A CVE crítica não espera você terminar o café.</h2>
+          <p>
+            Feeds genéricos te dão milhares de CVEs por dia. sCenter cruza NVD + CISA KEV
+            com o kernel, os pacotes e o painel de cada servidor seu — e mostra só o que
+            está ativo no seu inventário, com severidade, status de exploit e link pro fix.
+            Hardening de SSH/sysctl/fail2ban no mesmo lugar.
+          </p>
+          <ul>
+            <li>
+              <strong>Monitor de CVEs:</strong> sync contínuo do NVD (Mitre) e CISA KEV
+              cruzado com inventário. 5000+ CVEs no catálogo. Filtragem por servidor.
+            </li>
+            <li>
+              <strong>Hardening Audit:</strong> ~30 checks por servidor (SSH, SSL, sysctl,
+              fail2ban). Fixes diretos da UI com confirmação. Re-audit em segundos.
+            </li>
+            <li>
+              <strong>Alertas configuráveis:</strong> 13 regras prontas com thresholds
+              editáveis. Override por servidor. Notificação no browser quando dispara
+              e quando resolve. Digest diário pra críticos antigos.
+            </li>
+          </ul>
+        </section>
+
+        <section id="features">
+          <h2>Detectar · proteger · responder — em uma tela.</h2>
+          <ul>
+            <li><strong>Monitoramento de recursos.</strong> CPU, RAM, disco, network e load a cada 60s. Sparklines de 90 dias.</li>
+            <li><strong>Probes multi-protocol.</strong> HTTP, TCP, DNS, SSL expiry e ICMP via outbound proxy configurável.</li>
+            <li><strong>Eventos em tempo real.</strong> Server-Sent Events: alertas, root logins e backups chegam sem polling.</li>
+            <li><strong>Monitor de CVEs.</strong> NVD + CISA KEV cruzado com kernel, pacotes e painel. Link pra advisory e severidade.</li>
+            <li><strong>Hardening aplicável.</strong> ~30 checks de SSH, SSL, sysctl e fail2ban. Fixes via UI.</li>
+            <li><strong>Backups consolidados.</strong> Status de backups de todos os servidores numa view só. Alerta de falha em 24h.</li>
+            <li><strong>Alertas configuráveis.</strong> 13 regras prontas. Override per-server. Dispara e resolve.</li>
+            <li><strong>Notificações no navegador.</strong> Notification API nativa. Funciona com a aba em background. Digest diário.</li>
+            <li><strong>Comandos agendados.</strong> Shell scheduling via cron na UI. Dry-run, log completo, audit por execução.</li>
+          </ul>
+        </section>
+
+        <footer>
+          <p>
+            sCenter — produto da sCenter Tecnologia LTDA.<br />
+            <a href="https://scenter.cloud/">scenter.cloud</a> ·
+            <a href="https://app.scenter.cloud/login">Entrar</a> ·
+            <a href="https://app.scenter.cloud/signup">Criar conta</a>
+          </p>
+        </footer>
+      </main>
+    </noscript>
+
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
