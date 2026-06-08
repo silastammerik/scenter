@@ -41,7 +41,12 @@ export async function reconcileAlerts(
   return prisma.$transaction(async (tx) => {
     // Lock por servidor — heartbeats concorrentes do mesmo server esperam
     // em fila aqui, eliminando a race que duplicava alertas.
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ALERT_LOCK_NS}, ${serverId})`;
+    // Cast explícito pra int4: o Prisma serializa números JS como bigint (int8),
+    // e o Postgres NÃO tem pg_advisory_xact_lock(int8, int8) — só (int4, int4) e
+    // (int8). Sem o ::int4 a função não resolve (erro 42883) e a transação inteira
+    // faz rollback, quebrando TODA a reconciliação de alertas. Valores pequenos
+    // (ns + serverId), cast seguro.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ALERT_LOCK_NS}::int4, ${serverId}::int4)`;
 
     // Alertas atualmente abertos pra esse servidor.
     const open = await tx.alert.findMany({
