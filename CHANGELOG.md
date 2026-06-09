@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.2.0](https://github.com/silastammerik/scenter/compare/v1.1.0...v1.2.0) (2026-06-09)
+
+
+### Features
+
+* **changelog:** área 'Novidades' pro usuário ([773fc75](https://github.com/silastammerik/scenter/commit/773fc75c0911d65a153b8f5ecf1cb2598260cb91))
+* **changelog:** área "Novidades" pro usuário ver o changelog ([02e9ebf](https://github.com/silastammerik/scenter/commit/02e9ebf9ebed500ad16fa6175a8b41a6ae9b6df8))
+* ordenação de contas + sessões ativas (who) ([acf8654](https://github.com/silastammerik/scenter/commit/acf8654eca82a580ab03b37200fe3fe63bc8e570))
+* ordenação na listagem de contas + sessões ativas (who) ([cd12ed5](https://github.com/silastammerik/scenter/commit/cd12ed500126e47207d3b92bbe1f392137a2a520))
+
+
+### Bug Fixes
+
+* **changelog:** data formatada no idioma selecionado ([c6e4979](https://github.com/silastammerik/scenter/commit/c6e4979d82887085e4f522d28c888304d3a8c862))
+* **changelog:** formatar a data no idioma selecionado ([f0508c4](https://github.com/silastammerik/scenter/commit/f0508c4c18d9827139710149771d197243febfb8))
+* **ui:** pausar auto-refresh enquanto um modal está aberto ([a9f7a51](https://github.com/silastammerik/scenter/commit/a9f7a519b30b4f56db0f9161fc7dcb024f593618))
+* **ui:** pausar auto-refresh enquanto um modal está aberto ([a825fcf](https://github.com/silastammerik/scenter/commit/a825fcf563e3fab0ea0d82670aa5b71a6b57c344))
+
 ## [1.1.0](https://github.com/silastammerik/scenter/compare/v1.0.0...v1.1.0) (2026-06-09)
 
 
