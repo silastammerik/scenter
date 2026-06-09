@@ -289,43 +289,53 @@ router.post(
           { workspaceId: wid },
         );
 
+      // Self-healing iterativo: cada erro do gateway pode apontar UMA ref
+      // stale por vez (ex.: após rotação de apiKey/troca de conta, tanto
+      // produto QUANTO customer ficam órfãos). Curamos a ref nomeada no
+      // erro e re-tentamos, até 2 ciclos (produto + customer). Sem o loop,
+      // o 1º heal conserta o produto, re-tenta, e o customer stale derruba
+      // tudo num 502.
       let created;
-      try {
-        created = await createCheckout();
-      } catch (e) {
-        if (!(e instanceof AbacateApiError)) throw e;
-        const msg = e.message.toLowerCase();
-        const productStale =
-          /\bno\s+products?\s+found\b/.test(msg) ||
-          /\bproducts?\s+not\s+found\b/.test(msg);
-        const customerStale =
-          /\bno\s+customers?\s+found\b/.test(msg) ||
-          /\bcustomers?\s+not\s+found\b/.test(msg);
-        if (!productStale && !customerStale) {
-          // Falha real — marca Invoice como void pra não ficar lixo.
-          await prisma.invoice.update({
-            where: { id: invoice.id },
-            data: { status: 'void' },
-          });
-          throw e;
+      const MAX_HEALS = 2;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          created = await createCheckout();
+          break;
+        } catch (e) {
+          if (!(e instanceof AbacateApiError)) throw e;
+          const msg = e.message.toLowerCase();
+          const productStale =
+            /\bno\s+products?\s+found\b/.test(msg) ||
+            /\bproducts?\s+not\s+found\b/.test(msg);
+          const customerStale =
+            /\bno\s+customers?\s+found\b/.test(msg) ||
+            /\bcustomers?\s+not\s+found\b/.test(msg);
+          if ((!productStale && !customerStale) || attempt >= MAX_HEALS) {
+            // Falha real (ou já tentamos curar o suficiente) — marca a
+            // Invoice como void pra não ficar lixo.
+            await prisma.invoice.update({
+              where: { id: invoice.id },
+              data: { status: 'void' },
+            });
+            throw e;
+          }
+          console.warn(
+            '[billing.checkout] stale gateway ref detected, refreshing:',
+            productStale ? 'product' : '',
+            customerStale ? 'customer' : '',
+          );
+          if (productStale) {
+            await prisma.plan.update({ where: { id: plan.id }, data: { abacateProductId: null } });
+            productId = await ensureProduct(true);
+          }
+          if (customerStale) {
+            await prisma.workspaceSubscription.update({
+              where: { id: sub.id },
+              data: { abacateCustomerId: null },
+            });
+            customerId = await ensureCustomer(true);
+          }
         }
-        console.warn(
-          '[billing.checkout] stale gateway ref detected, refreshing:',
-          productStale ? 'product' : '',
-          customerStale ? 'customer' : '',
-        );
-        if (productStale) {
-          await prisma.plan.update({ where: { id: plan.id }, data: { abacateProductId: null } });
-          productId = await ensureProduct(true);
-        }
-        if (customerStale) {
-          await prisma.workspaceSubscription.update({
-            where: { id: sub.id },
-            data: { abacateCustomerId: null },
-          });
-          customerId = await ensureCustomer(true);
-        }
-        created = await createCheckout();
       }
 
       // 6. Persiste refs do gateway na Invoice + status open.

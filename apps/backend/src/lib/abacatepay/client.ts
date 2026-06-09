@@ -224,7 +224,8 @@ export const abacate = {
   webhooks: {
     register: (input: RegisterWebhookInput) =>
       request<AbacateWebhook>('POST', '/webhooks/create', input),
-    delete: (id: string) => request<{ id: string }>('POST', '/webhooks/delete', { id }),
+    delete: (id: string) =>
+      request<{ id: string }>('POST', `/webhooks/delete?id=${encodeURIComponent(id)}`),
     list: () => request<AbacateWebhook[]>('GET', '/webhooks/list'),
   },
 };
