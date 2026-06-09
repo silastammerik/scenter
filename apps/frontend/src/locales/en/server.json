@@ -291,7 +291,8 @@
     "apply_one": "Apply",
     "apply_one_title": "Apply {{name}}",
     "apply_one_body": "Update <strong>{{name}}</strong> to <strong>{{available}}</strong> via {{manager}}. Runs non-interactively on the server; output streams live.",
-    "row_security_badge": "sec"
+    "row_security_badge": "sec",
+    "apply_paid_only": "Applying updates from sCenter is available on paid plans."
   },
   "accounts_tab": {
     "title": "Accounts on this server",

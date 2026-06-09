@@ -292,7 +292,8 @@
     "apply_one": "Aplicar",
     "apply_one_title": "Aplicar {{name}}",
     "apply_one_body": "Atualizar <strong>{{name}}</strong> para <strong>{{available}}</strong> via {{manager}}. Roda não-interativo no servidor; o output aparece em tempo real.",
-    "row_security_badge": "sec"
+    "row_security_badge": "sec",
+    "apply_paid_only": "Aplicar updates pelo sCenter está disponível nos planos pagos."
   },
   "accounts_tab": {
     "title": "Contas neste servidor",

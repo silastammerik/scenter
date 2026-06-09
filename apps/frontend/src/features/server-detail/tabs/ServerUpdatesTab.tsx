@@ -28,6 +28,9 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
   // a contagem de pendentes, sem rótulos de segurança.
   const { has } = useEntitlements();
   const showSecurity = has('security.read');
+  // Aplicar updates pelo sCenter exige plano pago (mesma feature que o backend
+  // cobra em package_apply_*). Free vê os updates mas não aplica.
+  const canApply = has('agent.shell');
   const [report, setReport] = useState<PackageUpdatesReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -243,7 +246,7 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
           <Btn variant="outline" size="sm" onClick={() => void refresh()} disabled={refreshing || applying}>
             <I.Refresh size={11} /> {refreshing ? tk('refreshing') : tk('refresh_list')}
           </Btn>
-          {report.updates.length > 0 && (
+          {canApply && report.updates.length > 0 && (
             <Btn
               variant="primary"
               size="sm"
@@ -255,6 +258,9 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
             >
               {applying ? tk('applying') : tk('apply_n', { count: report.updates.length })}
             </Btn>
+          )}
+          {!canApply && report.updates.length > 0 && (
+            <span className="text-[11.5px] text-zinc-500">{tk('apply_paid_only')}</span>
           )}
         </div>
       </div>
@@ -331,7 +337,7 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
                     pkg={u}
                     showSecurity={showSecurity}
                     disabled={applying || refreshing}
-                    onApply={() => setApplyOneTarget(u)}
+                    onApply={canApply ? () => setApplyOneTarget(u) : undefined}
                   />
                 ))}
               </tbody>
@@ -470,7 +476,8 @@ function PackageUpdateRow({
   /** Free não vê rótulos de segurança — badge/destaque ficam ocultos. */
   showSecurity: boolean;
   disabled: boolean;
-  onApply: () => void;
+  /** undefined = plano sem permissão de aplicar (Free) → sem botão. */
+  onApply?: () => void;
 }) {
   const { t: tk } = useTranslation('server', { keyPrefix: 'updates_tab' });
   const isSecurity = showSecurity && pkg.security;
@@ -492,15 +499,17 @@ function PackageUpdateRow({
       <td className="px-3 py-2 font-mono text-[11.5px] text-zinc-300 break-all">{pkg.available}</td>
       <td className="px-3 py-2 font-mono text-[11.5px] text-zinc-400">{pkg.repo ?? '—'}</td>
       <td className="px-3 py-2 text-right">
-        <Btn
-          variant={isSecurity ? 'primary' : 'outline'}
-          size="sm"
-          disabled={disabled}
-          onClick={onApply}
-          title={tk('apply_one_title', { name: pkg.name })}
-        >
-          {tk('apply_one')}
-        </Btn>
+        {onApply && (
+          <Btn
+            variant={isSecurity ? 'primary' : 'outline'}
+            size="sm"
+            disabled={disabled}
+            onClick={onApply}
+            title={tk('apply_one_title', { name: pkg.name })}
+          >
+            {tk('apply_one')}
+          </Btn>
+        )}
       </td>
     </tr>
   );
