@@ -489,15 +489,17 @@ export function ServerDetail({
             <Btn variant="outline" size="md" onClick={() => setEditOpen(true)}>
               <I.Settings size={12} /> {t('actions.edit')}
             </Btn>
-            <Btn
-              variant="outline"
-              size="md"
-              disabled={proxyProbing}
-              onClick={() => void handleProxyProbe()}
-              title={t('actions.ping_tooltip')}
-            >
-              <I.Activity size={12} /> {proxyProbing ? t('actions.pinging') : t('actions.ping')}
-            </Btn>
+            {has('monitoring.probes') && (
+              <Btn
+                variant="outline"
+                size="md"
+                disabled={proxyProbing}
+                onClick={() => void handleProxyProbe()}
+                title={t('actions.ping_tooltip')}
+              >
+                <I.Activity size={12} /> {proxyProbing ? t('actions.pinging') : t('actions.ping')}
+              </Btn>
+            )}
             <Btn variant="danger" size="md" onClick={() => setDeleteOpen(true)}>
               <I.X size={12} /> {t('actions.delete')}
             </Btn>

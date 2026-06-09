@@ -1697,6 +1697,9 @@ router.post(
  */
 router.post(
   '/:id/proxy-probe',
+  // Probe de conectividade (ICMP/HTTP a partir do backend) é recurso pago —
+  // mesma feature dos probes agendados. Free não tem.
+  requireFeature('monitoring.probes', { serverParam: 'id' }),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const publicId = (req.params.id ?? '').trim();
