@@ -77,7 +77,8 @@
     "admin_system": "Sistema",
     "admin_users": "Usuarios",
     "admin_plans": "Planes",
-    "admin_billing": "Pasarela de pago"
+    "admin_billing": "Pasarela de pago",
+    "changelog": "Changelog"
   },
   "sidebar": {
     "home_aria": "Inicio",
@@ -91,7 +92,8 @@
     "plan_usage_unlimited": "{{used}} servidores · ilimitado"
   },
   "footer": {
-    "version": "v{{version}}"
+    "version": "v{{version}}",
+    "changelog_hint": "Ver el changelog de esta versión"
   },
   "alerts_page": {
     "title": "Alertas de monitoreo",

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActivityDTO, AlertDTO, SecurityFindingsSummary, ServerDTO } from '@repo/types';
 import { api } from '@/lib/api';
 import { getStoredToken } from '@/lib/auth';
+import { isRefreshPaused, onRefreshResume } from '@/lib/refreshGuard';
 
 interface UseServersResult {
   servers: ServerDTO[];
@@ -40,6 +41,9 @@ export function useServers(fallbackPollMs: number = 30_000): UseServersResult {
   // Coalesce bursts of events into a single fetch (many servers ticking at
   // once would otherwise spam /api/servers).
   const reloadDebounceTimer = useRef<number | null>(null);
+  // Auto-refresh adiado porque havia modal aberto. Flushado ao fechar o último
+  // modal — assim um pop-up (ex.: "Como consertar") não some no meio do uso.
+  const pendingReload = useRef(false);
 
   const reload = useCallback(async () => {
     if (inFlight.current) return;
@@ -59,6 +63,11 @@ export function useServers(fallbackPollMs: number = 30_000): UseServersResult {
 
   const scheduleReload = useCallback(
     (delayMs: number = 150) => {
+      // Modal aberto → adia (não troca o dto e re-renderiza por baixo do user).
+      if (isRefreshPaused()) {
+        pendingReload.current = true;
+        return;
+      }
       if (reloadDebounceTimer.current != null) return;
       reloadDebounceTimer.current = window.setTimeout(() => {
         reloadDebounceTimer.current = null;
@@ -87,16 +96,36 @@ export function useServers(fallbackPollMs: number = 30_000): UseServersResult {
     es.addEventListener('server:updated', () => scheduleReload(0));
     es.addEventListener('server:deleted', () => scheduleReload(0));
     // Refetch on focus / visibility regain too — covers laptop sleep / wifi switch.
-    const onFocus = () => void reload();
+    // Também respeita o guard de modal: adia em vez de re-renderizar por baixo.
+    const onFocus = () => {
+      if (isRefreshPaused()) {
+        pendingReload.current = true;
+        return;
+      }
+      void reload();
+    };
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void reload();
+      if (document.visibilityState !== 'visible') return;
+      if (isRefreshPaused()) {
+        pendingReload.current = true;
+        return;
+      }
+      void reload();
     };
     window.addEventListener('focus', onFocus);
     document.addEventListener('visibilitychange', onVisible);
+    // Quando o último modal fecha, faz UM reload se ficou algo pendente.
+    const unsubResume = onRefreshResume(() => {
+      if (pendingReload.current) {
+        pendingReload.current = false;
+        void reload();
+      }
+    });
     return () => {
       es.close();
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisible);
+      unsubResume();
       if (reloadDebounceTimer.current != null) {
         clearTimeout(reloadDebounceTimer.current);
         reloadDebounceTimer.current = null;
@@ -109,6 +138,11 @@ export function useServers(fallbackPollMs: number = 30_000): UseServersResult {
   // as a safety net for bus restarts / dropped events.
   useEffect(() => {
     const id = setInterval(() => {
+      // Modal aberto → adia o poll; flush acontece no resume.
+      if (isRefreshPaused()) {
+        pendingReload.current = true;
+        return;
+      }
       void reload();
     }, fallbackPollMs);
     return () => clearInterval(id);

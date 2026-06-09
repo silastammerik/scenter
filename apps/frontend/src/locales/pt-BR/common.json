@@ -90,5 +90,13 @@
     "success_title": "Servidor adicionado",
     "success_body": "O agent terminou a instalação e já está enviando dados. Abra o servidor pra ver.",
     "success_cta": "Abrir servidor"
+  },
+  "changelog": {
+    "title": "Changelog",
+    "loading": "Carregando…",
+    "error": "Não foi possível carregar as novidades.",
+    "empty": "Nenhuma novidade ainda.",
+    "latest": "atual",
+    "view_on_github": "Ver no GitHub ↗"
   }
 }

@@ -14,6 +14,7 @@
 
 import { useEffect, useRef } from 'react';
 import { I } from '@/components/icons';
+import { useModalGuard } from '@/lib/refreshGuard';
 
 export function TerminalModal({
   title,
@@ -35,6 +36,9 @@ export function TerminalModal({
   onCancel?: () => void;
   cancelling?: boolean;
 }) {
+  // Pausa o auto-refresh enquanto o terminal está aberto (apply/upgrade ao vivo
+  // não pode sumir por um reload de fundo).
+  useModalGuard();
   const scrollRef = useRef<HTMLPreElement | null>(null);
   // Mantém o scroll na ponta enquanto novos chunks chegam, MAS só se o
   // usuário já está perto do fim (não quebra a leitura manual).

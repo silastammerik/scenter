@@ -9,7 +9,7 @@
 # Debian, Ubuntu, Alma, Rocky, Arch, etc.
 set -uo pipefail
 
-AGENT_VERSION="0.9.0"
+AGENT_VERSION="0.10.0"
 TOKEN_FILE=/etc/scenter/agent.token
 BASE_FILE=/etc/scenter/base
 
@@ -146,6 +146,37 @@ probe_conn_count() {
 
 probe_ssh_sessions() {
   who 2>/dev/null | wc -l
+}
+
+# Sessões ATIVAS (não histórico) — usuário, tty, origem e horário de login.
+# Fonte: `who`. Saída do who no Linux: "NAME LINE YYYY-MM-DD HH:MM (HOST)".
+# HOST entre parênteses só aparece em sessão remota (local fica vazio).
+probe_active_sessions_json() {
+  if ! command -v who >/dev/null 2>&1; then
+    printf '[]'
+    return
+  fi
+  local out="" first=1 line user tty d t from at_epoch at_iso
+  while IFS= read -r line; do
+    [ -z "$line" ] && continue
+    user=$(printf '%s' "$line" | awk '{print $1}')
+    [ -z "$user" ] && continue
+    tty=$(printf '%s' "$line" | awk '{print $2}')
+    d=$(printf '%s' "$line" | awk '{print $3}')
+    t=$(printf '%s' "$line" | awk '{print $4}')
+    # Host (origem) entre parênteses, se houver.
+    from=$(printf '%s' "$line" | sed -n 's/.*(\([^)]*\)).*/\1/p')
+    at_epoch=$(date -d "$d $t" +%s 2>/dev/null || echo 0)
+    if [ "$at_epoch" != "0" ]; then
+      at_iso=$(date -u -d "@$at_epoch" +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null)
+    else
+      at_iso=""
+    fi
+    if [ "$first" -eq 0 ]; then out="$out,"; fi
+    first=0
+    out="$out{\"user\":$(jstr "$user"),\"tty\":$(jstr "$tty"),\"from\":$(jstr "$from"),\"loginAt\":$(jstr "$at_iso")}"
+  done < <(who 2>/dev/null | head -100)
+  printf '[%s]' "$out"
 }
 
 probe_ping_latency() {
@@ -1466,10 +1497,11 @@ build_heartbeat() {
   cpanel_backups_json=$(probe_cpanel_backups_json)
   jetbackup_json=$(probe_jetbackup_json)
 
-  local cpu_pct conn_count ssh_sessions ping_ms
+  local cpu_pct conn_count ssh_sessions ping_ms sessions_json
   cpu_pct=$(probe_cpu_pct)
   conn_count=$(probe_conn_count)
   ssh_sessions=$(probe_ssh_sessions)
+  sessions_json=$(probe_active_sessions_json)
   ping_ms=$(probe_ping_latency)
 
   cat <<JSON
@@ -1496,6 +1528,7 @@ build_heartbeat() {
   "pingLatencyMs": $(jnum "${ping_ms:-}"),
   "connCount": $(jnum "${conn_count:-}"),
   "sshSessions": $(jnum "${ssh_sessions:-}"),
+  "activeSessions": ${sessions_json},
   "filesystems": ${fs_json},
   "interfaces": ${if_json},
   "processes": ${proc_json},

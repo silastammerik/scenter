@@ -12,6 +12,7 @@ import type { ServerDTO } from '@repo/types';
 import { agentInstallCommand, api } from '@/lib/api';
 import { Btn } from '@/components/ui';
 import { I } from '@/components/icons';
+import { useModalGuard } from '@/lib/refreshGuard';
 
 export function AgentInstallDialog({
   dto,
@@ -21,6 +22,7 @@ export function AgentInstallDialog({
   onClose: () => void;
 }) {
   const { t } = useTranslation('server', { keyPrefix: 'install_agent_dialog' });
+  useModalGuard();
   const [cmd, setCmd] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);

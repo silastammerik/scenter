@@ -157,7 +157,9 @@
       "level": "Level",
       "state": "State",
       "members": "Members"
-    }
+    },
+    "sessions_title": "Active sessions",
+    "sessions_local": "local"
   },
   "alerts_banner": {
     "active_one": "{{count}} active alert",

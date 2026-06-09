@@ -11,6 +11,7 @@ import { api } from '@/lib/api';
 import { Btn } from '@/components/ui';
 import { I } from '@/components/icons';
 import { Field } from '@/components/Field';
+import { useModalGuard } from '@/lib/refreshGuard';
 
 export function WhmCredentialsDialog({
   dto,
@@ -22,6 +23,7 @@ export function WhmCredentialsDialog({
   onSuccess: () => void;
 }) {
   const { t } = useTranslation('server', { keyPrefix: 'whm_creds_dialog' });
+  useModalGuard();
   // Default port/username come from the detected panel if available.
   const panel = dto.latestSnapshot?.panels[0];
   const defaultPort = panel?.port ?? 2087;

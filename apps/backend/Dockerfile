@@ -71,6 +71,10 @@ COPY --from=builder --chown=scenter:scenter /repo/apps/backend/prisma ./prisma
 # /app/locales. Copiados direto do build context (não do builder).
 COPY --chown=scenter:scenter apps/frontend/src/locales ./locales
 
+# CHANGELOG.md (release-please) — servido em /api/changelog pra área "Novidades".
+# Lido via fs por changelog.ts em /app/CHANGELOG.md.
+COPY --chown=scenter:scenter CHANGELOG.md ./CHANGELOG.md
+
 # Prisma Client GERADO — o `pnpm deploy --prod` traz só o stub (prisma é devDep,
 # não vem no --prod, e o client gerado por `prisma generate` no builder não é
 # empacotado pelo deploy). Copiamos o client gerado do builder pro mesmo path

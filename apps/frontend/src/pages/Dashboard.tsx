@@ -38,6 +38,7 @@ import { ActivityDetailScreen } from '@/features/activity-detail/ActivityDetailS
 import { SettingsScreen } from '@/features/settings/SettingsScreen';
 import { CveAutoApplyScreen } from '@/features/settings/CveAutoApplyScreen';
 import { HelpScreen } from '@/features/help/HelpScreen';
+import { WhatsNewScreen } from '@/features/changelog/WhatsNewScreen';
 import {
   AISettingsScreen,
   BrandSettingsScreen,
@@ -74,6 +75,7 @@ export type DashboardSection =
   | 'settings'
   | 'cve-policy'
   | 'billing'
+  | 'changelog'
   | 'admin-ai'
   | 'admin-users'
   | 'admin-plans'
@@ -123,6 +125,7 @@ function Sidebar({
   vulnsCount,
   hardeningCount,
   monitoringAlertsCount,
+  changelogUnseen,
   mobileOpen,
   onMobileClose,
 }: {
@@ -138,6 +141,8 @@ function Sidebar({
   hardeningCount: number;
   /** Total de alertas de monitoramento (recursos + disponibilidade) abertos. */
   monitoringAlertsCount: number;
+  /** Há versão nova de Novidades ainda não vista (badge na sidebar). */
+  changelogUnseen: boolean;
   /**
    * Estado do drawer mobile (≤ md). No desktop a sidebar sempre aparece;
    * no mobile fica escondida por default e abre via hamburger no TopBar.
@@ -185,6 +190,12 @@ function Sidebar({
     { id: 'alerts', label: t('nav.alerts'), icon: <I.Bell size={15} />, count: monitoringAlertsCount, feature: 'alerts.read' },
     { id: 'settings', label: t('nav.settings'), icon: <I.Settings size={15} /> },
     { id: 'billing', label: t('nav.billing'), icon: <I.CreditCard size={15} /> },
+    {
+      id: 'changelog',
+      label: t('nav.changelog'),
+      icon: <I.Zap size={15} />,
+      badge: changelogUnseen ? 'warn' : undefined,
+    },
     { id: 'help', label: t('nav.help'), icon: <I.Sparkles size={15} /> },
     // ── Administration (admin-only) ───────────────────────────────
     { id: 'home', label: t('nav.admin'), icon: <I.Shield size={15} />, header: true, roles: ['admin'] },
@@ -797,6 +808,17 @@ export function Dashboard({
   const sidebarSection: DashboardSection =
     section === 'detail' ? 'servers' : section === 'add' ? 'servers' : section;
 
+  // Versão mais recente do changelog (pro badge "novidade não vista").
+  const [changelogLatest, setChangelogLatest] = useState<string | null>(null);
+  useEffect(() => {
+    void api
+      .getChangelog()
+      .then((r) => setChangelogLatest(r.latest))
+      .catch(() => undefined);
+  }, []);
+  const changelogUnseen =
+    changelogLatest != null && changelogLatest !== prefs.changelogLastSeenVersion;
+
   return (
     <div className="h-screen flex surface-2">
       <Sidebar
@@ -813,6 +835,7 @@ export function Dashboard({
         vulnsCount={vulnsCount}
         hardeningCount={hardeningCount}
         monitoringAlertsCount={monitoringAlertsCount}
+        changelogUnseen={changelogUnseen}
         mobileOpen={mobileNavOpen}
         onMobileClose={() => setMobileNavOpen(false)}
       />
@@ -924,6 +947,12 @@ export function Dashboard({
             />
           )}
           {section === 'billing' && <BillingScreen />}
+          {section === 'changelog' && (
+            <WhatsNewScreen
+              lastSeenVersion={prefs.changelogLastSeenVersion}
+              onSeen={(v) => setPref('changelogLastSeenVersion', v)}
+            />
+          )}
           {section === 'admin-ai' && <AISettingsScreen />}
           {section === 'admin-system' && <SystemSettingsScreen />}
           {section === 'admin-brand' && <BrandSettingsScreen />}
@@ -953,7 +982,7 @@ export function Dashboard({
             />
           )}
         </main>
-        <AppFooter />
+        <AppFooter onVersionClick={() => navigate({ section: 'changelog' })} />
       </div>
     </div>
   );
@@ -965,12 +994,19 @@ export function Dashboard({
  * visível em todas as páginas do app. Mobile: padding reduzido pra
  * não competir com o conteúdo.
  */
-function AppFooter() {
+function AppFooter({ onVersionClick }: { onVersionClick?: () => void }) {
   const { t } = useTranslation('dashboard');
   return (
     <footer className="shrink-0 border-t hairline px-3 sm:px-5 py-2 flex items-center justify-between gap-3 text-[10.5px] font-mono text-zinc-500">
       <span className="truncate">sCenter</span>
-      <span className="tabnum">{t('footer.version', { version: __APP_VERSION__ })}</span>
+      <button
+        type="button"
+        onClick={onVersionClick}
+        className="tabnum hover:text-zinc-300 transition-colors"
+        title={t('footer.changelog_hint')}
+      >
+        {t('footer.version', { version: __APP_VERSION__ })}
+      </button>
     </footer>
   );
 }
