@@ -198,7 +198,7 @@
       "title": "Servidores",
       "see_all": "Ver todos",
       "empty_title": "Aún no hay servidores registrados.",
-      "empty_body": "Agrega tu primer cPanel/WHM y mira cómo llegan los datos aquí.",
+      "empty_body": "Agrega tu primer servidor y mira cómo llegan los datos aquí.",
       "add_button": "Agregar servidor",
       "table_server": "Servidor",
       "table_os_panel": "OS / Panel",
@@ -236,7 +236,7 @@
     "add": "Agregar",
     "empty_state_prefix": "Ningún servidor registrado · usa",
     "empty_state_action": "Agregar",
-    "empty_state_suffix": "para conectar un cPanel/WHM.",
+    "empty_state_suffix": "para conectar un servidor.",
     "empty_filter": "Ningún servidor coincide con el filtro actual.",
     "table": {
       "server": "Servidor",
