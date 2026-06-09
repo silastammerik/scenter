@@ -1143,7 +1143,10 @@ export type ActivityKind =
   | 'alert_resolved'          // threshold engine fechou um alerta
   | 'cpanel_update_available' // nova versão patch do cPanel disponível
   | 'cve_autoapply_dryrun'    // engine simulou (1ª vez) o que aplicaria
-  | 'cve_autoapply_applied';  // engine aplicou updates de CVE automaticamente
+  | 'cve_autoapply_applied'   // engine aplicou updates de CVE automaticamente
+  | 'cve_autoapply_reboot_needed' // CVEs de kernel/libc exigem reboot — não auto-aplicados
+  | 'cve_autoapply_skipped_stale' // scan de pacotes obsoleto — auto-update pausado p/ o servidor
+  | 'package_apply_noop';     // apply real não mudou nada ("Nothing to do") — finding já resolvido
 
 export type ActivitySeverity = 'ok' | 'info' | 'warn' | 'crit';
 
