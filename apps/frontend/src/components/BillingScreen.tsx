@@ -11,7 +11,7 @@
  * deixando na mesa.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { AddonDTO, BillingMeResponse, PlanDTO } from '@repo/types';
 import { api } from '@/lib/api';
 
@@ -132,28 +132,34 @@ export function BillingScreen() {
         </div>
       </div>
 
-      {/* Catálogo de planos */}
+      {/* Catálogo de planos — cards de preço + matriz de comparação */}
       <div>
         <h2 className="text-[15px] font-medium mb-3">Planos disponíveis</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+
+        {/* Cards de preço (3 colunas) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {plans.map((p) => {
             const isCurrent = p.code === currentPlan.code;
+            const isPopular = p.code === 'pro';
             return (
               <div
                 key={p.code}
-                className={`rounded-xl border p-5 ${
-                  isCurrent
-                    ? 'border-accent/40 bg-accent/[.04]'
-                    : 'hairline surface-1 border-white/[.06]'
+                className={`relative rounded-xl border p-5 flex flex-col ${
+                  isPopular
+                    ? 'border-accent/50 bg-accent/[.05] ring-1 ring-accent/30'
+                    : isCurrent
+                      ? 'border-accent/40 bg-accent/[.04]'
+                      : 'hairline surface-1 border-white/[.06]'
                 }`}
               >
-                <div className="flex items-start justify-between">
-                  <div>
-                    <div className="text-[18px] font-medium">{p.name}</div>
-                    <div className="text-[12px] text-zinc-500 mt-0.5 font-mono">
-                      {p.monthlyPriceCents > 0 ? `${formatBRL(p.monthlyPriceCents)}/mês` : 'grátis'}
-                    </div>
-                  </div>
+                {isPopular && !isCurrent && (
+                  <span className="absolute -top-2 right-4 text-[10px] px-2 py-0.5 rounded bg-accent text-accent-foreground font-mono uppercase tracking-wider">
+                    popular
+                  </span>
+                )}
+
+                <div className="flex items-center justify-between">
+                  <div className="text-[16px] font-medium">{p.name}</div>
                   {isCurrent && (
                     <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30 font-mono uppercase tracking-wider">
                       atual
@@ -161,98 +167,38 @@ export function BillingScreen() {
                   )}
                 </div>
 
-                <ul className="mt-4 space-y-1.5 text-[12.5px]">
-                  <li className="flex items-baseline gap-2 text-zinc-300">
-                    <span className="text-emerald-400">✓</span>
-                    {p.maxServers != null
-                      ? `até ${p.maxServers} servidor${p.maxServers === 1 ? '' : 'es'}`
-                      : 'servidores ilimitados'}
-                  </li>
-                  {p.features.map((f) => (
-                    <li key={f} className="flex items-baseline gap-2 text-zinc-300">
-                      <span className="text-emerald-400">✓</span>
-                      <span className="font-mono text-[11.5px]">{prettifyFeature(f)}</span>
-                    </li>
-                  ))}
-                </ul>
+                <div className="mt-3">
+                  {p.monthlyPriceCents > 0 ? (
+                    <div className="flex items-baseline gap-1">
+                      <span className="text-[28px] font-medium tracking-tight">
+                        {formatBRL(p.monthlyPriceCents)}
+                      </span>
+                      <span className="text-[12px] text-zinc-500 font-mono">/mês</span>
+                    </div>
+                  ) : (
+                    <div className="text-[28px] font-medium tracking-tight">Grátis</div>
+                  )}
+                </div>
+                <div className="text-[12px] text-zinc-500 mt-1 font-mono">
+                  {p.maxServers != null
+                    ? `até ${p.maxServers} servidor${p.maxServers === 1 ? '' : 'es'}`
+                    : 'servidores ilimitados'}
+                </div>
 
-                <div className="mt-5">
-                  {(() => {
-                    const isFree = p.monthlyPriceCents <= 0;
-                    const isLifetime = !!me.subscription?.lifetime;
-                    const subStatus = me.subscription?.status;
-                    // "Pendente de conversão" = plano pago já é o atual mas
-                    // ainda não foi pago de fato (trial, atraso, cancelado).
-                    // Nesse caso a gente mostra o botão pra concluir o checkout
-                    // — sem ele o usuário em trial fica sem caminho pra assinar.
-                    const needsCheckout =
-                      isCurrent &&
-                      !isFree &&
-                      !isLifetime &&
-                      (subStatus === 'trialing' ||
-                        subStatus === 'past_due' ||
-                        subStatus === 'canceled' ||
-                        subStatus === 'none');
-
-                    if (isFree) {
-                      return (
-                        <button
-                          type="button"
-                          disabled
-                          className="w-full h-9 rounded-md border hairline bg-white/[.02] text-zinc-500 text-[12.5px] font-mono cursor-not-allowed"
-                        >
-                          {isCurrent ? 'plano atual' : 'sem checkout (plano gratuito)'}
-                        </button>
-                      );
-                    }
-                    if (isLifetime) {
-                      return (
-                        <button
-                          type="button"
-                          disabled
-                          title="seu workspace já tem assinatura lifetime — checkout não é necessário"
-                          className="w-full h-9 rounded-md border hairline bg-white/[.02] text-zinc-500 text-[12.5px] font-mono cursor-not-allowed"
-                        >
-                          lifetime ativo · sem checkout
-                        </button>
-                      );
-                    }
-                    if (isCurrent && !needsCheckout) {
-                      // Plano atual, pago, status=active → nada a fazer.
-                      return (
-                        <button
-                          type="button"
-                          disabled
-                          className="w-full h-9 rounded-md border hairline bg-white/[.02] text-zinc-500 text-[12.5px] font-mono cursor-not-allowed"
-                        >
-                          plano atual
-                        </button>
-                      );
-                    }
-                    // Caso geral: oferece checkout.
-                    const label = needsCheckout
-                      ? subStatus === 'trialing'
-                        ? `Assinar ${p.name} agora`
-                        : `Concluir assinatura ${p.name}`
-                      : `Assinar ${p.name}`;
-                    // Oferta de trial Pro: só no card Pro, pra quem está no
-                    // Free e é elegível (admin habilitou + nunca usou).
-                    const showTrial = p.code === 'pro' && me.trial.available;
-                    if (showTrial) {
-                      return (
-                        <div className="space-y-2">
-                          <TrialButton days={me.trial.days} />
-                          <SubscribeButton planCode={p.code} planName={p.name} label={label} />
-                        </div>
-                      );
-                    }
-                    return <SubscribeButton planCode={p.code} planName={p.name} label={label} />;
-                  })()}
+                <div className="mt-auto pt-5">
+                  <PlanCTA plan={p} me={me} isCurrent={isCurrent} />
                 </div>
               </div>
             );
           })}
         </div>
+
+        {/* Matriz de comparação de recursos */}
+        {plans.length > 1 && (
+          <div className="mt-4">
+            <ComparisonMatrix plans={plans} currentCode={currentPlan.code} />
+          </div>
+        )}
       </div>
 
       {/* Catálogo de addons */}
@@ -303,6 +249,156 @@ export function BillingScreen() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Botão desabilitado padrão (estado "nada a fazer" nos cards). */
+function DisabledCTA({ children, title }: { children: ReactNode; title?: string }) {
+  return (
+    <button
+      type="button"
+      disabled
+      title={title}
+      className="w-full h-9 rounded-md border hairline bg-white/[.02] text-zinc-500 text-[12.5px] font-mono cursor-not-allowed"
+    >
+      {children}
+    </button>
+  );
+}
+
+/**
+ * Decide qual ação cabe no card do plano: assinar, concluir checkout
+ * pendente (trial/atraso/cancelado), oferta de trial, ou estado
+ * desabilitado (plano atual ativo / free / lifetime). Concentra aqui a
+ * lógica que antes era um IIFE inline no card.
+ */
+function PlanCTA({
+  plan: p,
+  me,
+  isCurrent,
+}: {
+  plan: PlanDTO;
+  me: BillingMeResponse;
+  isCurrent: boolean;
+}) {
+  const isFree = p.monthlyPriceCents <= 0;
+  const isLifetime = !!me.subscription?.lifetime;
+  const subStatus = me.subscription?.status;
+  // "Pendente de conversão" = plano pago já é o atual mas ainda não foi
+  // pago de fato (trial, atraso, cancelado) → mostra botão pra concluir.
+  const needsCheckout =
+    isCurrent &&
+    !isFree &&
+    !isLifetime &&
+    (subStatus === 'trialing' ||
+      subStatus === 'past_due' ||
+      subStatus === 'canceled' ||
+      subStatus === 'none');
+
+  if (isFree) {
+    return <DisabledCTA>{isCurrent ? 'plano atual' : 'plano gratuito'}</DisabledCTA>;
+  }
+  if (isLifetime) {
+    return (
+      <DisabledCTA title="seu workspace já tem assinatura lifetime — checkout não é necessário">
+        lifetime ativo
+      </DisabledCTA>
+    );
+  }
+  if (isCurrent && !needsCheckout) {
+    return <DisabledCTA>plano atual</DisabledCTA>;
+  }
+
+  const label = needsCheckout
+    ? subStatus === 'trialing'
+      ? `Assinar ${p.name} agora`
+      : `Concluir assinatura ${p.name}`
+    : `Assinar ${p.name}`;
+  // Oferta de trial Pro: só no card Pro, pra quem está no Free e é
+  // elegível (admin habilitou + nunca usou).
+  const showTrial = p.code === 'pro' && me.trial.available;
+  if (showTrial) {
+    return (
+      <div className="space-y-2">
+        <TrialButton days={me.trial.days} />
+        <SubscribeButton planCode={p.code} planName={p.name} label={label} />
+      </div>
+    );
+  }
+  return <SubscribeButton planCode={p.code} planName={p.name} label={label} />;
+}
+
+/**
+ * Matriz de comparação de recursos: linhas = capacidades, colunas =
+ * planos. A linha "Servidores" mostra o limite; as demais marcam ✓/—.
+ * A ordem das capacidades é canônica (mais básicas primeiro) e só
+ * inclui o que algum plano oferece. `*` (founder) liga tudo.
+ */
+function ComparisonMatrix({ plans, currentCode }: { plans: PlanDTO[]; currentCode: string }) {
+  const ORDER = [
+    'monitoring.read',
+    'agent.read',
+    'agent.install',
+    'alerts.read',
+    'monitoring.probes',
+    'agent.shell',
+    'agent.shell.schedule',
+    'security.read',
+    'backups.read',
+    'cpanel.whm',
+    'cpanel.upgrade',
+    'cpanel.backups',
+    'plesk.api',
+    'plesk.upgrade',
+    'plesk.backups',
+  ];
+  const has = (p: PlanDTO, f: string) => p.features.includes('*') || p.features.includes(f);
+  const rows = ORDER.filter((f) => plans.some((p) => has(p, f)));
+
+  return (
+    <div className="rounded-xl border hairline surface-1 overflow-x-auto">
+      <table className="w-full text-[12.5px] border-collapse">
+        <thead>
+          <tr className="border-b border-white/[.08]">
+            <th className="text-left font-medium text-zinc-400 px-4 py-2.5">Comparar recursos</th>
+            {plans.map((p) => (
+              <th
+                key={p.code}
+                className={`px-4 py-2.5 text-center font-medium whitespace-nowrap ${
+                  p.code === currentCode ? 'text-accent' : 'text-zinc-300'
+                }`}
+              >
+                {p.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          <tr className="border-b border-white/[.05]">
+            <td className="px-4 py-2 text-zinc-300">Servidores</td>
+            {plans.map((p) => (
+              <td key={p.code} className="px-4 py-2 text-center font-mono text-zinc-200">
+                {p.maxServers ?? '∞'}
+              </td>
+            ))}
+          </tr>
+          {rows.map((f) => (
+            <tr key={f} className="border-b border-white/[.05] last:border-0">
+              <td className="px-4 py-2 text-zinc-300">{prettifyFeature(f)}</td>
+              {plans.map((p) => (
+                <td key={p.code} className="px-4 py-2 text-center">
+                  {has(p, f) ? (
+                    <span className="text-emerald-400">✓</span>
+                  ) : (
+                    <span className="text-zinc-600">—</span>
+                  )}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
