@@ -94,16 +94,6 @@ export function WhatsNewScreen({
                             </span>
                           )}
                           {it.text}
-                          {it.commitUrl && (
-                            <a
-                              href={it.commitUrl}
-                              target="_blank"
-                              rel="noreferrer noopener"
-                              className="ml-1.5 text-[11px] text-zinc-600 hover:text-zinc-400 font-mono"
-                            >
-                              ↗
-                            </a>
-                          )}
                         </span>
                       </li>
                     ))}
@@ -111,17 +101,6 @@ export function WhatsNewScreen({
                 </div>
               ))}
             </div>
-
-            {e.url && (
-              <a
-                href={e.url}
-                target="_blank"
-                rel="noreferrer noopener"
-                className="inline-block mt-3 text-[12px] text-[color:var(--accent)] hover:underline"
-              >
-                {t('view_on_github')}
-              </a>
-            )}
           </Card>
         ))}
       </div>
