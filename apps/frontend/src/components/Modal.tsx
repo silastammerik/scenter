@@ -12,6 +12,7 @@
 
 import type { ReactNode } from 'react';
 import { I } from '@/components/icons';
+import { useModalGuard } from '@/lib/refreshGuard';
 
 export function Modal({
   title,
@@ -22,6 +23,9 @@ export function Modal({
   onClose: () => void;
   children: ReactNode;
 }) {
+  // Enquanto este modal está montado, pausa o auto-refresh (SSE/polling) pra
+  // não re-renderizar a tela por baixo e fechar o pop-up.
+  useModalGuard();
   return (
     <div
       className="fixed inset-0 z-50 grid place-items-center bg-black/60 backdrop-blur-sm p-4"

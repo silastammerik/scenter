@@ -13,6 +13,7 @@ import type { ServerDTO } from '@repo/types';
 import { api } from '@/lib/api';
 import { Btn } from '@/components/ui';
 import { I } from '@/components/icons';
+import { useModalGuard } from '@/lib/refreshGuard';
 
 export function DeleteServerDialog({
   dto,
@@ -24,6 +25,7 @@ export function DeleteServerDialog({
   onDeleted: () => void;
 }) {
   const { t } = useTranslation('server', { keyPrefix: 'delete_server_dialog' });
+  useModalGuard();
   const [confirmText, setConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
