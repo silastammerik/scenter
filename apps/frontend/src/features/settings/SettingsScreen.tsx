@@ -121,6 +121,7 @@ export function SettingsScreen({
       {tab === 'account' && (
         <div className="space-y-4">
           <ChangePasswordCard />
+          <SessionTimeoutCard prefs={prefs} setPref={setPref} />
           <SignOutEverywhereCard />
         </div>
       )}
@@ -357,6 +358,71 @@ function SignOutEverywhereCard() {
   );
 }
 
+
+/**
+ * Tempo de auto-logout por inatividade, configurável por usuário (min). Default
+ * 30 quando não definido. Range 5–480; o teto duro continua sendo o refresh
+ * token (7 dias). Atalhos comuns + input livre.
+ */
+function SessionTimeoutCard({
+  prefs,
+  setPref,
+}: {
+  prefs: UserPreferences;
+  setPref: <K extends keyof UserPreferences>(k: K, v: UserPreferences[K]) => void;
+}) {
+  const { t } = useTranslation('settings');
+  const DEFAULT_MIN = 30;
+  const PRESETS = [15, 30, 60, 120];
+  const value = prefs.sessionIdleTimeoutMin ?? DEFAULT_MIN;
+  const clamp = (n: number) => Math.min(480, Math.max(5, Math.round(n)));
+
+  return (
+    <Card className="p-5 space-y-3">
+      <div>
+        <h3 className="text-[14px] font-medium text-zinc-100">{t('account.session_timeout.title')}</h3>
+        <p className="mt-1.5 text-[13px] text-zinc-400 leading-relaxed max-w-md">
+          {t('account.session_timeout.body')}
+        </p>
+      </div>
+      <div className="flex items-center gap-2 flex-wrap">
+        {PRESETS.map((m) => {
+          const on = value === m;
+          return (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setPref('sessionIdleTimeoutMin', m)}
+              className={
+                'px-3 py-1.5 rounded-md text-[12.5px] font-medium border hairline transition-colors ' +
+                (on
+                  ? 'bg-[color:var(--accent)]/15 text-zinc-100 border-[color:var(--accent)]/40'
+                  : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[.04]')
+              }
+            >
+              {t('account.session_timeout.minutes', { n: m })}
+            </button>
+          );
+        })}
+        <span className="text-zinc-600">·</span>
+        <input
+          type="number"
+          min={5}
+          max={480}
+          value={value}
+          onChange={(e) => {
+            const v = e.target.value;
+            if (v === '') return;
+            setPref('sessionIdleTimeoutMin', clamp(Number.parseInt(v, 10) || DEFAULT_MIN));
+          }}
+          className="w-20 h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] font-mono text-zinc-100 ring-accent tabnum"
+        />
+        <span className="text-[12.5px] text-zinc-400">{t('account.session_timeout.unit')}</span>
+      </div>
+      <p className="text-[11px] text-zinc-500 font-mono">{t('account.session_timeout.hint')}</p>
+    </Card>
+  );
+}
 
 function ActivityViewPrefsCard({
   prefs,

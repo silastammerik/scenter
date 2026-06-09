@@ -676,6 +676,7 @@ const DEFAULT_PREFS: UserPreferences = {
   accent: '#f97316',
   displayFont: 'Lilita One',
   vulnNotifySeverities: ['critical'],
+  sessionIdleTimeoutMin: 30,
 };
 
 router.get('/me/preferences', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
@@ -702,6 +703,8 @@ const prefsSchema = z.object({
     .max(4)
     .optional(),
   locale: z.enum(['pt-BR', 'en', 'es']).optional(),
+  // Auto-logout por inatividade (min). Range 5–480; teto duro do refresh (7d) vale por cima.
+  sessionIdleTimeoutMin: z.number().int().min(5).max(480).optional(),
   notificationsLastSeenAt: z.string().datetime().optional(),
   notificationsBrowserEnabled: z.boolean().optional(),
   notificationsLastDigestAt: z.string().datetime().optional(),

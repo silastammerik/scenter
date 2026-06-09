@@ -80,6 +80,9 @@ export interface UserPreferences {
   /** Idioma — `pt-BR` (default) / `en` / `es`. Sincronizado com URL prefix
    * e i18next.language. Ver `src/lib/locale.ts`. */
   locale?: 'pt-BR' | 'en' | 'es';
+  /** Auto-logout por inatividade (min). undefined = default do sistema (30).
+   *  Range 5–480. Teto duro continua sendo o refresh token (7 dias). */
+  sessionIdleTimeoutMin?: number;
   /** Timestamp ISO da activity mais recente já vista no sininho. Persistido
    *  server-side (cross-device), sem mirror em localStorage. */
   notificationsLastSeenAt?: string;
@@ -294,6 +297,7 @@ export function usePreferences(): UsePreferencesResult {
             prev.accent === server.accent &&
             prev.displayFont === server.displayFont &&
             prev.locale === server.locale &&
+            prev.sessionIdleTimeoutMin === server.sessionIdleTimeoutMin &&
             sameSeverities
           ) {
             return prev;
