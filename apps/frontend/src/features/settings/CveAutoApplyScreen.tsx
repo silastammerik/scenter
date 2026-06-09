@@ -6,7 +6,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, type CveAutoApplyPolicy, type CveSeverity } from '@/lib/api';
+import { api, type CveAutoApplyMode, type CveAutoApplyPolicy, type CveSeverity } from '@/lib/api';
 import { Btn, Card } from '@/components/ui';
 import { I } from '@/components/icons';
 import { useToast } from '@/components/Toast';
@@ -39,6 +39,7 @@ export function CveAutoApplyScreen({
   const [enabled, setEnabled] = useState(false);
   const [sevs, setSevs] = useState<Set<CveSeverity>>(new Set(['critical']));
   const [hourUtc, setHourUtc] = useState(3);
+  const [mode, setMode] = useState<CveAutoApplyMode>('window');
 
   useEffect(() => {
     let cancelled = false;
@@ -50,6 +51,7 @@ export function CveAutoApplyScreen({
         // Se nunca configurou, default sugerido = só críticas (mais seguro).
         setSevs(new Set(p.severities.length > 0 ? p.severities : ['critical']));
         setHourUtc(p.hourUtc ?? 3);
+        setMode(p.mode ?? 'window');
       })
       .catch(() => undefined)
       .finally(() => !cancelled && setLoading(false));
@@ -75,6 +77,7 @@ export function CveAutoApplyScreen({
         enabled: forceDisabled ? false : enabled,
         severities,
         hourUtc,
+        mode,
       });
       toast.success(t('saved'));
       onSaved?.(p);
@@ -156,31 +159,67 @@ export function CveAutoApplyScreen({
         )}
       </Card>
 
-      {/* Janela de manutenção */}
+      {/* Timing: janela diária × imediato */}
       <Card className={`p-4 transition-opacity ${enabled ? '' : 'opacity-50 pointer-events-none'}`}>
-        <div className="text-[13px] text-zinc-200 font-medium mb-1">{t('window_label')}</div>
-        <div className="text-[12px] text-zinc-500 mb-3">{t('window_hint')}</div>
-        <div className="flex items-center gap-3 flex-wrap">
-          <select
-            value={hourUtc}
-            onChange={(e) => setHourUtc(Number(e.target.value))}
-            className="h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] text-zinc-100 ring-accent font-mono"
-          >
-            {Array.from({ length: 24 }, (_, h) => (
-              <option key={h} value={h}>
-                {String(h).padStart(2, '0')}:00 UTC
-              </option>
-            ))}
-          </select>
-          <span className="text-[12px] text-zinc-500">
-            {t('window_local', {
-              time: new Date(Date.UTC(2000, 0, 1, hourUtc, 0)).toLocaleTimeString([], {
-                hour: '2-digit',
-                minute: '2-digit',
-              }),
-            })}
-          </span>
+        <div className="text-[13px] text-zinc-200 font-medium mb-1">{t('timing_label')}</div>
+        <div className="text-[12px] text-zinc-500 mb-3">{t('timing_hint')}</div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-1">
+          {(['window', 'immediate'] as const).map((m) => {
+            const on = mode === m;
+            return (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                className={
+                  'flex items-start gap-2.5 px-3 py-2.5 rounded-md border text-left transition-colors ' +
+                  (on
+                    ? 'border-[color:var(--accent)]/50 bg-[color:var(--accent)]/10 text-zinc-100'
+                    : 'border-white/[.06] bg-white/[.01] text-zinc-400 hover:bg-white/[.03]')
+                }
+              >
+                <span
+                  className={
+                    'h-4 w-4 rounded-full border grid place-items-center shrink-0 mt-0.5 ' +
+                    (on ? 'border-[color:var(--accent)]' : 'border-zinc-600')
+                  }
+                >
+                  {on && <span className="h-2 w-2 rounded-full bg-[color:var(--accent)]" />}
+                </span>
+                <span>
+                  <span className="block text-[13px] font-medium">{t(`mode.${m}.label`)}</span>
+                  <span className="block text-[11.5px] text-zinc-500 mt-0.5">
+                    {t(`mode.${m}.hint`)}
+                  </span>
+                </span>
+              </button>
+            );
+          })}
         </div>
+
+        {mode === 'window' && (
+          <div className="flex items-center gap-3 flex-wrap mt-3 pt-3 border-t hairline">
+            <select
+              value={hourUtc}
+              onChange={(e) => setHourUtc(Number(e.target.value))}
+              className="h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] text-zinc-100 ring-accent font-mono"
+            >
+              {Array.from({ length: 24 }, (_, h) => (
+                <option key={h} value={h}>
+                  {String(h).padStart(2, '0')}:00 UTC
+                </option>
+              ))}
+            </select>
+            <span className="text-[12px] text-zinc-500">
+              {t('window_local', {
+                time: new Date(Date.UTC(2000, 0, 1, hourUtc, 0)).toLocaleTimeString([], {
+                  hour: '2-digit',
+                  minute: '2-digit',
+                }),
+              })}
+            </span>
+          </div>
+        )}
       </Card>
 
       {/* Aviso de responsabilidade */}

@@ -223,18 +223,44 @@ export interface SearchResults {
 }
 
 export type CveSeverity = 'critical' | 'high' | 'medium' | 'low';
+export type CveAutoApplyMode = 'window' | 'immediate';
+
+/** Timing de auto-apply por servidor: override + efetivo + padrão do workspace. */
+export interface ServerCveTiming {
+  /** Override do servidor; mode/hourUtc null = herdando o workspace. */
+  override: { mode: CveAutoApplyMode | null; hourUtc: number | null };
+  effective: { mode: CveAutoApplyMode; hourUtc: number };
+  workspace: { enabled: boolean; mode: CveAutoApplyMode; hourUtc: number };
+}
+
 export interface CveAutoApplyPolicy {
   enabled: boolean;
   severities: CveSeverity[];
   hourUtc: number;
+  mode: CveAutoApplyMode;
   configured: boolean;
 }
 
 export const api = {
   search: (q: string) => request<SearchResults>(`/api/search?q=${encodeURIComponent(q)}`),
   getCveAutoApply: () => request<CveAutoApplyPolicy>('/api/cve-auto-apply'),
-  setCveAutoApply: (input: { enabled: boolean; severities: CveSeverity[]; hourUtc: number }) =>
+  setCveAutoApply: (input: {
+    enabled: boolean;
+    severities: CveSeverity[];
+    hourUtc: number;
+    mode: CveAutoApplyMode;
+  }) =>
     request<CveAutoApplyPolicy>('/api/cve-auto-apply', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    }),
+  getServerCveTiming: (id: string) =>
+    request<ServerCveTiming>(`/api/servers/${id}/cve-timing`),
+  setServerCveTiming: (
+    id: string,
+    input: { timing: 'inherit' | 'window' | 'immediate'; hourUtc?: number },
+  ) =>
+    request<{ ok: true }>(`/api/servers/${id}/cve-timing`, {
       method: 'PUT',
       body: JSON.stringify(input),
     }),

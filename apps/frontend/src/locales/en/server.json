@@ -219,7 +219,32 @@
     "result_applied": "applied ok",
     "result_failed": "failed (exit {{exit}})",
     "view_log": "view log",
-    "log_title": "Log — {{pkg}}"
+    "log_title": "Log — {{pkg}}",
+    "timing": {
+      "title": "When to apply on this server",
+      "subtitle": "Overrides the workspace's default timing for this server only.",
+      "saved": "Timing saved",
+      "saving": "Saving…",
+      "save": "Save timing",
+      "disabled_workspace": "CVE auto-apply is off for the workspace. Turn it on in Settings to set per-server timing.",
+      "window_at": "window {{hour}}:00 UTC",
+      "local": "≈ {{time}} your time",
+      "immediate_warning": "⚠️ Immediate applies in production seconds after a scan detects an in-scope CVE — no window wait. The first time still simulates (dry-run) for safety.",
+      "opt": {
+        "inherit": {
+          "label": "Inherit default",
+          "hint": "Uses the workspace default ({{def}})."
+        },
+        "window": {
+          "label": "Own window",
+          "hint": "Applies once a day at the hour below."
+        },
+        "immediate": {
+          "label": "Immediate",
+          "hint": "Applies as soon as the CVE is detected (seconds)."
+        }
+      }
+    }
   },
   "updates_tab": {
     "loading": "loading…",

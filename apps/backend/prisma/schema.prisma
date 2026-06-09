@@ -59,6 +59,14 @@ model Workspace {
    */
   cveAutoApplyHourUtc      Int       @default(3)
   cveAutoApplyLastRunAt    DateTime?
+  /**
+   * Timing do auto-apply:
+   *   - "window"    (default): aplica 1×/dia na janela cveAutoApplyHourUtc.
+   *   - "immediate": aplica assim que um scan novo detecta CVE no escopo
+   *     (disparado pelo heartbeat, pós-securityMatcher). Mantém dry-run na 1ª
+   *     vez + cooldown por servidor pra não re-aplicar antes do scan refletir.
+   */
+  cveAutoApplyMode         String    @default("window")
 
   users                User[]
   servers              Server[]
@@ -981,6 +989,19 @@ model Server {
    * de verdade a partir da passada seguinte. null = nunca passou pelo dry-run.
    */
   cveAutoApplyDryRunAt DateTime?
+  /**
+   * Override de timing por servidor (a política — liga/severidades — fica no
+   * workspace; o QUANDO pode ser por servidor):
+   *   - cveAutoApplyMode: null = herda o padrão do workspace; "window" ou
+   *     "immediate" sobrescreve.
+   *   - cveAutoApplyHourUtc: null = herda a hora padrão do workspace (só vale
+   *     no modo window).
+   *   - cveAutoApplyLastRunAt: dedup da janela diária POR servidor (cada um pode
+   *     ter hora própria, então o controle do workspace não basta).
+   */
+  cveAutoApplyMode      String?
+  cveAutoApplyHourUtc   Int?
+  cveAutoApplyLastRunAt DateTime?
 
   snapshots            Snapshot[]
   tasks                AgentTask[]
