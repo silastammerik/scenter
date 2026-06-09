@@ -11,6 +11,7 @@ import type { ServerDTO, UpdateServerInput } from '@repo/types';
 import { api } from '@/lib/api';
 import { Btn } from '@/components/ui';
 import { I } from '@/components/icons';
+import { useModalGuard } from '@/lib/refreshGuard';
 
 export function EditServerDialog({
   dto,
@@ -22,6 +23,7 @@ export function EditServerDialog({
   onSaved: () => void;
 }) {
   const { t } = useTranslation('server', { keyPrefix: 'edit_server_dialog' });
+  useModalGuard();
   const [label, setLabel] = useState(dto.label);
   const [hostname, setHostname] = useState(dto.hostname);
   const [group, setGroup] = useState(dto.group ?? '');
