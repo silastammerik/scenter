@@ -854,7 +854,7 @@ export function Dashboard({
           onNavigate={(r) => navigate(r)}
         />
         <PlanRibbon />
-        <main className="flex-1 overflow-auto nice-scroll">
+        <main className="flex-1 min-h-0 overflow-auto nice-scroll">
           {cveConfigured === false && !cveBannerDismissed && section !== 'cve-policy' && has('security.read') && (
             <div className="m-5 mb-0 rounded-lg border border-[color:var(--accent)]/30 bg-[color:var(--accent-soft)] px-4 py-3 flex items-center gap-3 flex-wrap">
               <I.Shield size={18} className="text-[color:var(--accent)] shrink-0" />

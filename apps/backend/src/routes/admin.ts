@@ -1550,10 +1550,14 @@ router.post('/billing-settings/register-webhook', async (req: Request, res: Resp
     if (!s.apiKey || !s.webhookSecret) {
       throw new ValidationError('apiKey e webhookSecret precisam estar configurados antes');
     }
-    const endpoint = publicWebhookUrl(req);
-    if (!endpoint.startsWith('https://')) {
+    const baseEndpoint = publicWebhookUrl(req);
+    if (!baseEndpoint.startsWith('https://')) {
       throw new ValidationError('webhook endpoint precisa ser HTTPS — configure PUBLIC_API_URL');
     }
+    // Camada 1 de segurança: o webhookSecret vai na query-string do
+    // endpoint registrado. O AbacatePay faz POST exatamente nessa URL
+    // (incluindo a query), e o receiver confere `?webhookSecret=`.
+    const endpoint = `${baseEndpoint}?webhookSecret=${encodeURIComponent(s.webhookSecret)}`;
     try {
       const created = await abacate.webhooks.register({
         name: 'sCenter',

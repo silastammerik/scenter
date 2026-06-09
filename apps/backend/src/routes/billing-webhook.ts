@@ -22,7 +22,8 @@ import {
 import {
   processEvent,
   recordEvent,
-  verifySignature,
+  safeStrEqual,
+  verifyHmac,
 } from '@/lib/abacatepay/webhook';
 import type { AbacateWebhookEvent } from '@/lib/abacatepay/types';
 
@@ -41,12 +42,36 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
       return;
     }
 
+    // Verificação em duas camadas (modelo oficial AbacatePay v2):
+    //   1. Query secret (`?webhookSecret=`) — autenticador real, privado
+    //      por webhook. É o que efetivamente prova que veio do AbacatePay.
+    //   2. HMAC `X-Webhook-Signature` (base64, chave pública global) —
+    //      garante integridade do corpo. Como a chave é pública, sozinha
+    //      não autentica; por isso é complementar, não substituta.
+    //
+    // Política: camada 1 é obrigatória. Camada 2, quando o header está
+    // presente, precisa bater (corpo adulterado → rejeita); ausente é
+    // tolerado (a query secret já autenticou). Logamos a presença de
+    // cada camada pra diagnóstico do primeiro evento real.
+    const querySecret =
+      typeof req.query.webhookSecret === 'string' ? req.query.webhookSecret : null;
     const sigHeader =
+      req.header('x-webhook-signature') ??
       req.header('x-abacate-signature') ??
       req.header('x-signature') ??
       req.header('signature') ??
       '';
-    if (!verifySignature(rawBody, sigHeader, secret)) {
+
+    const querySecretOk = safeStrEqual(querySecret, secret);
+    const hmacPresent = sigHeader.length > 0;
+    const hmacOk = hmacPresent ? verifyHmac(rawBody, sigHeader) : false;
+
+    if (!querySecretOk || (hmacPresent && !hmacOk)) {
+      console.warn(
+        '[billing.webhook] assinatura rejeitada',
+        `querySecret=${querySecret ? (querySecretOk ? 'ok' : 'mismatch') : 'absent'}`,
+        `hmac=${hmacPresent ? (hmacOk ? 'ok' : 'mismatch') : 'absent'}`,
+      );
       res.status(401).json({ error: 'invalid signature' });
       return;
     }
