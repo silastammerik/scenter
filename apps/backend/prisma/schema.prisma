@@ -1297,6 +1297,8 @@ model Snapshot {
   pingLatencyMs      Float?
   connCount          Int?
   sshSessions        Int?
+  /** Sessões ativas (who): array JSON {user, tty, from, loginAt}. */
+  sessionsJson       String?
   filesystemsJson    String?
   interfacesJson     String?
   processesJson      String?

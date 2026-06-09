@@ -270,6 +270,8 @@ export async function collectServer(conn: WhmConnection): Promise<CollectResult>
       pingLatencyMs: null,
       connCount: null,
       sshSessions: null,
+      // who só vem do agente; coleta WHM-only não tem sessões ativas.
+      activeSessions: [],
       filesystems: [],
       interfaces: [],
       processes: [],

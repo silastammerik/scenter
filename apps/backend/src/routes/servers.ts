@@ -1,6 +1,7 @@
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import type {
+  ActiveSession,
   AgentInfoDTO,
   AgentTaskDTO,
   AgentToolName,
@@ -188,6 +189,7 @@ interface DbSnapshot {
   pingLatencyMs: number | null;
   connCount: number | null;
   sshSessions: number | null;
+  sessionsJson: string | null;
   filesystemsJson: string | null;
   interfacesJson: string | null;
   processesJson: string | null;
@@ -332,6 +334,7 @@ function toServerDTO(
       pingLatencyMs: agentSnap?.pingLatencyMs ?? null,
       connCount: agentSnap?.connCount ?? null,
       sshSessions: agentSnap?.sshSessions ?? null,
+      activeSessions: parseJson<ActiveSession[]>(agentSnap?.sessionsJson ?? null, []),
       filesystems: parseJson<ServerFilesystem[]>(agentSnap?.filesystemsJson ?? null, []),
       interfaces: parseJson<ServerInterface[]>(agentSnap?.interfacesJson ?? null, []),
       processes: parseJson<ServerProcess[]>(agentSnap?.processesJson ?? null, []),
