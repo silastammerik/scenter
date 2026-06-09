@@ -12,6 +12,7 @@ import { I } from '@/components/icons';
 import { TerminalModal } from '@/components/TerminalModal';
 import { useEntitlements } from '@/lib/EntitlementsContext';
 import { FeatureLocked } from '@/components/FeatureGate';
+import { ServerTimingCard } from './ServerTimingCard';
 
 interface TaskRow {
   task: AgentTaskDTO;
@@ -118,6 +119,9 @@ export function ServerAutoUpdateTab({ serverId }: { serverId: string }) {
           </div>
         </div>
       </Card>
+
+      {/* Timing por servidor (override do padrão do workspace) */}
+      <ServerTimingCard serverId={serverId} />
 
       {/* Histórico */}
       <div className="flex items-center justify-between gap-3">

@@ -8,6 +8,7 @@ import type {
 } from '@repo/types';
 import { prisma } from '@/lib/prisma';
 import { matchServer } from '@/lib/securityMatcher';
+import { runImmediateAutoApplyForServer } from '@/jobs/cveAutoApplyEngine';
 import { invalidate } from '@/lib/cache';
 import { eventBus } from '@/lib/eventBus';
 import { parseWhmRaw, type WhmRawBag } from '@/lib/whmParsers';
@@ -721,14 +722,18 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
 
     // Security matcher — só dispara quando o heartbeat trouxe
     // packageUpdates novos (agent envia a cada ~1h). Async pra não
-    // bloquear o response do agent.
+    // bloquear o response do agent. Após reconciliar os findings, dispara o
+    // auto-apply IMEDIATO (no-op se a política não está em modo 'immediate') —
+    // é o que torna o "aplicar na hora" instantâneo pós-scan.
     if (h.packageUpdates) {
-      void matchServer(server.id).catch((err) => {
-        console.warn(
-          `[matcher] server ${server.id} pós-heartbeat falhou:`,
-          err instanceof Error ? err.message : err,
-        );
-      });
+      void matchServer(server.id)
+        .then(() => runImmediateAutoApplyForServer(server.id))
+        .catch((err) => {
+          console.warn(
+            `[matcher] server ${server.id} pós-heartbeat falhou:`,
+            err instanceof Error ? err.message : err,
+          );
+        });
     }
 
     res.json({ ok: true });

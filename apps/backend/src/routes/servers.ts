@@ -39,6 +39,7 @@ import {
   requireFeature,
 } from '@/middlewares/requireFeature';
 import { getEntitlements, hasFeature } from '@/lib/entitlements';
+import { getCveAutoApplyPolicy } from '@/lib/cveAutoApply';
 
 /**
  * Map tool → feature code requerida. Tools omitidas (ping/list/tail/
@@ -434,6 +435,66 @@ async function loadOwnedServer(req: Request, publicId: string) {
   if (!row) throw new NotFoundError('servidor não encontrado');
   return row;
 }
+
+// ── Timing de auto-apply de CVE POR servidor ─────────────────────────────
+// A política (liga/severidades) é do workspace; o TIMING (quando aplicar) pode
+// ser sobrescrito por servidor: herda o padrão do workspace, janela própria, ou
+// imediato. Imediato exige escolha explícita (default = herdar).
+const cveTimingBody = z.object({
+  timing: z.enum(['inherit', 'window', 'immediate']),
+  hourUtc: z.number().int().min(0).max(23).optional(),
+});
+
+router.get('/:id/cve-timing', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const row = await loadOwnedServer(req, publicId);
+    const ws = await getCveAutoApplyPolicy(workspaceId(req));
+    const overrideMode = (row.cveAutoApplyMode as 'window' | 'immediate' | null) ?? null;
+    res.json({
+      // null = herdando o padrão do workspace
+      override: { mode: overrideMode, hourUtc: row.cveAutoApplyHourUtc ?? null },
+      effective: {
+        mode: overrideMode ?? ws.mode,
+        hourUtc: row.cveAutoApplyHourUtc ?? ws.hourUtc,
+      },
+      workspace: { enabled: ws.enabled, mode: ws.mode, hourUtc: ws.hourUtc },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/:id/cve-timing', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError('id inválido');
+    const parsed = cveTimingBody.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const row = await loadOwnedServer(req, publicId);
+    const wid = workspaceId(req);
+    const { timing, hourUtc } = parsed.data;
+
+    // inherit → limpa override; window → modo+hora (hora opcional = herda);
+    // immediate → modo, sem hora. Reseta lastRunAt pra a nova config valer hoje.
+    const data =
+      timing === 'inherit'
+        ? { cveAutoApplyMode: null, cveAutoApplyHourUtc: null, cveAutoApplyLastRunAt: null }
+        : timing === 'immediate'
+          ? { cveAutoApplyMode: 'immediate', cveAutoApplyHourUtc: null, cveAutoApplyLastRunAt: null }
+          : {
+              cveAutoApplyMode: 'window',
+              cveAutoApplyHourUtc: hourUtc == null ? null : Math.min(23, Math.max(0, hourUtc)),
+              cveAutoApplyLastRunAt: null,
+            };
+    await prisma.server.update({ where: { id: row.id }, data });
+    await invalidate(`servers:list:w${wid}`, `server:w${wid}:${publicId}`);
+    res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {

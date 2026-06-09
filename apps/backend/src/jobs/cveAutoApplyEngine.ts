@@ -78,6 +78,224 @@ function versionGte(a: string | null | undefined, b: string): boolean {
   return true;
 }
 
+/** Cooldown do modo imediato: após um apply REAL, não re-enfileira no mesmo
+ *  servidor por 1h — tempo do scan refletir e os findings fecharem. Sem isso, o
+ *  heartbeat (frequente) re-aplicaria os mesmos pacotes a cada batida. */
+const IMMEDIATE_COOLDOWN_MS = 60 * 60_000;
+
+interface ServerLite {
+  id: number;
+  label: string;
+  agentVersion: string | null;
+  cveAutoApplyDryRunAt: Date | null;
+}
+
+function parseSeverities(json: string | null | undefined): string[] {
+  if (!json) return [];
+  try {
+    const parsed = JSON.parse(json);
+    return Array.isArray(parsed) ? parsed.filter((s) => VALID_SEVERITIES.includes(s)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Houve um apply REAL (não simulação) de package_apply_one nesse server desde `since`? */
+async function recentRealApply(serverId: number, since: Date): Promise<boolean> {
+  const t = await prisma.agentTask.findFirst({
+    where: {
+      serverId,
+      tool: 'package_apply_one',
+      createdAt: { gte: since },
+      NOT: { paramsJson: { contains: '"simulate":true' } },
+    },
+    select: { id: true },
+  });
+  return t != null;
+}
+
+/**
+ * Processa o auto-apply de UM servidor: gate de versão, guarda de scan obsoleto,
+ * seleção de findings no escopo, partição reboot-aware, dry-run-na-1ª-vez e
+ * apply real. Reusado pelo engine (janela diária) e pelo heartbeat (imediato).
+ * `cooldownMs` (modo imediato) pula o apply REAL se já houve um recente.
+ */
+export async function processServerAutoApply(opts: {
+  workspaceId: number;
+  severities: string[];
+  server: ServerLite;
+  now: Date;
+  cooldownMs?: number;
+}): Promise<{ applied: number; dryRun: number; tasks: number }> {
+  const { workspaceId, severities, server: srv, now, cooldownMs } = opts;
+  const none = { applied: 0, dryRun: 0, tasks: 0 };
+  if (severities.length === 0) return none;
+
+  // Gate de versão: só agents que entendem `simulate` (senão aplicariam no
+  // dry-run). Servidores com agent antigo são pulados até auto-atualizar.
+  if (!versionGte(srv.agentVersion, MIN_AGENT_VERSION)) return none;
+
+  // ── Guarda de scan obsoleto (#1) ───────────────────────────────────────
+  const lastScan = await prisma.snapshot.findFirst({
+    where: { serverId: srv.id, source: 'agent', packageUpdatesJson: { not: null } },
+    orderBy: { collectedAt: 'desc' },
+    select: { collectedAt: true },
+  });
+  const scanAgeMs = lastScan ? now.getTime() - lastScan.collectedAt.getTime() : Infinity;
+  if (scanAgeMs > STALE_SCAN_THRESHOLD_MS) {
+    if (!(await noticedRecently(srv.id, 'cve_autoapply_skipped_stale', now))) {
+      const ageTxt = lastScan ? `${Math.round(scanAgeMs / 3_600_000)}h` : 'nunca escaneado';
+      await createActivity({
+        workspaceId,
+        serverId: srv.id,
+        kind: 'cve_autoapply_skipped_stale',
+        severity: 'warn',
+        title: 'Auto-update pausado: scan de pacotes desatualizado',
+        detail: `O último scan de pacotes deste servidor é de ${ageTxt} atrás. O sCenter não aplica CVEs com base em dados obsoletos (evita re-tentar updates já aplicados). Verifique o agente — assim que o scan atualizar, o auto-update volta sozinho.`,
+        data: { scanAgeMs: Number.isFinite(scanAgeMs) ? scanAgeMs : null },
+      });
+    }
+    return none;
+  }
+
+  const wantKev = severities.includes('critical'); // KEV = sempre crítica.
+  const findings = await prisma.securityFinding.findMany({
+    where: {
+      serverId: srv.id,
+      status: 'open',
+      fixedVersion: { not: null },
+      OR: [{ severity: { in: severities } }, ...(wantKev ? [{ inCisaKev: true }] : [])],
+    },
+    select: { packageName: true },
+  });
+  const allPackages = Array.from(
+    new Set(findings.map((f) => f.packageName).filter((p): p is string => !!p)),
+  );
+
+  // ── Reboot-aware (#3) ──────────────────────────────────────────────────
+  const rebootPackages = allPackages.filter(requiresReboot);
+  const packages = allPackages.filter((p) => !requiresReboot(p));
+
+  if (rebootPackages.length > 0 && !(await noticedRecently(srv.id, 'cve_autoapply_reboot_needed', now))) {
+    await createActivity({
+      workspaceId,
+      serverId: srv.id,
+      kind: 'cve_autoapply_reboot_needed',
+      severity: 'warn',
+      title: `${rebootPackages.length} CVE(s) de kernel/sistema exigem reboot`,
+      detail: `Estes pacotes só ficam protegidos após reiniciar o servidor, então o sCenter não os aplica automaticamente: ${rebootPackages.join(', ')}. Agende um reboot (ou aplique manualmente na aba Atualizações) pra fechá-los.`,
+      data: { packages: rebootPackages, requiresReboot: true },
+    });
+  }
+
+  if (packages.length === 0) return none;
+
+  // ── DRY-RUN TÉCNICO na 1ª vez ──────────────────────────────────────────
+  if (srv.cveAutoApplyDryRunAt == null) {
+    await prisma.server.update({
+      where: { id: srv.id },
+      data: { cveAutoApplyDryRunAt: now },
+    });
+    for (const pkg of packages) {
+      await prisma.agentTask.create({
+        data: {
+          workspaceId,
+          serverId: srv.id,
+          tool: 'package_apply_one',
+          paramsJson: JSON.stringify({ name: pkg, simulate: true }),
+        },
+      });
+    }
+    await createActivity({
+      workspaceId,
+      serverId: srv.id,
+      kind: 'cve_autoapply_dryrun',
+      severity: 'warn',
+      title: `Auto-update de CVE: dry-run de ${packages.length} pacote(s)`,
+      detail: `Simulação técnica (1ª passada) — nada foi alterado. Pacotes: ${packages.join(', ')}. O resultado de cada um aparece no feed; em seguida o sCenter aplica de verdade (revalidando antes). Desligue a política se não quiser.`,
+      data: { packages, dryRun: true },
+    });
+    return { applied: 0, dryRun: 1, tasks: packages.length };
+  }
+
+  // ── Cooldown do modo imediato: não re-aplica antes do scan refletir ────
+  if (cooldownMs && (await recentRealApply(srv.id, new Date(now.getTime() - cooldownMs)))) {
+    return none;
+  }
+
+  // ── Aplica de verdade — package_apply_one por pacote. O agent revalida
+  // com a simulação ANTES de aplicar e aborta sozinho se falhar. ─────────
+  for (const pkg of packages) {
+    await prisma.agentTask.create({
+      data: {
+        workspaceId,
+        serverId: srv.id,
+        tool: 'package_apply_one',
+        paramsJson: JSON.stringify({ name: pkg }),
+      },
+    });
+  }
+  await createActivity({
+    workspaceId,
+    serverId: srv.id,
+    kind: 'cve_autoapply_applied',
+    severity: 'info',
+    title: `Auto-update de CVE: ${packages.length} pacote(s) aplicado(s)`,
+    detail: `Pacotes: ${packages.join(', ')}.`,
+    data: { packages },
+  });
+  return { applied: 1, dryRun: 0, tasks: packages.length };
+}
+
+/**
+ * Auto-apply IMEDIATO disparado pelo heartbeat após um scan novo. No-op se a
+ * política não está habilitada ou não está em modo 'immediate'. Cooldown evita
+ * re-aplicar a cada heartbeat antes do scan refletir o resultado.
+ */
+export async function runImmediateAutoApplyForServer(
+  serverId: number,
+  now: Date = new Date(),
+): Promise<void> {
+  const srv = await prisma.server.findUnique({
+    where: { id: serverId },
+    select: {
+      id: true,
+      label: true,
+      agentVersion: true,
+      cveAutoApplyDryRunAt: true,
+      cveAutoApplyMode: true,
+      workspaceId: true,
+      workspace: {
+        select: {
+          cveAutoApplyEnabled: true,
+          cveAutoApplyMode: true,
+          cveAutoApplySeverities: true,
+          deletedAt: true,
+        },
+      },
+    },
+  });
+  if (!srv?.workspace || srv.workspace.deletedAt) return;
+  if (!srv.workspace.cveAutoApplyEnabled) return;
+  // Timing efetivo: override do servidor tem precedência sobre o padrão do workspace.
+  const effectiveMode = srv.cveAutoApplyMode ?? srv.workspace.cveAutoApplyMode;
+  if (effectiveMode !== 'immediate') return;
+  const severities = parseSeverities(srv.workspace.cveAutoApplySeverities);
+  if (severities.length === 0) return;
+  await processServerAutoApply({
+    workspaceId: srv.workspaceId,
+    severities,
+    server: {
+      id: srv.id,
+      label: srv.label,
+      agentVersion: srv.agentVersion,
+      cveAutoApplyDryRunAt: srv.cveAutoApplyDryRunAt,
+    },
+    now,
+    cooldownMs: IMMEDIATE_COOLDOWN_MS,
+  });
+}
+
 export async function runCveAutoApplyOnce(
   now: Date = new Date(),
 ): Promise<{ applied: number; dryRun: number; tasks: number }> {
@@ -91,169 +309,56 @@ export async function runCveAutoApplyOnce(
       id: true,
       cveAutoApplySeverities: true,
       cveAutoApplyHourUtc: true,
-      cveAutoApplyLastRunAt: true,
+      cveAutoApplyMode: true,
     },
   });
 
+  const nowHour = now.getUTCHours();
+
   for (const ws of workspaces) {
-    let severities: string[] = [];
-    try {
-      const parsed = JSON.parse(ws.cveAutoApplySeverities);
-      if (Array.isArray(parsed)) severities = parsed.filter((s) => VALID_SEVERITIES.includes(s));
-    } catch {
-      severities = [];
-    }
+    const severities = parseSeverities(ws.cveAutoApplySeverities);
     if (severities.length === 0) continue;
-
-    // Fora da janela do workspace, ou já rodou hoje → pula.
-    if (now.getUTCHours() !== ws.cveAutoApplyHourUtc) continue;
-    if (ws.cveAutoApplyLastRunAt && sameUTCDay(ws.cveAutoApplyLastRunAt, now)) continue;
-
-    // Marca a rodada do dia ANTES de processar — evita re-disparo por ticks
-    // sobrepostos dentro da mesma hora. (Trade-off: crash no meio = retry só
-    // amanhã; aceitável vs risco de aplicar 2×.)
-    await prisma.workspace.update({
-      where: { id: ws.id },
-      data: { cveAutoApplyLastRunAt: now },
-    });
 
     const cutoff = new Date(now.getTime() - ONLINE_THRESHOLD_MS);
     const servers = await prisma.server.findMany({
       where: { workspaceId: ws.id, agentLastSeen: { gte: cutoff } },
-      select: { id: true, label: true, agentVersion: true, cveAutoApplyDryRunAt: true },
+      select: {
+        id: true,
+        label: true,
+        agentVersion: true,
+        cveAutoApplyDryRunAt: true,
+        cveAutoApplyMode: true,
+        cveAutoApplyHourUtc: true,
+        cveAutoApplyLastRunAt: true,
+      },
     });
 
-    const wantKev = severities.includes('critical'); // KEV = sempre crítica.
-
     for (const srv of servers) {
-      // Gate de versão: só agents que entendem `simulate` (senão aplicariam
-      // no dry-run). Servidores com agent antigo são pulados até auto-atualizar.
-      if (!versionGte(srv.agentVersion, MIN_AGENT_VERSION)) continue;
+      // Timing efetivo: override do servidor ?? padrão do workspace.
+      const effectiveMode = srv.cveAutoApplyMode ?? ws.cveAutoApplyMode;
+      // Imediato é tratado pelo heartbeat (instantâneo). Engine = só janela.
+      if (effectiveMode === 'immediate') continue;
+      const effectiveHour = srv.cveAutoApplyHourUtc ?? ws.cveAutoApplyHourUtc;
+      if (nowHour !== effectiveHour) continue;
+      // Dedup diário POR servidor (cada um pode ter hora própria).
+      if (srv.cveAutoApplyLastRunAt && sameUTCDay(srv.cveAutoApplyLastRunAt, now)) continue;
 
-      // ── Guarda de scan obsoleto (#1) ─────────────────────────────────────
-      // Idade do último scan de pacotes (packageUpdatesJson não-nulo). Se a
-      // probe do agente travou, os findings estão congelados — aplicar em cima
-      // disso é re-tentar "nothing to do" eternamente. Pula e sinaliza.
-      const lastScan = await prisma.snapshot.findFirst({
-        where: { serverId: srv.id, source: 'agent', packageUpdatesJson: { not: null } },
-        orderBy: { collectedAt: 'desc' },
-        select: { collectedAt: true },
+      // Marca a rodada do dia ANTES de processar — evita re-disparo por ticks
+      // sobrepostos dentro da mesma hora.
+      await prisma.server.update({
+        where: { id: srv.id },
+        data: { cveAutoApplyLastRunAt: now },
       });
-      const scanAgeMs = lastScan ? now.getTime() - lastScan.collectedAt.getTime() : Infinity;
-      if (scanAgeMs > STALE_SCAN_THRESHOLD_MS) {
-        if (!(await noticedRecently(srv.id, 'cve_autoapply_skipped_stale', now))) {
-          const ageTxt = lastScan
-            ? `${Math.round(scanAgeMs / 3_600_000)}h`
-            : 'nunca escaneado';
-          await createActivity({
-            workspaceId: ws.id,
-            serverId: srv.id,
-            kind: 'cve_autoapply_skipped_stale',
-            severity: 'warn',
-            title: 'Auto-update pausado: scan de pacotes desatualizado',
-            detail: `O último scan de pacotes deste servidor é de ${ageTxt} atrás. O sCenter não aplica CVEs com base em dados obsoletos (evita re-tentar updates já aplicados). Verifique o agente — assim que o scan atualizar, o auto-update volta sozinho.`,
-            data: { scanAgeMs: Number.isFinite(scanAgeMs) ? scanAgeMs : null },
-          });
-        }
-        continue;
-      }
 
-      const findings = await prisma.securityFinding.findMany({
-        where: {
-          serverId: srv.id,
-          status: 'open',
-          fixedVersion: { not: null },
-          OR: [
-            { severity: { in: severities } },
-            ...(wantKev ? [{ inCisaKev: true }] : []),
-          ],
-        },
-        select: { packageName: true },
-      });
-      const allPackages = Array.from(
-        new Set(findings.map((f) => f.packageName).filter((p): p is string => !!p)),
-      );
-
-      // ── Reboot-aware (#3) ────────────────────────────────────────────────
-      // Separa pacotes que só valem após reboot (kernel/glibc/systemd). Esses
-      // NÃO são auto-aplicados (o scanner continua flagando até o reboot → loop
-      // infinito); sinaliza no feed pra o usuário agendar o reboot.
-      const rebootPackages = allPackages.filter(requiresReboot);
-      const packages = allPackages.filter((p) => !requiresReboot(p));
-
-      if (rebootPackages.length > 0) {
-        if (!(await noticedRecently(srv.id, 'cve_autoapply_reboot_needed', now))) {
-          await createActivity({
-            workspaceId: ws.id,
-            serverId: srv.id,
-            kind: 'cve_autoapply_reboot_needed',
-            severity: 'warn',
-            title: `${rebootPackages.length} CVE(s) de kernel/sistema exigem reboot`,
-            detail: `Estes pacotes só ficam protegidos após reiniciar o servidor, então o sCenter não os aplica automaticamente: ${rebootPackages.join(', ')}. Agende um reboot (ou aplique manualmente na aba Atualizações) pra fechá-los.`,
-            data: { packages: rebootPackages, requiresReboot: true },
-          });
-        }
-      }
-
-      if (packages.length === 0) continue;
-
-      // ── DRY-RUN TÉCNICO na 1ª vez ────────────────────────────────────
-      // Enfileira o package_apply_one em modo `simulate`: o agent roda
-      // apt-get -s / dnf tsflags=test / zypper --dry-run e reporta se aplicaria
-      // sem erro — SEM tocar no sistema. O resultado por pacote aparece no feed.
-      // Na próxima janela aplica de verdade (e o apply real revalida internamente).
-      if (srv.cveAutoApplyDryRunAt == null) {
-        await prisma.server.update({
-          where: { id: srv.id },
-          data: { cveAutoApplyDryRunAt: now },
-        });
-        for (const pkg of packages) {
-          await prisma.agentTask.create({
-            data: {
-              workspaceId: ws.id,
-              serverId: srv.id,
-              tool: 'package_apply_one',
-              paramsJson: JSON.stringify({ name: pkg, simulate: true }),
-            },
-          });
-          tasks++;
-        }
-        await createActivity({
-          workspaceId: ws.id,
-          serverId: srv.id,
-          kind: 'cve_autoapply_dryrun',
-          severity: 'warn',
-          title: `Auto-update de CVE: dry-run de ${packages.length} pacote(s)`,
-          detail: `Simulação técnica (1ª passada) — nada foi alterado. Pacotes: ${packages.join(', ')}. O resultado de cada um aparece no feed; na próxima janela o sCenter aplica de verdade (revalidando antes). Desligue a política se não quiser.`,
-          data: { packages, dryRun: true },
-        });
-        dryRun++;
-        continue;
-      }
-
-      // ── Aplica de verdade — package_apply_one por pacote. O agent revalida
-      // com a simulação ANTES de aplicar e aborta sozinho se falhar. ───────
-      for (const pkg of packages) {
-        await prisma.agentTask.create({
-          data: {
-            workspaceId: ws.id,
-            serverId: srv.id,
-            tool: 'package_apply_one',
-            paramsJson: JSON.stringify({ name: pkg }),
-          },
-        });
-        tasks++;
-      }
-      await createActivity({
+      const r = await processServerAutoApply({
         workspaceId: ws.id,
-        serverId: srv.id,
-        kind: 'cve_autoapply_applied',
-        severity: 'info',
-        title: `Auto-update de CVE: ${packages.length} pacote(s) aplicado(s)`,
-        detail: `Pacotes: ${packages.join(', ')}.`,
-        data: { packages },
+        severities,
+        server: srv,
+        now,
       });
-      applied++;
+      applied += r.applied;
+      dryRun += r.dryRun;
+      tasks += r.tasks;
     }
   }
 
