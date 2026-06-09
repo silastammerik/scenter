@@ -23,9 +23,21 @@ export function WhatsNewScreen({
   lastSeenVersion?: string;
   onSeen: (version: string) => void;
 }) {
-  const { t } = useTranslation('common', { keyPrefix: 'changelog' });
+  const { t, i18n } = useTranslation('common', { keyPrefix: 'changelog' });
   const [entries, setEntries] = useState<ChangelogEntry[] | null>(null);
   const [error, setError] = useState(false);
+
+  // Formata "2026-06-09" no idioma selecionado. Usa T12:00 pra evitar shift de
+  // fuso (a string é uma data, sem hora). Fallback pra string crua se inválida.
+  const fmtDate = (d: string): string => {
+    const dt = new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T12:00:00` : d);
+    if (Number.isNaN(dt.getTime())) return d;
+    return dt.toLocaleDateString(i18n.language, {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+    });
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -72,7 +84,9 @@ export function WhatsNewScreen({
                   </Badge>
                 )}
               </div>
-              {e.date && <span className="text-[12px] text-zinc-500 font-mono">{e.date}</span>}
+              {e.date && (
+                <span className="text-[12px] text-zinc-500 font-mono">{fmtDate(e.date)}</span>
+              )}
             </div>
 
             <div className="mt-3 space-y-3">
