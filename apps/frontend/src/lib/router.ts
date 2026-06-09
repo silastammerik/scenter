@@ -34,6 +34,7 @@ export type Route =
   | { section: 'settings' }
   | { section: 'cve-policy' }
   | { section: 'billing' }
+  | { section: 'changelog' }
   | { section: 'help'; category?: string; topic?: string }
   | { section: 'admin-ai' }
   | { section: 'admin-system' }
@@ -60,6 +61,7 @@ const SIMPLE_PATHS: Record<string, Route['section']> = {
   '/settings': 'settings',
   '/cve-policy': 'cve-policy',
   '/billing': 'billing',
+  '/changelog': 'changelog',
   '/help': 'help',
   '/admin/ai': 'admin-ai',
   '/admin/system': 'admin-system',
@@ -87,6 +89,7 @@ const SECTION_TO_PATH: Record<Exclude<Route['section'], 'detail' | 'add' | 'acti
   settings: '/settings',
   'cve-policy': '/cve-policy',
   billing: '/billing',
+  changelog: '/changelog',
   help: '/help',
   'admin-ai': '/admin/ai',
   'admin-system': '/admin/system',

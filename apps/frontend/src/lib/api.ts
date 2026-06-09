@@ -241,8 +241,29 @@ export interface CveAutoApplyPolicy {
   configured: boolean;
 }
 
+export interface ChangelogItem {
+  text: string;
+  scope: string | null;
+  commitUrl: string | null;
+}
+export interface ChangelogGroup {
+  title: string;
+  items: ChangelogItem[];
+}
+export interface ChangelogEntry {
+  version: string;
+  date: string | null;
+  url: string | null;
+  groups: ChangelogGroup[];
+}
+export interface ChangelogResult {
+  entries: ChangelogEntry[];
+  latest: string | null;
+}
+
 export const api = {
   search: (q: string) => request<SearchResults>(`/api/search?q=${encodeURIComponent(q)}`),
+  getChangelog: () => request<ChangelogResult>('/api/changelog'),
   getCveAutoApply: () => request<CveAutoApplyPolicy>('/api/cve-auto-apply'),
   setCveAutoApply: (input: {
     enabled: boolean;

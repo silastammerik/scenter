@@ -83,6 +83,8 @@ export interface UserPreferences {
   /** Auto-logout por inatividade (min). undefined = default do sistema (30).
    *  Range 5–480. Teto duro continua sendo o refresh token (7 dias). */
   sessionIdleTimeoutMin?: number;
+  /** Última versão de Novidades vista (badge de "novidade não vista"). */
+  changelogLastSeenVersion?: string;
   /** Timestamp ISO da activity mais recente já vista no sininho. Persistido
    *  server-side (cross-device), sem mirror em localStorage. */
   notificationsLastSeenAt?: string;
@@ -298,6 +300,7 @@ export function usePreferences(): UsePreferencesResult {
             prev.displayFont === server.displayFont &&
             prev.locale === server.locale &&
             prev.sessionIdleTimeoutMin === server.sessionIdleTimeoutMin &&
+            prev.changelogLastSeenVersion === server.changelogLastSeenVersion &&
             sameSeverities
           ) {
             return prev;

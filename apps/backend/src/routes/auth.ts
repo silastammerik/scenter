@@ -705,6 +705,7 @@ const prefsSchema = z.object({
   locale: z.enum(['pt-BR', 'en', 'es']).optional(),
   // Auto-logout por inatividade (min). Range 5–480; teto duro do refresh (7d) vale por cima.
   sessionIdleTimeoutMin: z.number().int().min(5).max(480).optional(),
+  changelogLastSeenVersion: z.string().max(40).optional(),
   notificationsLastSeenAt: z.string().datetime().optional(),
   notificationsBrowserEnabled: z.boolean().optional(),
   notificationsLastDigestAt: z.string().datetime().optional(),

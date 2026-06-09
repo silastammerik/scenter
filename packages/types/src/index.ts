@@ -370,6 +370,11 @@ export interface UserPreferences {
    */
   sessionIdleTimeoutMin?: number;
   /**
+   * Última versão de changelog/Novidades que o usuário visualizou. Usado pro
+   * badge "novidade não vista" (mostra quando `latest !== este valor`).
+   */
+  changelogLastSeenVersion?: string;
+  /**
    * Timestamp ISO da atividade mais recente que o usuário já viu no
    * sininho de notificações. Tudo com `occurredAt > notificationsLastSeenAt`
    * conta como não-lido (bolinha vermelha + filtro do dropdown).
