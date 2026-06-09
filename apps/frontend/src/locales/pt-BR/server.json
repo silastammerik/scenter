@@ -219,7 +219,33 @@
     "result_applied": "aplicado ok",
     "result_failed": "falhou (exit {{exit}})",
     "view_log": "ver log",
-    "log_title": "Log — {{pkg}}"
+    "log_title": "Log — {{pkg}}",
+    "timing": {
+      "title": "Quando aplicar neste servidor",
+      "subtitle": "Sobrescreve o timing padrão do workspace só para este servidor.",
+      "saved": "Timing salvo",
+      "saving": "Salvando…",
+      "save": "Salvar timing",
+      "disabled_workspace": "A auto-aplicação de CVEs está desligada no workspace. Ligue-a nas Configurações para definir o timing por servidor.",
+      "window_at": "janela {{hour}}:00 UTC",
+      "local": "≈ {{time}} no seu horário",
+      "window_at_inherit": "",
+      "immediate_warning": "⚠️ Imediato aplica em produção poucos segundos após o scan detectar o CVE no escopo — sem esperar janela. A 1ª vez ainda simula (dry-run) por segurança.",
+      "opt": {
+        "inherit": {
+          "label": "Herdar padrão",
+          "hint": "Usa o padrão do workspace ({{def}})."
+        },
+        "window": {
+          "label": "Janela própria",
+          "hint": "Aplica 1×/dia na hora escolhida abaixo."
+        },
+        "immediate": {
+          "label": "Imediato",
+          "hint": "Aplica assim que detectar o CVE (segundos)."
+        }
+      }
+    }
   },
   "updates_tab": {
     "loading": "carregando…",

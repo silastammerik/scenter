@@ -8,6 +8,7 @@ import type {
 } from '@repo/types';
 import { prisma } from '@/lib/prisma';
 import { matchServer } from '@/lib/securityMatcher';
+import { runImmediateAutoApplyForServer } from '@/jobs/cveAutoApplyEngine';
 import { invalidate } from '@/lib/cache';
 import { eventBus } from '@/lib/eventBus';
 import { parseWhmRaw, type WhmRawBag } from '@/lib/whmParsers';
@@ -721,14 +722,18 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
 
     // Security matcher — só dispara quando o heartbeat trouxe
     // packageUpdates novos (agent envia a cada ~1h). Async pra não
-    // bloquear o response do agent.
+    // bloquear o response do agent. Após reconciliar os findings, dispara o
+    // auto-apply IMEDIATO (no-op se a política não está em modo 'immediate') —
+    // é o que torna o "aplicar na hora" instantâneo pós-scan.
     if (h.packageUpdates) {
-      void matchServer(server.id).catch((err) => {
-        console.warn(
-          `[matcher] server ${server.id} pós-heartbeat falhou:`,
-          err instanceof Error ? err.message : err,
-        );
-      });
+      void matchServer(server.id)
+        .then(() => runImmediateAutoApplyForServer(server.id))
+        .catch((err) => {
+          console.warn(
+            `[matcher] server ${server.id} pós-heartbeat falhou:`,
+            err instanceof Error ? err.message : err,
+          );
+        });
     }
 
     res.json({ ok: true });
@@ -824,6 +829,33 @@ const completionSchema = z.object({
   durationMs: z.number().int().nonnegative(),
 });
 
+/**
+ * Detecta no-op num apply real de pacote (#2): o agent retorna ok=true mas o
+ * gerenciador não tinha o que aplicar ("Nothing to do" etc.). Isso significa
+ * que o pacote JÁ está atualizado e o finding correspondente está obsoleto —
+ * não houve "aplicação" de fato. Reconhecer isso evita contar como sucesso e
+ * permite sinalizar pra reconciliação (o agent já força refresh do scan após
+ * cada apply, então o matcher fecha o finding no próximo heartbeat).
+ */
+function detectApplyNoop(output: unknown): { noop: boolean; pkg: string | null } {
+  if (output == null || typeof output !== 'object') return { noop: false, pkg: null };
+  const o = output as Record<string, unknown>;
+  // Só vale pra apply REAL de 1 pacote (não simulação/dry-run).
+  if (o.simulated === true) return { noop: false, pkg: null };
+  const tail = typeof o.tail === 'string' ? o.tail : '';
+  const head = typeof o.head === 'string' ? o.head : '';
+  const log = `${head}\n${tail}`;
+  const pkg = typeof o.package === 'string' ? o.package : null;
+  // Padrões por gerenciador: dnf/yum/zypper "Nothing to do"; apt "0 upgraded"
+  // ou "already the newest version".
+  const noop =
+    /Nothing to do\.?/i.test(log) ||
+    /is already the newest version/i.test(log) ||
+    /0 upgraded, 0 newly installed/i.test(log) ||
+    /No update candidate|No packages to upgrade/i.test(log);
+  return { noop, pkg };
+}
+
 router.post('/tasks/:id/complete', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const server = await authenticateAgent(req);
@@ -847,6 +879,26 @@ router.post('/tasks/:id/complete', async (req: Request, res: Response, next: Nex
         durationMs: c.durationMs,
       },
     });
+
+    // No-op de apply real (#2): registra no feed que o pacote já estava
+    // atualizado (finding obsoleto). O agent já força refresh do scan após o
+    // apply, então o matcher fecha o finding no próximo heartbeat — aqui só
+    // damos visibilidade (evita parecer que "aplicou" algo que não mudou nada).
+    if (c.ok && task.tool === 'package_apply_one') {
+      const { noop, pkg } = detectApplyNoop(c.output);
+      if (noop) {
+        await createActivity({
+          workspaceId: task.workspaceId,
+          serverId: task.serverId,
+          kind: 'package_apply_noop',
+          severity: 'info',
+          title: `Pacote já atualizado: ${pkg ?? 'pacote'}`,
+          detail: `O gerenciador não tinha o que aplicar em ${pkg ?? 'este pacote'} ("Nothing to do") — o pacote já está na versão corrigida. O CVE correspondente será marcado como resolvido no próximo scan.`,
+          data: { package: pkg, noop: true },
+        });
+      }
+    }
+
     res.json({ ok: true });
   } catch (err) {
     next(err);

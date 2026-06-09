@@ -10,13 +10,21 @@ import { prisma } from '@/lib/prisma';
 export type VulnSeverity = 'critical' | 'high' | 'medium' | 'low';
 const VALID_SEVERITIES: VulnSeverity[] = ['critical', 'high', 'medium', 'low'];
 
+export type CveAutoApplyMode = 'window' | 'immediate';
+
 export interface CveAutoApplyPolicy {
   enabled: boolean;
   severities: VulnSeverity[];
   /** Hora UTC (0-23) da janela de manutenção diária em que o engine aplica. */
   hourUtc: number;
+  /** 'window' = janela diária; 'immediate' = aplica assim que detecta (pós-scan). */
+  mode: CveAutoApplyMode;
   /** true = usuário já salvou a política (encerra o onboarding). */
   configured: boolean;
+}
+
+function clampMode(m: unknown): CveAutoApplyMode {
+  return m === 'immediate' ? 'immediate' : 'window';
 }
 
 function clampHour(h: unknown): number {
@@ -53,6 +61,7 @@ export async function getCveAutoApplyPolicy(wid: number): Promise<CveAutoApplyPo
       cveAutoApplyEnabled: true,
       cveAutoApplySeverities: true,
       cveAutoApplyHourUtc: true,
+      cveAutoApplyMode: true,
       cveAutoApplyConfiguredAt: true,
     },
   });
@@ -60,26 +69,29 @@ export async function getCveAutoApplyPolicy(wid: number): Promise<CveAutoApplyPo
     enabled: ws?.cveAutoApplyEnabled ?? false,
     severities: parseSeverities(ws?.cveAutoApplySeverities),
     hourUtc: ws?.cveAutoApplyHourUtc ?? 3,
+    mode: clampMode(ws?.cveAutoApplyMode),
     configured: ws?.cveAutoApplyConfiguredAt != null,
   };
 }
 
 export async function setCveAutoApplyPolicy(
   wid: number,
-  input: { enabled: boolean; severities: VulnSeverity[]; hourUtc?: number },
+  input: { enabled: boolean; severities: VulnSeverity[]; hourUtc?: number; mode?: CveAutoApplyMode },
 ): Promise<CveAutoApplyPolicy> {
   const severities = sanitizeSeverities(input.severities);
   // Se ligado sem severidade nenhuma, não faz sentido — força desligado.
   const enabled = input.enabled && severities.length > 0;
   const hourUtc = clampHour(input.hourUtc);
+  const mode = clampMode(input.mode);
   await prisma.workspace.update({
     where: { id: wid },
     data: {
       cveAutoApplyEnabled: enabled,
       cveAutoApplySeverities: JSON.stringify(severities),
       cveAutoApplyHourUtc: hourUtc,
+      cveAutoApplyMode: mode,
       cveAutoApplyConfiguredAt: new Date(),
     },
   });
-  return { enabled, severities, hourUtc, configured: true };
+  return { enabled, severities, hourUtc, mode, configured: true };
 }

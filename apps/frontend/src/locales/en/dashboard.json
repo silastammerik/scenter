@@ -7,7 +7,12 @@
     "toggle_hint": "When on, sCenter applies the security updates for the selected severities via the agent — no per-item clicking.",
     "severities_label": "Which severities to apply",
     "severities_hint": "Recommended to start with Critical only. The more severities, the more updates run automatically.",
-    "sev": { "critical": "Critical", "high": "High", "medium": "Medium", "low": "Low" },
+    "sev": {
+      "critical": "Critical",
+      "high": "High",
+      "medium": "Medium",
+      "low": "Low"
+    },
     "kev_note": "Includes actively-exploited CVEs (CISA KEV) — always treated as critical.",
     "warning": "⚠️ Automation runs apt/dnf upgrade on the affected packages without manual confirmation. Start conservative (critical only) and widen as you gain confidence.",
     "window_label": "Maintenance window",
@@ -22,7 +27,19 @@
     "banner_title": "Set up your CVE auto-update policy",
     "banner_body": "Decide whether sCenter applies security updates on its own — and which.",
     "banner_dismiss": "Not now",
-    "banner_cta": "Configure"
+    "banner_cta": "Configure",
+    "timing_label": "When to apply",
+    "timing_hint": "Choose a daily maintenance window or apply as soon as an in-scope CVE is detected.",
+    "mode": {
+      "window": {
+        "label": "Maintenance window",
+        "hint": "Applies once a day at the chosen hour, during low traffic."
+      },
+      "immediate": {
+        "label": "Immediate",
+        "hint": "Applies as soon as a new scan detects the CVE (seconds after detection)."
+      }
+    }
   },
   "search": {
     "title": "Global search",

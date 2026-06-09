@@ -20,6 +20,13 @@
       "confirm": "Confirm — end all sessions",
       "submitting": "Signing out…",
       "error_generic": "Couldn't end sessions. Try again."
+    },
+    "session_timeout": {
+      "title": "Session timeout (auto-logout)",
+      "body": "For security, sCenter signs you out after a period of inactivity. Set what works for you.",
+      "minutes": "{{n}} min",
+      "unit": "minutes",
+      "hint": "Min 5 · max 480. Either way, the session fully expires within 7 days."
     }
   },
   "password": {

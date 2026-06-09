@@ -253,7 +253,7 @@
     "copy_aria": "Copy"
   },
   "footer": {
-    "tagline": "Monitoring, security and backups for Linux servers. Optional modules for cPanel, Plesk and DirectAdmin. Made in Brazil.",
+    "tagline": "Monitoring, security and backups for Linux servers. Optional modules for cPanel, Plesk and DirectAdmin. Made in Brazil 🇧🇷.",
     "version_label": "v{{version}} · app.scenter.cloud",
     "cols": [
       { "h": "Product", "items": ["Features", "Security", "Pricing", "Help"] },
@@ -261,6 +261,6 @@
       { "h": "Legal", "items": ["Terms", "Privacy"] }
     ],
     "legal_company": "© 2026 sCenter Tecnologia LTDA",
-    "legal_hosted": "Hosted in Brazil · São Paulo"
+    "legal_hosted": "🇧🇷 Hosted in Brazil · São Paulo"
   }
 }
