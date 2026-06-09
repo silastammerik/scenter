@@ -362,6 +362,12 @@ export interface UserPreferences {
    *  frontend, persistência cross-device — URL prefix tem prioridade. */
   locale?: 'pt-BR' | 'en' | 'es';
   /**
+   * Auto-logout por inatividade (em minutos). Quando undefined, usa o default
+   * do sistema (30). Range 5–480. É só a camada de UX/segurança no cliente — o
+   * teto duro continua sendo o refresh token (7 dias) + logout-all.
+   */
+  sessionIdleTimeoutMin?: number;
+  /**
    * Timestamp ISO da atividade mais recente que o usuário já viu no
    * sininho de notificações. Tudo com `occurredAt > notificationsLastSeenAt`
    * conta como não-lido (bolinha vermelha + filtro do dropdown).

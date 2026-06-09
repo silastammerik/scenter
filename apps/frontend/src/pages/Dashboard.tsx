@@ -635,12 +635,13 @@ export function Dashboard({
   const { t: tDashboard } = useTranslation('dashboard');
 
   // Auto-logout por inatividade — sCenter é produto de segurança, tela
-  // aberta esquecida = acesso total à frota. 15min de inatividade →
-  // logout + toast explicando o motivo. Segunda camada do TTL do JWT.
+  // aberta esquecida = acesso total à frota. Inatividade → logout + toast.
+  // Configurável por usuário (prefs.sessionIdleTimeoutMin); default 30min.
+  // Segunda camada do TTL do JWT (refresh de 7d é o teto duro).
   const { logout: doLogout, user: authUser } = useAuth();
   const inactivityToast = useToast();
   useInactivityLogout({
-    timeoutMinutes: 15,
+    timeoutMinutes: prefs.sessionIdleTimeoutMin ?? 30,
     enabled: !!authUser,
     onTimeout: () => {
       inactivityToast.info(tDashboard('auth.inactivity_logout'));

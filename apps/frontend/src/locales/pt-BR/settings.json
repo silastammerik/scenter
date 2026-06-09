@@ -20,6 +20,13 @@
       "confirm": "Confirmar — encerrar tudo",
       "submitting": "Encerrando…",
       "error_generic": "Falha ao encerrar sessões. Tente novamente."
+    },
+    "session_timeout": {
+      "title": "Tempo de sessão (auto-logout)",
+      "body": "Por segurança, o sCenter te desconecta após um período sem atividade. Ajuste pro que faz sentido pra você.",
+      "minutes": "{{n}} min",
+      "unit": "minutos",
+      "hint": "Mín. 5 · máx. 480. Mesmo assim, a sessão expira de vez em até 7 dias."
     }
   },
   "password": {
