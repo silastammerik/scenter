@@ -32,6 +32,7 @@ import {
 import { landingSsrRouter } from '@/routes/landingSsr';
 import { searchRouter } from '@/routes/search';
 import { cveAutoApplyRouter } from '@/routes/cveAutoApply';
+import { changelogRouter } from '@/routes/changelog';
 import {
   collectionQueue,
   proxyProbeQueue,
@@ -126,6 +127,7 @@ app.use('/api/servers/:id/alert-rules', serverAlertRulesRouter);
 app.use('/api/install', installRouter);
 app.use('/api/search', requireAuth, searchRouter);
 app.use('/api/cve-auto-apply', requireAuth, cveAutoApplyRouter);
+app.use('/api/changelog', requireAuth, changelogRouter);
 app.use('/api/servers', requireAuth, serversRouter);
 app.use('/api/agent', agentRouter);
 app.use('/agent', agentAssetsRouter);

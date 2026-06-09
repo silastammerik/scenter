@@ -90,5 +90,13 @@
     "success_title": "Server added",
     "success_body": "The agent finished installing and is already sending data. Open the server to see it.",
     "success_cta": "Open server"
+  },
+  "changelog": {
+    "title": "What’s new",
+    "loading": "Loading…",
+    "error": "Couldn’t load the changelog.",
+    "empty": "No releases yet.",
+    "latest": "latest",
+    "view_on_github": "View on GitHub ↗"
   }
 }

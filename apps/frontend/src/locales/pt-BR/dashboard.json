@@ -77,7 +77,8 @@
     "admin_system": "Sistema",
     "admin_users": "Usuários",
     "admin_plans": "Planos",
-    "admin_billing": "Gateway de pagamento"
+    "admin_billing": "Gateway de pagamento",
+    "changelog": "Novidades"
   },
   "sidebar": {
     "home_aria": "Início",
@@ -91,7 +92,8 @@
     "plan_usage_unlimited": "{{used}} servidores · ilimitado"
   },
   "footer": {
-    "version": "v{{version}}"
+    "version": "v{{version}}",
+    "changelog_hint": "Ver novidades desta versão"
   },
   "alerts_page": {
     "title": "Alertas de monitoramento",

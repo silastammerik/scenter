@@ -77,7 +77,8 @@
     "admin_system": "System",
     "admin_users": "Users",
     "admin_plans": "Plans",
-    "admin_billing": "Payment gateway"
+    "admin_billing": "Payment gateway",
+    "changelog": "What’s new"
   },
   "sidebar": {
     "home_aria": "Home",
@@ -91,7 +92,8 @@
     "plan_usage_unlimited": "{{used}} servers · unlimited"
   },
   "footer": {
-    "version": "v{{version}}"
+    "version": "v{{version}}",
+    "changelog_hint": "See what’s new in this version"
   },
   "alerts_page": {
     "title": "Monitoring alerts",
