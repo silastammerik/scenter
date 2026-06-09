@@ -289,11 +289,12 @@ export function Tabs({
   value: string;
   onChange: (id: string) => void;
 }) {
-  // Mobile: row de tabs frequentemente excede a largura — `overflow-x-auto`
-  // + `whitespace-nowrap` permite scroll horizontal interno sem quebrar
-  // pra duas linhas. `nice-scroll` deixa o scrollbar discreto.
+  // Mobile/desktop: a row de abas pode exceder a largura — `overflow-x-auto`
+  // + `whitespace-nowrap` permite scroll horizontal interno sem quebrar pra
+  // duas linhas. `no-scrollbar` esconde a barrinha (rola via trackpad/shift-
+  // wheel) — evita o scrollbar de 10px poluindo o header em telas estreitas.
   return (
-    <div className="flex items-center gap-1 border-b hairline overflow-x-auto nice-scroll">
+    <div className="flex items-center gap-1 border-b hairline overflow-x-auto no-scrollbar">
       {tabs.map((t) => {
         const active = t.id === value;
         return (
