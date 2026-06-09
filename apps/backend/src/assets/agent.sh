@@ -9,7 +9,7 @@
 # Debian, Ubuntu, Alma, Rocky, Arch, etc.
 set -uo pipefail
 
-AGENT_VERSION="0.8.0"
+AGENT_VERSION="0.9.0"
 TOKEN_FILE=/etc/scenter/agent.token
 BASE_FILE=/etc/scenter/base
 
@@ -1252,25 +1252,39 @@ pkg_list_dnf() {
   #
   # Estratégia: aceitar só linhas com EXATAMENTE 3 campos onde campo 1
   # contém "." (name.arch) e campo 2 começa com dígito (versão).
-  local out sec_set
+  local out sec_set inst
   out=$(dnf -q check-update 2>/dev/null || true)
   sec_set=$(dnf -q updateinfo list security 2>/dev/null | awk 'NF>=3 {print $3}' | sort -u)
-  printf '%s\n' "$out" | awk -v sec="$sec_set" '
-    BEGIN { n=split(sec, arr, "\n"); for(i=1;i<=n;i++) if(arr[i]!="") S[arr[i]]=1 }
+  # Versão instalada por pacote (#4): check-update não traz o "current". Lemos
+  # via rpm (local, rápido) e injetamos no awk pra preencher installedVersion.
+  inst=$(rpm -qa --qf '%{NAME}\t%{VERSION}-%{RELEASE}\n' 2>/dev/null || true)
+  printf '%s\n' "$out" | awk -v sec="$sec_set" -v inst="$inst" '
+    BEGIN {
+      n=split(sec, arr, "\n"); for(i=1;i<=n;i++) if(arr[i]!="") S[arr[i]]=1;
+      m=split(inst, irows, "\n");
+      for(i=1;i<=m;i++){ if(irows[i]=="") continue; split(irows[i], kv, "\t"); if(kv[1]!="") I[kv[1]]=kv[2]; }
+    }
     NF==3 && $1 ~ /\./ && $2 ~ /^[0-9]/ {
       name=$1; sub(/\.[^.]+$/, "", name);
+      cur=(name in I) ? I[name] : "";
       issec=(S[$1]) ? 1 : 0;
-      printf "%s\t\t%s\t%s\t%d\n", name, $2, $3, issec
+      printf "%s\t%s\t%s\t%s\t%d\n", name, cur, $2, $3, issec
     }'
 }
 
 pkg_list_yum() {
-  local out
+  local out inst
   out=$(yum -q check-update 2>/dev/null || true)
-  printf '%s\n' "$out" | awk '
+  inst=$(rpm -qa --qf '%{NAME}\t%{VERSION}-%{RELEASE}\n' 2>/dev/null || true)
+  printf '%s\n' "$out" | awk -v inst="$inst" '
+    BEGIN {
+      m=split(inst, irows, "\n");
+      for(i=1;i<=m;i++){ if(irows[i]=="") continue; split(irows[i], kv, "\t"); if(kv[1]!="") I[kv[1]]=kv[2]; }
+    }
     NF==3 && $1 ~ /\./ && $2 ~ /^[0-9]/ {
       name=$1; sub(/\.[^.]+$/, "", name);
-      printf "%s\t\t%s\t%s\t0\n", name, $2, $3
+      cur=(name in I) ? I[name] : "";
+      printf "%s\t%s\t%s\t%s\t0\n", name, cur, $2, $3
     }'
 }
 
@@ -1311,6 +1325,13 @@ _build_pkg_report() {
   if [ -r "$PKG_STATE_FILE" ]; then
     last=$(cat "$PKG_STATE_FILE" 2>/dev/null || echo 0)
   fi
+  # Robustez (#5): pkg_ts corrompido/no futuro congelaria o scan por dias —
+  # (now - futuro) fica < intervalo eternamente e o report sai sempre null.
+  # Sanitiza: não-numérico OU no futuro → zera (força rebuild imediato).
+  case "$last" in
+    ''|*[!0-9]*) last=0 ;;
+  esac
+  if [ "$last" -gt "$now" ]; then last=0; fi
   # Cache de 1h evita martelar apt/dnf, MAS se o pacote DB do sistema
   # mudou desde o último refresh (ex.: user rodou `apt-get upgrade`
   # direto via SSH, sem passar pelo sCenter), invalida o cache pra

@@ -24,6 +24,38 @@ const VALID_SEVERITIES = ['critical', 'high', 'medium', 'low'];
 // técnico). Agents mais antigos APLICARIAM em vez de simular — então o engine
 // pula esses servidores até eles auto-atualizarem.
 const MIN_AGENT_VERSION = '0.8.0';
+// Guarda de scan obsoleto: não auto-aplicar com base num scan de pacotes mais
+// velho que isto. Um agente com a probe travada (ex.: pkg_ts congelado) deixaria
+// findings "fantasmas" abertos — aplicar em cima disso é re-tentar "nothing to
+// do" todo dia. Acima do limite, pula o servidor e sinaliza no feed.
+const STALE_SCAN_THRESHOLD_MS = 24 * 60 * 60_000; // 24h
+// Anti-spam: só emite Activity de stale/reboot a cada N dias por servidor (o
+// engine roda diário; sem isso, polui o feed com a mesma mensagem todo dia).
+const NOTICE_DEDUP_MS = 5 * 24 * 60 * 60_000; // 5 dias
+
+/**
+ * Pacotes cuja correção só vale após reboot (kernel) ou reinício amplo de
+ * serviços (glibc/systemd). Auto-aplicar diariamente é inútil: o scanner
+ * continua flagando o kernel em execução até o reboot, então o finding nunca
+ * fecha e o engine re-tenta pra sempre. Excluímos do auto-apply e sinalizamos.
+ */
+function requiresReboot(pkg: string): boolean {
+  return /^(kernel($|-)|glibc($|-)|systemd($|-)|linux-image)/.test(pkg);
+}
+
+/** Houve uma Activity desse kind pra esse servidor dentro da janela de dedup? */
+async function noticedRecently(
+  serverId: number,
+  kind: string,
+  now: Date,
+): Promise<boolean> {
+  const since = new Date(now.getTime() - NOTICE_DEDUP_MS);
+  const prev = await prisma.activity.findFirst({
+    where: { serverId, kind, occurredAt: { gte: since } },
+    select: { id: true },
+  });
+  return prev != null;
+}
 
 function sameUTCDay(a: Date, b: Date): boolean {
   return (
@@ -97,6 +129,35 @@ export async function runCveAutoApplyOnce(
       // Gate de versão: só agents que entendem `simulate` (senão aplicariam
       // no dry-run). Servidores com agent antigo são pulados até auto-atualizar.
       if (!versionGte(srv.agentVersion, MIN_AGENT_VERSION)) continue;
+
+      // ── Guarda de scan obsoleto (#1) ─────────────────────────────────────
+      // Idade do último scan de pacotes (packageUpdatesJson não-nulo). Se a
+      // probe do agente travou, os findings estão congelados — aplicar em cima
+      // disso é re-tentar "nothing to do" eternamente. Pula e sinaliza.
+      const lastScan = await prisma.snapshot.findFirst({
+        where: { serverId: srv.id, source: 'agent', packageUpdatesJson: { not: null } },
+        orderBy: { collectedAt: 'desc' },
+        select: { collectedAt: true },
+      });
+      const scanAgeMs = lastScan ? now.getTime() - lastScan.collectedAt.getTime() : Infinity;
+      if (scanAgeMs > STALE_SCAN_THRESHOLD_MS) {
+        if (!(await noticedRecently(srv.id, 'cve_autoapply_skipped_stale', now))) {
+          const ageTxt = lastScan
+            ? `${Math.round(scanAgeMs / 3_600_000)}h`
+            : 'nunca escaneado';
+          await createActivity({
+            workspaceId: ws.id,
+            serverId: srv.id,
+            kind: 'cve_autoapply_skipped_stale',
+            severity: 'warn',
+            title: 'Auto-update pausado: scan de pacotes desatualizado',
+            detail: `O último scan de pacotes deste servidor é de ${ageTxt} atrás. O sCenter não aplica CVEs com base em dados obsoletos (evita re-tentar updates já aplicados). Verifique o agente — assim que o scan atualizar, o auto-update volta sozinho.`,
+            data: { scanAgeMs: Number.isFinite(scanAgeMs) ? scanAgeMs : null },
+          });
+        }
+        continue;
+      }
+
       const findings = await prisma.securityFinding.findMany({
         where: {
           serverId: srv.id,
@@ -109,9 +170,31 @@ export async function runCveAutoApplyOnce(
         },
         select: { packageName: true },
       });
-      const packages = Array.from(
+      const allPackages = Array.from(
         new Set(findings.map((f) => f.packageName).filter((p): p is string => !!p)),
       );
+
+      // ── Reboot-aware (#3) ────────────────────────────────────────────────
+      // Separa pacotes que só valem após reboot (kernel/glibc/systemd). Esses
+      // NÃO são auto-aplicados (o scanner continua flagando até o reboot → loop
+      // infinito); sinaliza no feed pra o usuário agendar o reboot.
+      const rebootPackages = allPackages.filter(requiresReboot);
+      const packages = allPackages.filter((p) => !requiresReboot(p));
+
+      if (rebootPackages.length > 0) {
+        if (!(await noticedRecently(srv.id, 'cve_autoapply_reboot_needed', now))) {
+          await createActivity({
+            workspaceId: ws.id,
+            serverId: srv.id,
+            kind: 'cve_autoapply_reboot_needed',
+            severity: 'warn',
+            title: `${rebootPackages.length} CVE(s) de kernel/sistema exigem reboot`,
+            detail: `Estes pacotes só ficam protegidos após reiniciar o servidor, então o sCenter não os aplica automaticamente: ${rebootPackages.join(', ')}. Agende um reboot (ou aplique manualmente na aba Atualizações) pra fechá-los.`,
+            data: { packages: rebootPackages, requiresReboot: true },
+          });
+        }
+      }
+
       if (packages.length === 0) continue;
 
       // ── DRY-RUN TÉCNICO na 1ª vez ────────────────────────────────────
