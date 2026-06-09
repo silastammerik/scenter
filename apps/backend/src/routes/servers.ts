@@ -199,6 +199,8 @@ interface DbSnapshot {
   rebootRequired: boolean;
   rebootRequiredPkgsJson: string | null;
   primaryIp: string | null;
+  publicIp4: string | null;
+  publicIp6: string | null;
   securityJson: string | null;
   source: string;
 }
@@ -318,6 +320,8 @@ function toServerDTO(
         ? (parseJson<string[]>(agentSnap.rebootRequiredPkgsJson, []) as string[])
         : [],
       primaryIp: agentSnap?.primaryIp ?? null,
+      publicIp4: agentSnap?.publicIp4 ?? null,
+      publicIp6: agentSnap?.publicIp6 ?? null,
       // OS-side from agent
       ramTotalKB: agentSnap?.ramTotalKB ?? null,
       ramUsedKB: agentSnap?.ramUsedKB ?? null,

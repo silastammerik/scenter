@@ -1324,6 +1324,9 @@ model Snapshot {
    * (rota default). Vem do agent via `ip route get 1.1.1.1`.
    */
   primaryIp              String?
+  /** IP público detectado (agente pergunta ao backend via curl -4/-6). */
+  publicIp4              String?
+  publicIp6              String?
 
   backupsJson         String?
   certsJson           String?

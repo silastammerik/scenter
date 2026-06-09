@@ -281,6 +281,8 @@ export async function collectServer(conn: WhmConnection): Promise<CollectResult>
       rebootRequired: null,
       rebootRequiredPkgs: [],
       primaryIp: null,
+      publicIp4: null,
+      publicIp6: null,
       securityCounts: null,
       source: 'whm',
     },

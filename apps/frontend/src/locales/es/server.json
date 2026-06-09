@@ -28,7 +28,8 @@
     "needs_credentials_banner_prefix": "🔎 El agent detectó",
     "needs_credentials_banner_panel": "cPanel",
     "needs_credentials_banner_suffix": "en este servidor. Agrega un API token para recolectar cuentas, SSL, DNS, etc.",
-    "add_token": "Agregar token"
+    "add_token": "Agregar token",
+    "field_ip6": "IPv6"
   },
   "actions": {
     "install_agent": "Instalar agent",

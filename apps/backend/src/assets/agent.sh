@@ -9,7 +9,7 @@
 # Debian, Ubuntu, Alma, Rocky, Arch, etc.
 set -uo pipefail
 
-AGENT_VERSION="0.10.0"
+AGENT_VERSION="0.11.0"
 TOKEN_FILE=/etc/scenter/agent.token
 BASE_FILE=/etc/scenter/base
 
@@ -65,6 +65,37 @@ probe_primary_ip() {
     ip=$(hostname -I 2>/dev/null | awk '{print $1}')
     [ -n "$ip" ] && { printf '%s' "$ip"; return; }
   fi
+}
+
+# IP PÚBLICO (v4 + v6) — o primary_ip costuma ser privado (NAT). Perguntamos pro
+# próprio backend do sCenter qual IP ele enxerga, forçando -4 e -6 separadamente
+# (o Cloudflare repassa o CF-Connecting-IP). Cacheado ~6h (IP público muda raro)
+# pra não fazer curl extra todo heartbeat. Saída: "v4|v6" (campos podem ser "").
+PUBIP_STATE_FILE=/var/lib/scenter/pubip_ts
+PUBIP_CACHE_FILE=/var/lib/scenter/pubip_cache
+PUBIP_INTERVAL=21600 # 6h
+
+probe_public_ips() {
+  mkdir -p /var/lib/scenter 2>/dev/null || true
+  local now last
+  now=$(date +%s)
+  last=0
+  [ -r "$PUBIP_STATE_FILE" ] && last=$(cat "$PUBIP_STATE_FILE" 2>/dev/null || echo 0)
+  case "$last" in ''|*[!0-9]*) last=0 ;; esac
+  [ "$last" -gt "$now" ] && last=0 # relógio futuro → invalida
+  if [ "$((now - last))" -lt "$PUBIP_INTERVAL" ] && [ -r "$PUBIP_CACHE_FILE" ]; then
+    cat "$PUBIP_CACHE_FILE" 2>/dev/null
+    return
+  fi
+  local v4 v6
+  v4=$(curl -4 -fsS --max-time 6 "$BASE/api/agent/echo-ip" 2>/dev/null | tr -d '\r\n ' | head -c 45)
+  v6=$(curl -6 -fsS --max-time 6 "$BASE/api/agent/echo-ip" 2>/dev/null | tr -d '\r\n ' | head -c 45)
+  # Validação leve de formato (evita gravar lixo/HTML de erro).
+  case "$v4" in *.*.*.*) ;; *) v4="" ;; esac
+  case "$v6" in *:*:*) ;; *) v6="" ;; esac
+  printf '%s|%s' "$v4" "$v6" > "$PUBIP_CACHE_FILE" 2>/dev/null || true
+  echo "$now" > "$PUBIP_STATE_FILE" 2>/dev/null || true
+  printf '%s|%s' "$v4" "$v6"
 }
 
 probe_uptime() {
@@ -1494,6 +1525,10 @@ build_heartbeat() {
   reboot_required=$(probe_reboot_required)
   reboot_pkgs_json=$(probe_reboot_required_pkgs_json)
   primary_ip=$(probe_primary_ip)
+  local public_ips public_ip4 public_ip6
+  public_ips=$(probe_public_ips)
+  public_ip4=${public_ips%%|*}
+  public_ip6=${public_ips##*|}
   cpanel_backups_json=$(probe_cpanel_backups_json)
   jetbackup_json=$(probe_jetbackup_json)
 
@@ -1544,6 +1579,8 @@ build_heartbeat() {
   "rebootRequired": ${reboot_required},
   "rebootRequiredPkgs": ${reboot_pkgs_json},
   "primaryIp": $(jstr "${primary_ip:-}"),
+  "publicIp4": $(jstr "${public_ip4:-}"),
+  "publicIp6": $(jstr "${public_ip6:-}"),
   "cpanelBackups": ${cpanel_backups_json},
   "jetBackup": ${jetbackup_json}
 }

@@ -203,9 +203,13 @@ export interface ServerSnapshotDTO {
   rebootRequired: boolean | null;
   /** Lista de pacotes que pediram o reboot — vazia quando não precisa. */
   rebootRequiredPkgs: string[];
-  /** IP primário do servidor (saída pra internet). Vem do agent. null em
-   *  servidores sem agent ainda. */
+  /** IP primário do servidor (interface local). Vem do agent — costuma ser
+   *  privado (NAT). Use publicIp4/publicIp6 pro IP público. null sem agent. */
   primaryIp: string | null;
+  /** IP público IPv4 (detectado pelo agent via echo no backend). null se n/d. */
+  publicIp4: string | null;
+  /** IP público IPv6 (detectado pelo agent). null se o host não tem v6. */
+  publicIp6: string | null;
 
   /**
    * Contagem do último audit de segurança — derivada do `securityJson`.
@@ -986,8 +990,11 @@ export interface AgentHeartbeat {
   rebootRequired?: boolean;
   /** Pacotes que pediram o reboot (Ubuntu: /var/run/reboot-required.pkgs). */
   rebootRequiredPkgs?: string[];
-  /** IP "primário" usado pra sair pra internet (`ip route get 1.1.1.1`). */
+  /** IP "primário" da interface local (`ip route get 1.1.1.1`) — pode ser privado. */
   primaryIp?: string | null;
+  /** IP público v4/v6 detectado via echo no backend (curl -4/-6). */
+  publicIp4?: string | null;
+  publicIp6?: string | null;
 }
 
 // ── Package updates ───────────────────────────────────────────────────────
