@@ -92,7 +92,7 @@
     "success_cta": "Abrir servidor"
   },
   "changelog": {
-    "title": "Novedades",
+    "title": "Changelog",
     "loading": "Cargando…",
     "error": "No se pudo cargar las novedades.",
     "empty": "Aún no hay versiones.",

@@ -92,7 +92,7 @@
     "success_cta": "Open server"
   },
   "changelog": {
-    "title": "What’s new",
+    "title": "Changelog",
     "loading": "Loading…",
     "error": "Couldn’t load the changelog.",
     "empty": "No releases yet.",

@@ -78,7 +78,7 @@
     "admin_users": "Usuarios",
     "admin_plans": "Planes",
     "admin_billing": "Pasarela de pago",
-    "changelog": "Novedades"
+    "changelog": "Changelog"
   },
   "sidebar": {
     "home_aria": "Inicio",
@@ -93,7 +93,7 @@
   },
   "footer": {
     "version": "v{{version}}",
-    "changelog_hint": "Ver novedades de esta versión"
+    "changelog_hint": "Ver el changelog de esta versión"
   },
   "alerts_page": {
     "title": "Alertas de monitoreo",
