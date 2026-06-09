@@ -179,6 +179,19 @@ const heartbeatSchema = z.object({
   pingLatencyMs: z.number().nonnegative().nullable().optional(),
   connCount: z.number().int().nonnegative().nullable().optional(),
   sshSessions: z.number().int().nonnegative().nullable().optional(),
+  // Sessões ativas (who) — usuário, tty, origem, horário de login.
+  activeSessions: z
+    .array(
+      z.object({
+        user: z.string().max(64),
+        tty: z.string().max(64),
+        from: z.string().max(255),
+        loginAt: z.string().max(40),
+      }),
+    )
+    .max(200)
+    .optional()
+    .default([]),
   filesystems: z
     .array(
       z.object({
@@ -452,6 +465,7 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
         pingLatencyMs: h.pingLatencyMs ?? null,
         connCount: h.connCount ?? null,
         sshSessions: h.sshSessions ?? null,
+        sessionsJson: JSON.stringify(h.activeSessions ?? []),
         filesystemsJson: JSON.stringify(h.filesystems),
         interfacesJson: JSON.stringify(h.interfaces),
         processesJson: JSON.stringify(h.processes),

@@ -181,6 +181,8 @@ export interface ServerSnapshotDTO {
   pingLatencyMs: number | null;
   connCount: number | null;
   sshSessions: number | null;
+  /** Sessões ativas no momento da coleta (who): usuário, tty, origem, login. */
+  activeSessions: ActiveSession[];
   filesystems: ServerFilesystem[];
   interfaces: ServerInterface[];
   processes: ServerProcess[];
@@ -923,6 +925,8 @@ export interface AgentHeartbeat {
   pingLatencyMs: number | null;
   connCount: number | null;
   sshSessions: number | null;
+  /** Sessões ativas no momento da coleta (who): usuário, tty, origem, login. */
+  activeSessions: ActiveSession[];
   filesystems: ServerFilesystem[];
   interfaces: ServerInterface[];
   processes: ServerProcess[];
@@ -1191,6 +1195,18 @@ export interface AgentRootLoginEntry {
   from: string;
   /** "logged in" | "still logged in" | "logged out" */
   status: string;
+}
+
+/** Sessão ATIVA no momento da coleta (via `who`). */
+export interface ActiveSession {
+  /** Usuário logado. */
+  user: string;
+  /** Terminal/linha (ex.: "pts/0", "tty1"). */
+  tty: string;
+  /** Origem (IP/host) — vazio em sessão local. */
+  from: string;
+  /** ISO timestamp do login (vazio se não parseável). */
+  loginAt: string;
 }
 
 // ── Security audit ────────────────────────────────────────────────────────

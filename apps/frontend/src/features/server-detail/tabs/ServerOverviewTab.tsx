@@ -274,6 +274,33 @@ export function ServerOverviewTab({ dto }: { dto: ServerDTO }) {
           </div>
         </Card>
 
+        {/* Sessões ativas (who) — mostradas quando há alguém logado. */}
+        {snap.activeSessions && snap.activeSessions.length > 0 && (
+          <Card className="col-span-12 lg:col-span-6 p-4">
+            <div className="text-[11px] uppercase tracking-wider text-zinc-500">
+              {t('sessions_title')}{' '}
+              <span className="text-zinc-600">({snap.activeSessions.length})</span>
+            </div>
+            <div className="mt-2 space-y-1.5">
+              {snap.activeSessions.map((s, i) => (
+                <div
+                  key={`${s.user}-${s.tty}-${i}`}
+                  className="flex items-center justify-between gap-3 text-[12px] font-mono"
+                >
+                  <span className="text-zinc-100 truncate">
+                    {s.user}
+                    <span className="text-zinc-500"> @ {s.from || t('sessions_local')}</span>
+                  </span>
+                  <span className="text-zinc-500 text-[11px] whitespace-nowrap">
+                    {s.tty}
+                    {s.loginAt ? ` · ${new Date(s.loginAt).toLocaleString()}` : ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
         {/* Inventário do painel (quando há) */}
         {hasPanelData && (
           <Card className="col-span-12 lg:col-span-6 p-4">
