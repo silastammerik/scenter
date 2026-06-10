@@ -106,6 +106,20 @@ export async function recordEvent(ev: AbacateWebhookEvent, rawBody: string): Pro
  *
  * Retorna null quando não há match — o evento é logado mas ignorado.
  */
+/**
+ * Desaninha `data[key]` quando o payload v2 encapsula o recurso (ex.:
+ * `data.checkout`, `data.subscription`). Retorna o próprio `data` quando
+ * não há aninhamento (compat com formato flat de testes/legado).
+ */
+function unwrap(data: unknown, key: string): Record<string, unknown> {
+  if (data && typeof data === 'object') {
+    const inner = (data as Record<string, unknown>)[key];
+    if (inner && typeof inner === 'object') return inner as Record<string, unknown>;
+    return data as Record<string, unknown>;
+  }
+  return {};
+}
+
 async function findSubscriptionForEvent(
   data: unknown,
 ): Promise<{ workspaceId: number; subId: number; pendingPlanId: number | null } | null> {
@@ -168,22 +182,39 @@ function extractSubId(data: unknown): string | null {
  */
 async function processCheckoutCompleted(data: unknown): Promise<string> {
   if (!data || typeof data !== 'object') return 'no data';
-  const d = data as Record<string, unknown>;
-  const billId = typeof d.id === 'string' ? d.id : null;
-  const externalId = typeof d.externalId === 'string' ? d.externalId : null;
+  // v2 aninha os campos do checkout sob `data.checkout`. Aceitamos o
+  // formato flat como fallback (testes locais / payloads legados).
+  const c = unwrap(data, 'checkout') as Record<string, unknown>;
+  const billId = typeof c.id === 'string' ? c.id : null;
+  const externalId = typeof c.externalId === 'string' ? c.externalId : null;
+  // metadata.invoiceId é um terceiro caminho de match (redundância).
+  const meta = c.metadata && typeof c.metadata === 'object' ? (c.metadata as Record<string, unknown>) : {};
+  const metaInvoiceId = typeof meta.invoiceId === 'string' ? meta.invoiceId : null;
 
   // Match: prioriza externalId (= invoice.publicId).
   let invoice = null;
   if (externalId) {
     invoice = await prisma.invoice.findUnique({ where: { publicId: externalId } });
   }
+  if (!invoice && metaInvoiceId) {
+    invoice = await prisma.invoice.findUnique({ where: { publicId: metaInvoiceId } });
+  }
   if (!invoice && billId) {
     invoice = await prisma.invoice.findFirst({ where: { gatewayChargeId: billId } });
   }
-  if (!invoice) return `invoice not found (externalId=${externalId}, billId=${billId})`;
+  if (!invoice) {
+    return `noop: invoice not found (externalId=${externalId}, billId=${billId})`;
+  }
 
   // Idempotência — se já está paga, não reprocessa.
   if (invoice.status === 'paid') return `invoice ${invoice.publicId} already paid`;
+
+  // Plano alvo — usado também pra manter os campos legados do Workspace
+  // (`plan`/`serverLimit`) em dia, como faz o fluxo de trial.
+  const plan = await prisma.plan.findUnique({
+    where: { id: invoice.planId },
+    select: { code: true, maxServers: true },
+  });
 
   await prisma.$transaction([
     prisma.invoice.update({
@@ -207,6 +238,15 @@ async function processCheckoutCompleted(data: unknown): Promise<string> {
         canceledAt: null,
       },
     }),
+    // Sincroniza os campos legados do Workspace (admin panel / signup).
+    ...(plan
+      ? [
+          prisma.workspace.update({
+            where: { id: invoice.workspaceId },
+            data: { plan: plan.code, serverLimit: plan.maxServers },
+          }),
+        ]
+      : []),
   ]);
   await invalidateEntitlements(invoice.workspaceId);
   return `invoice ${invoice.publicId} paid · plan promoted to ${invoice.planId}`;
@@ -227,12 +267,14 @@ export async function processEvent(ev: AbacateWebhookEvent): Promise<string> {
     type === 'subscription.cancelled' ||
     type === 'subscription.trial_started'
   ) {
-    const match = await findSubscriptionForEvent(ev.data);
-    if (!match) return `subscription not found for event ${type}`;
+    // v2 aninha sob `data.subscription`; unwrap mantém compat com flat.
+    const subData = unwrap(ev.data, 'subscription');
+    const match = await findSubscriptionForEvent(subData);
+    if (!match) return `noop: subscription not found for event ${type}`;
 
-    const abacateSubId = extractSubId(ev.data);
-    const periodEnd = extractDateField(ev.data, 'nextBillingAt');
-    const trialEnd = extractDateField(ev.data, 'trialEndsAt');
+    const abacateSubId = extractSubId(subData);
+    const periodEnd = extractDateField(subData, 'nextBillingAt');
+    const trialEnd = extractDateField(subData, 'trialEndsAt');
 
     if (type === 'subscription.completed') {
       // Payment-first: promove pendingPlanId → planId só agora. Se não
