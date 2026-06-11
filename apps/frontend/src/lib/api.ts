@@ -1,5 +1,6 @@
 import type {
   ActivityDTO,
+  AdminStatsDTO,
   AIChatInput,
   AIChatReply,
   AlertDTO,
@@ -58,6 +59,9 @@ import type {
   CheckoutSubscriptionInput,
   CheckoutSubscriptionResponse,
   StartTrialResponse,
+  InvoiceListResponse,
+  AdminFinanceDashboard,
+  AdminInvoicesQuery,
   EmailLogDTO,
   EmailLogsQuery,
   EntitlementsDTO,
@@ -174,6 +178,28 @@ async function doFetch(path: string, init?: RequestInit): Promise<Response> {
       ...(init?.headers ?? {}),
     },
   });
+}
+
+/**
+ * Baixa um arquivo binário (ex.: PDF de fatura) respeitando auth por
+ * cookie/Bearer. Faz 1 retry com refresh em 401. Dispara o download via
+ * <a download> a partir de um object URL temporário.
+ */
+async function downloadFile(path: string, filename: string): Promise<void> {
+  let res = await doFetch(path);
+  if (res.status === 401 && (await tryRefresh())) {
+    res = await doFetch(path);
+  }
+  if (!res.ok) throw new Error(`download falhou (HTTP ${res.status})`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -542,6 +568,9 @@ export const api = {
     request<{ ok: true }>('/api/billing/checkout/cancel', { method: 'POST' }),
   billingStartTrial: () =>
     request<StartTrialResponse>('/api/billing/trial/start', { method: 'POST' }),
+  billingInvoices: () => request<InvoiceListResponse>('/api/billing/invoices'),
+  billingInvoicePdf: (publicId: string) =>
+    downloadFile(`/api/billing/invoices/${encodeURIComponent(publicId)}/pdf`, `fatura-${publicId}.pdf`),
 
   // Admin · Billing (AbacatePay)
   adminGetBilling: () => request<BillingSettingsDTO>('/api/admin/billing-settings'),
@@ -564,6 +593,24 @@ export const api = {
   },
   adminGetBillingEvent: (publicId: string) =>
     request<BillingEventDetail>(`/api/admin/billing-events/${publicId}`),
+
+  // Admin · Financeiro (dashboard + faturas)
+  adminFinanceDashboard: () =>
+    request<AdminFinanceDashboard>('/api/admin/billing/dashboard'),
+  adminInvoices: (q: AdminInvoicesQuery = {}) => {
+    const p = new URLSearchParams();
+    if (q.status) p.set('status', q.status);
+    if (q.workspaceId != null) p.set('workspaceId', String(q.workspaceId));
+    if (q.limit != null) p.set('limit', String(q.limit));
+    if (q.offset != null) p.set('offset', String(q.offset));
+    const qs = p.toString();
+    return request<InvoiceListResponse>(`/api/admin/billing/invoices${qs ? `?${qs}` : ''}`);
+  },
+  adminInvoicePdf: (publicId: string) =>
+    downloadFile(
+      `/api/admin/billing/invoices/${encodeURIComponent(publicId)}/pdf`,
+      `fatura-${publicId}.pdf`,
+    ),
 
   // Admin · CVE feeds (NVD + CISA KEV)
   adminGetCve: () =>
@@ -657,6 +704,7 @@ export const api = {
 
   // Admin: AI
   // Admin: System settings (retenção de atividades, etc)
+  getAdminStats: () => request<AdminStatsDTO>('/api/admin/stats'),
   getSystemSettings: () => request<SystemSettingsDTO>('/api/admin/system'),
   updateSystemSettings: (patch: SystemSettingsUpdateInput) =>
     request<SystemSettingsDTO>('/api/admin/system', {

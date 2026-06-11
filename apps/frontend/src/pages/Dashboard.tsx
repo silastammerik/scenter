@@ -19,6 +19,9 @@ import { useAuth } from '@/lib/AuthContext';
 import type { ServerDTO, UserPreferences } from '@repo/types';
 import { useRouter, type Route } from '@/lib/router';
 import { BillingScreen } from '@/components/BillingScreen';
+import { InvoicesScreen } from '@/components/InvoicesScreen';
+import { AdminFinanceScreen } from '@/components/AdminFinanceScreen';
+import { AdminOverviewScreen } from '@/features/admin/AdminOverviewScreen';
 import { EmailLogsScreen } from '@/components/EmailLogsScreen';
 import { AdminUsersScreen } from '@/components/AdminUsersScreen';
 import { AdminPlansScreen } from '@/components/AdminPlansScreen';
@@ -75,6 +78,7 @@ export type DashboardSection =
   | 'settings'
   | 'cve-policy'
   | 'billing'
+  | 'invoices'
   | 'changelog'
   | 'admin-ai'
   | 'admin-users'
@@ -87,8 +91,10 @@ export type DashboardSection =
   | 'admin-email-logs'
   | 'admin-cve'
   | 'admin-billing'
+  | 'admin-finance'
   | 'admin-google-oauth'
   | 'admin-landing'
+  | 'admin-overview'
   | 'activity';
 
 interface SidebarItem {
@@ -190,6 +196,7 @@ function Sidebar({
     { id: 'alerts', label: t('nav.alerts'), icon: <I.Bell size={15} />, count: monitoringAlertsCount, feature: 'alerts.read' },
     { id: 'settings', label: t('nav.settings'), icon: <I.Settings size={15} /> },
     { id: 'billing', label: t('nav.billing'), icon: <I.CreditCard size={15} /> },
+    { id: 'invoices', label: t('nav.invoices', { defaultValue: 'Faturas' }), icon: <I.Tag size={15} /> },
     {
       id: 'changelog',
       label: t('nav.changelog'),
@@ -199,9 +206,11 @@ function Sidebar({
     { id: 'help', label: t('nav.help'), icon: <I.Sparkles size={15} /> },
     // ── Administration (admin-only) ───────────────────────────────
     { id: 'home', label: t('nav.admin'), icon: <I.Shield size={15} />, header: true, roles: ['admin'] },
+    { id: 'admin-overview', label: t('nav.admin_overview'), icon: <I.Dashboard size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-users', label: t('nav.admin_users'), icon: <I.Users size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-plans', label: t('nav.admin_plans'), icon: <I.CreditCard size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-billing', label: t('nav.admin_billing'), icon: <I.CreditCard size={15} />, indent: 1, roles: ['admin'] },
+    { id: 'admin-finance', label: t('nav.admin_finance', { defaultValue: 'Financeiro' }), icon: <I.Activity size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-ai', label: t('nav.admin_ai'), icon: <I.Sparkles size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-brand', label: t('nav.admin_brand'), icon: <I.Sun size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-landing', label: t('nav.admin_landing', { defaultValue: 'Landing' }), icon: <I.Layers size={15} />, indent: 1, roles: ['admin'] },
@@ -947,6 +956,7 @@ export function Dashboard({
             />
           )}
           {section === 'billing' && <BillingScreen />}
+          {section === 'invoices' && <InvoicesScreen />}
           {section === 'changelog' && (
             <WhatsNewScreen
               lastSeenVersion={prefs.changelogLastSeenVersion}
@@ -963,9 +973,11 @@ export function Dashboard({
           {section === 'admin-object-storage' && <ObjectStorageSettingsScreen />}
           {section === 'admin-email-logs' && <EmailLogsScreen />}
           {section === 'admin-cve' && <CveSettingsScreen />}
+          {section === 'admin-overview' && <AdminOverviewScreen />}
           {section === 'admin-users' && <AdminUsersScreen />}
           {section === 'admin-plans' && <AdminPlansScreen />}
           {section === 'admin-billing' && <AdminBillingSettingsScreen />}
+          {section === 'admin-finance' && <AdminFinanceScreen />}
           {section === 'vulnerabilities' && (
             <VulnerabilitiesScreen
               onOpenServer={(publicId) =>

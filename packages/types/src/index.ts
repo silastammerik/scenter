@@ -1782,6 +1782,81 @@ export type BillingEventDetail =
       responseBody: unknown;
     };
 
+// ── Invoices / Faturas ──────────────────────────────────────────────
+export type InvoiceStatus = 'draft' | 'open' | 'paid' | 'void' | 'uncollectible';
+
+/** Fatura no histórico do usuário (ou no admin, com workspace/usuário). */
+export interface InvoiceDTO {
+  publicId: string;
+  status: InvoiceStatus;
+  amountCents: number;
+  currency: string;
+  description: string | null;
+  periodStart: string;
+  periodEnd: string;
+  dueDate: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  planName: string | null;
+  /** Só presente nas respostas admin. */
+  workspaceName?: string | null;
+  workspaceId?: number;
+  userEmail?: string | null;
+}
+
+export interface InvoiceListResponse {
+  invoices: InvoiceDTO[];
+  total: number;
+}
+
+/** Filtro/paginação da listagem admin de faturas. */
+export interface AdminInvoicesQuery {
+  status?: InvoiceStatus;
+  workspaceId?: number;
+  limit?: number;
+  offset?: number;
+}
+
+/** Dashboard financeiro do admin (`/api/admin/billing/dashboard`). */
+/** Estatísticas globais do sistema (admin overview). Tudo agregado, read-only. */
+export interface AdminStatsDTO {
+  users: { total: number; admins: number; new7d: number };
+  workspaces: { total: number };
+  servers: { total: number; online: number; offline: number; new7d: number };
+  /** Distribuição por plano (workspaces + servidores). */
+  byPlan: { code: string; name: string; workspaces: number; servers: number }[];
+  security: { cveOpen: number; cveCritical: number; cveKev: number };
+  alerts: { open: number; critical: number };
+  collection: { heartbeat24h: number; lastCollectedAt: string | null };
+  /** Distribuição de versão do agente (rollout). */
+  agentVersions: { version: string; count: number }[];
+  activity: { last24h: number };
+  subscriptions: { active: number; trialing: number };
+  /** Momento da consulta (ISO). */
+  generatedAt: string;
+}
+
+export interface AdminFinanceDashboard {
+  /** Receita recorrente mensal estimada (soma dos planos das subs ativas). */
+  mrrCents: number;
+  /** Soma de todas as faturas pagas (lifetime). */
+  totalRevenueCents: number;
+  /** Receita de faturas pagas no mês corrente. */
+  monthRevenueCents: number;
+  subscriptions: {
+    active: number;
+    trialing: number;
+    pastDue: number;
+    canceled: number;
+  };
+  /** Contagem de workspaces por código de plano (ativos). */
+  planBreakdown: { code: string; name: string; count: number; mrrCents: number }[];
+  /** Série de receita paga por mês (YYYY-MM), últimos 12 meses. */
+  revenueByMonth: { month: string; cents: number }[];
+  /** Faturas pagas mais recentes. */
+  recentInvoices: InvoiceDTO[];
+}
+
 export interface CveIngestLogDTO {
   source: 'nvd' | 'cisa-kev' | string;
   startedAt: string;

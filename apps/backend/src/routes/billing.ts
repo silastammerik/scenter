@@ -16,24 +16,8 @@ import { requireAuth } from '@/middlewares/requireAuth';
 import { getEntitlements, invalidate as invalidateEntitlements } from '@/lib/entitlements';
 import { abacate, BillingNotConfigured, AbacateApiError } from '@/lib/abacatepay/client';
 import { ValidationError, HttpError } from '@/lib/errors';
-import type { CheckoutSubscriptionResponse } from '@repo/types';
-
-// ── Date helpers ────────────────────────────────────────────────────
-function addMonths(d: Date, n: number): Date {
-  const r = new Date(d);
-  r.setMonth(r.getMonth() + n);
-  return r;
-}
-function addDays(d: Date, n: number): Date {
-  const r = new Date(d);
-  r.setDate(r.getDate() + n);
-  return r;
-}
-function formatDateRange(start: Date, end: Date): string {
-  const fmt = (x: Date) =>
-    `${String(x.getDate()).padStart(2, '0')}/${String(x.getMonth() + 1).padStart(2, '0')}/${x.getFullYear()}`;
-  return `${fmt(start)}–${fmt(end)}`;
-}
+import { buildInvoicePdf, loadInvoicePdfData } from '@/lib/invoicePdf';
+import type { CheckoutSubscriptionResponse, InvoiceDTO, InvoiceListResponse } from '@repo/types';
 
 const router = Router();
 
@@ -249,57 +233,34 @@ router.post(
         });
       }
 
-      // 4. Cria Invoice local em status `draft`. Cobre o período de
-      //    1 mês a partir de agora (proration vira problema do
-      //    futuro — quando user mudar de plano no meio do período).
-      const now = new Date();
-      const periodEnd = addMonths(now, 1);
-      const invoice = await prisma.invoice.create({
-        data: {
-          workspaceId: wid,
-          subscriptionId: sub.id,
-          planId: plan.id,
-          periodStart: now,
-          periodEnd,
-          status: 'draft',
-          amountCents: plan.monthlyPriceCents,
-          currency: 'BRL',
-          dueDate: addDays(now, 3), // 3 dias pra pagar
-          description: `${plan.name} · ${formatDateRange(now, periodEnd)}`,
-          gatewayProvider: 'abacatepay',
-        },
-      });
-
-      // 5. Cria Checkout one-off na gateway. Self-healing pra refs
-      //    estale (apiKey rotacionada, item deletado no painel).
-      const createCheckout = () =>
-        abacate.checkouts.create(
-          {
-            items: [{ id: productId, quantity: 1 }],
-            customerId,
-            methods: methods ?? ['CARD'],
-            returnUrl,
-            externalId: invoice.publicId, // match no webhook
-            metadata: {
-              workspaceId: String(wid),
-              planCode: plan.code,
-              invoiceId: invoice.publicId,
-            },
+      // 4. Cria a ASSINATURA recorrente no gateway. O produto tem
+      //    `cycle=MONTHLY`, então o AbacatePay cobra o cartão 1x/mês
+      //    automaticamente após o cliente tokenizar no checkout
+      //    hospedado. NÃO pré-criamos Invoice — o ledger é alimentado
+      //    pelos webhooks (subscription.completed / subscription.renewed).
+      //    `externalId="ws-<id>"` casa com `findSubscriptionForEvent`.
+      const createSubscription = () =>
+        abacate.subscriptions.create({
+          items: [{ id: productId, quantity: 1 }],
+          customerId,
+          methods: methods ?? ['CARD'],
+          returnUrl,
+          externalId: `ws-${wid}`,
+          metadata: {
+            workspaceId: String(wid),
+            planCode: plan.code,
           },
-          { workspaceId: wid },
-        );
+        });
 
-      // Self-healing iterativo: cada erro do gateway pode apontar UMA ref
-      // stale por vez (ex.: após rotação de apiKey/troca de conta, tanto
-      // produto QUANTO customer ficam órfãos). Curamos a ref nomeada no
-      // erro e re-tentamos, até 2 ciclos (produto + customer). Sem o loop,
-      // o 1º heal conserta o produto, re-tenta, e o customer stale derruba
-      // tudo num 502.
+      // Self-healing iterativo: após rotação de apiKey/troca de conta
+      // tanto produto QUANTO customer ficam órfãos. Curamos a ref nomeada
+      // no erro e re-tentamos, até 2 ciclos (produto + customer). Sem o
+      // loop, o 1º heal conserta o produto e o customer stale derruba num 502.
       let created;
       const MAX_HEALS = 2;
       for (let attempt = 0; ; attempt++) {
         try {
-          created = await createCheckout();
+          created = await createSubscription();
           break;
         } catch (e) {
           if (!(e instanceof AbacateApiError)) throw e;
@@ -310,15 +271,7 @@ router.post(
           const customerStale =
             /\bno\s+customers?\s+found\b/.test(msg) ||
             /\bcustomers?\s+not\s+found\b/.test(msg);
-          if ((!productStale && !customerStale) || attempt >= MAX_HEALS) {
-            // Falha real (ou já tentamos curar o suficiente) — marca a
-            // Invoice como void pra não ficar lixo.
-            await prisma.invoice.update({
-              where: { id: invoice.id },
-              data: { status: 'void' },
-            });
-            throw e;
-          }
+          if ((!productStale && !customerStale) || attempt >= MAX_HEALS) throw e;
           console.warn(
             '[billing.checkout] stale gateway ref detected, refreshing:',
             productStale ? 'product' : '',
@@ -338,25 +291,21 @@ router.post(
         }
       }
 
-      // 6. Persiste refs do gateway na Invoice + status open.
-      //    pendingPlanId no subscription serve só pra UI saber que
-      //    há checkout em curso; quem decide a promoção é a Invoice.
-      await prisma.invoice.update({
-        where: { id: invoice.id },
-        data: {
-          status: 'open',
-          gatewayChargeId: created.id,
-          gatewayCheckoutUrl: created.url,
-        },
-      });
+      // 5. Marca a assinatura em curso (payment-first). A promoção do
+      //    plano + criação da Invoice acontecem no webhook
+      //    `subscription.completed`. `pendingAbacateSubscriptionId` é o
+      //    que o webhook usa pra casar o evento com este workspace.
       await prisma.workspaceSubscription.update({
         where: { id: sub.id },
-        data: { pendingPlanId: plan.id },
+        data: {
+          pendingPlanId: plan.id,
+          pendingAbacateSubscriptionId: created.id,
+        },
       });
 
       const out: CheckoutSubscriptionResponse = {
         url: created.url,
-        subscriptionId: created.id, // mantemos o nome pra retrocompat na API
+        subscriptionId: created.id,
       };
       res.json(out);
     } catch (err) {
@@ -495,5 +444,79 @@ router.post('/trial/start', requireAuth, async (req: Request, res: Response, nex
     next(err);
   }
 });
+
+// ── Invoices / Faturas (usuário) ────────────────────────────────────
+function toInvoiceDTO(
+  inv: {
+    publicId: string;
+    status: string;
+    amountCents: number;
+    currency: string;
+    description: string | null;
+    periodStart: Date;
+    periodEnd: Date;
+    dueDate: Date | null;
+    paidAt: Date | null;
+    createdAt: Date;
+  },
+  planName: string | null,
+): InvoiceDTO {
+  return {
+    publicId: inv.publicId,
+    status: inv.status as InvoiceDTO['status'],
+    amountCents: inv.amountCents,
+    currency: inv.currency,
+    description: inv.description,
+    periodStart: inv.periodStart.toISOString(),
+    periodEnd: inv.periodEnd.toISOString(),
+    dueDate: inv.dueDate?.toISOString() ?? null,
+    paidAt: inv.paidAt?.toISOString() ?? null,
+    createdAt: inv.createdAt.toISOString(),
+    planName,
+  };
+}
+
+/** Histórico de faturas do workspace logado (oculta rascunhos internos). */
+router.get('/invoices', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const wid = req.user!.wid;
+    const invoices = await prisma.invoice.findMany({
+      where: { workspaceId: wid, status: { in: ['paid', 'open', 'uncollectible'] } },
+      orderBy: { createdAt: 'desc' },
+    });
+    const planIds = [...new Set(invoices.map((i) => i.planId))];
+    const plans = await prisma.plan.findMany({
+      where: { id: { in: planIds } },
+      select: { id: true, name: true },
+    });
+    const nameById = new Map(plans.map((p) => [p.id, p.name]));
+    const out: InvoiceListResponse = {
+      invoices: invoices.map((i) => toInvoiceDTO(i, nameById.get(i.planId) ?? null)),
+      total: invoices.length,
+    };
+    res.json(out);
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** PDF da fatura — escopado ao workspace logado (404 se não for dele). */
+router.get(
+  '/invoices/:publicId/pdf',
+  requireAuth,
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const wid = req.user!.wid;
+      const data = await loadInvoicePdfData(req.params.publicId!, { workspaceId: wid });
+      if (!data) throw new HttpError(404, 'fatura não encontrada');
+      const pdf = await buildInvoicePdf(data);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="fatura-${data.number}.pdf"`);
+      res.send(pdf);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 export default router;

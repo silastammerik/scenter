@@ -1,7 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
-import type { AIChatReply, AIListModelsResult, AIProvider, AISettingsDTO, AITestResult } from '@repo/types';
+import type {
+  AIChatReply,
+  AIListModelsResult,
+  AIProvider,
+  AISettingsDTO,
+  AITestResult,
+  AdminFinanceDashboard,
+  AdminStatsDTO,
+  InvoiceDTO,
+  InvoiceListResponse,
+} from '@repo/types';
+import { buildInvoicePdf, loadInvoicePdfData } from '@/lib/invoicePdf';
 import { prisma } from '@/lib/prisma';
 import { invalidate as invalidateEntitlements } from '@/lib/entitlements';
 import { requireAuth, requireRole } from '@/middlewares/requireAuth';
@@ -20,6 +31,106 @@ const router = Router();
 // Every route here requires an admin. requireAuth populates req.user first,
 // then requireRole gates the role check.
 router.use(requireAuth, requireRole('admin'));
+
+// ── Visão geral do sistema (admin overview) ──────────────────────────────
+// Estatísticas globais agregadas, read-only. Tudo em paralelo (Promise.all).
+router.get('/stats', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const now = new Date();
+    const c5min = new Date(now.getTime() - 5 * 60_000);
+    const c7d = new Date(now.getTime() - 7 * 24 * 3600_000);
+    const c24h = new Date(now.getTime() - 24 * 3600_000);
+
+    const [
+      userTotal,
+      userAdmins,
+      userNew7d,
+      wsTotal,
+      srvTotal,
+      srvOnline,
+      srvNew7d,
+      cveOpen,
+      cveCritical,
+      cveKev,
+      alertOpen,
+      alertCritical,
+      heartbeat24h,
+      lastSnap,
+      subActive,
+      subTrialing,
+      activity24h,
+      wsByPlan,
+      agentVersionsRaw,
+      serversByPlanRaw,
+      plans,
+    ] = await Promise.all([
+      prisma.user.count(),
+      prisma.user.count({ where: { role: 'admin' } }),
+      prisma.user.count({ where: { createdAt: { gte: c7d } } }),
+      prisma.workspace.count({ where: { deletedAt: null } }),
+      prisma.server.count(),
+      prisma.server.count({ where: { agentLastSeen: { gte: c5min } } }),
+      prisma.server.count({ where: { createdAt: { gte: c7d } } }),
+      prisma.securityFinding.count({ where: { status: 'open' } }),
+      prisma.securityFinding.count({ where: { status: 'open', severity: 'critical' } }),
+      prisma.securityFinding.count({ where: { status: 'open', inCisaKev: true } }),
+      prisma.alert.count({ where: { resolvedAt: null } }),
+      prisma.alert.count({ where: { resolvedAt: null, severity: 'critical' } }),
+      // Servidores distintos com heartbeat (snapshot do agente) nas últimas 24h.
+      prisma.server.count({ where: { agentLastSeen: { gte: c24h } } }),
+      prisma.snapshot.findFirst({ orderBy: { collectedAt: 'desc' }, select: { collectedAt: true } }),
+      prisma.workspaceSubscription.count({ where: { status: 'active' } }),
+      prisma.workspaceSubscription.count({ where: { status: 'trialing' } }),
+      prisma.activity.count({ where: { occurredAt: { gte: c24h } } }),
+      prisma.workspace.groupBy({ by: ['plan'], where: { deletedAt: null }, _count: { _all: true } }),
+      prisma.server.groupBy({ by: ['agentVersion'], _count: { _all: true } }),
+      prisma.$queryRaw<{ plan: string; count: number }[]>`
+        SELECT w.plan AS plan, COUNT(s.id)::int AS count
+        FROM "Server" s JOIN "Workspace" w ON s."workspaceId" = w.id
+        WHERE w."deletedAt" IS NULL
+        GROUP BY w.plan`,
+      prisma.plan.findMany({ select: { code: true, name: true }, orderBy: { monthlyPriceCents: 'asc' } }),
+    ]);
+
+    const wsCountByPlan = new Map(wsByPlan.map((r) => [r.plan, r._count._all]));
+    const srvCountByPlan = new Map(serversByPlanRaw.map((r) => [r.plan, Number(r.count)]));
+    const byPlan = plans.map((p) => ({
+      code: p.code,
+      name: p.name,
+      workspaces: wsCountByPlan.get(p.code) ?? 0,
+      servers: srvCountByPlan.get(p.code) ?? 0,
+    }));
+
+    const agentVersions = agentVersionsRaw
+      .map((r) => ({ version: r.agentVersion ?? '—', count: r._count._all }))
+      .sort((a, b) => b.count - a.count);
+
+    const stats: AdminStatsDTO = {
+      users: { total: userTotal, admins: userAdmins, new7d: userNew7d },
+      workspaces: { total: wsTotal },
+      servers: {
+        total: srvTotal,
+        online: srvOnline,
+        offline: Math.max(0, srvTotal - srvOnline),
+        new7d: srvNew7d,
+      },
+      byPlan,
+      security: { cveOpen, cveCritical, cveKev },
+      alerts: { open: alertOpen, critical: alertCritical },
+      collection: {
+        heartbeat24h,
+        lastCollectedAt: lastSnap?.collectedAt ? lastSnap.collectedAt.toISOString() : null,
+      },
+      agentVersions,
+      activity: { last24h: activity24h },
+      subscriptions: { active: subActive, trialing: subTrialing },
+      generatedAt: now.toISOString(),
+    };
+    res.json(stats);
+  } catch (err) {
+    next(err);
+  }
+});
 
 const PROVIDERS = ['ollama', 'openai', 'anthropic', 'vllm'] as const;
 
@@ -1820,5 +1931,162 @@ function safeJsonParse(s: string): unknown {
     return s; // mantém como string se não for JSON válido
   }
 }
+
+// ── Financeiro: dashboard + faturas (admin) ─────────────────────────
+type RawInvoice = {
+  publicId: string;
+  status: string;
+  amountCents: number;
+  currency: string;
+  description: string | null;
+  periodStart: Date;
+  periodEnd: Date;
+  dueDate: Date | null;
+  paidAt: Date | null;
+  createdAt: Date;
+  planId: number;
+  workspaceId: number;
+};
+
+/** Enriquece faturas com nome do workspace, e-mail do dono e nome do plano. */
+async function enrichInvoices(invoices: RawInvoice[]): Promise<InvoiceDTO[]> {
+  const wsIds = [...new Set(invoices.map((i) => i.workspaceId))];
+  const planIds = [...new Set(invoices.map((i) => i.planId))];
+  const [workspaces, plans, users] = await Promise.all([
+    prisma.workspace.findMany({ where: { id: { in: wsIds } }, select: { id: true, name: true } }),
+    prisma.plan.findMany({ where: { id: { in: planIds } }, select: { id: true, name: true } }),
+    prisma.user.findMany({
+      where: { workspaceId: { in: wsIds } },
+      select: { workspaceId: true, email: true },
+      orderBy: { id: 'asc' },
+    }),
+  ]);
+  const wsName = new Map(workspaces.map((w) => [w.id, w.name]));
+  const planName = new Map(plans.map((p) => [p.id, p.name]));
+  const emailByWs = new Map<number, string>();
+  for (const u of users) if (!emailByWs.has(u.workspaceId)) emailByWs.set(u.workspaceId, u.email);
+  return invoices.map((i) => ({
+    publicId: i.publicId,
+    status: i.status as InvoiceDTO['status'],
+    amountCents: i.amountCents,
+    currency: i.currency,
+    description: i.description,
+    periodStart: i.periodStart.toISOString(),
+    periodEnd: i.periodEnd.toISOString(),
+    dueDate: i.dueDate?.toISOString() ?? null,
+    paidAt: i.paidAt?.toISOString() ?? null,
+    createdAt: i.createdAt.toISOString(),
+    planName: planName.get(i.planId) ?? null,
+    workspaceId: i.workspaceId,
+    workspaceName: wsName.get(i.workspaceId) ?? null,
+    userEmail: emailByWs.get(i.workspaceId) ?? null,
+  }));
+}
+
+router.get('/billing/dashboard', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const [activeSubs, statusGroups, paidInvoices, recent] = await Promise.all([
+      prisma.workspaceSubscription.findMany({
+        where: { status: 'active', lifetime: false },
+        include: { plan: { select: { code: true, name: true, monthlyPriceCents: true } } },
+      }),
+      prisma.workspaceSubscription.groupBy({ by: ['status'], _count: { _all: true } }),
+      prisma.invoice.findMany({ where: { status: 'paid' }, select: { amountCents: true, paidAt: true } }),
+      prisma.invoice.findMany({ where: { status: 'paid' }, orderBy: { paidAt: 'desc' }, take: 10 }),
+    ]);
+
+    let mrr = 0;
+    const byPlan = new Map<string, { code: string; name: string; count: number; mrrCents: number }>();
+    for (const s of activeSubs) {
+      const price = s.plan?.monthlyPriceCents ?? 0;
+      mrr += price;
+      const code = s.plan?.code ?? 'unknown';
+      const cur = byPlan.get(code) ?? { code, name: s.plan?.name ?? code, count: 0, mrrCents: 0 };
+      cur.count += 1;
+      cur.mrrCents += price;
+      byPlan.set(code, cur);
+    }
+
+    let total = 0;
+    let month = 0;
+    const monthMap = new Map<string, number>();
+    for (const inv of paidInvoices) {
+      total += inv.amountCents;
+      const d = inv.paidAt;
+      if (d) {
+        if (d >= monthStart) month += inv.amountCents;
+        const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        monthMap.set(k, (monthMap.get(k) ?? 0) + inv.amountCents);
+      }
+    }
+    const revenueByMonth: { month: string; cents: number }[] = [];
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      revenueByMonth.push({ month: k, cents: monthMap.get(k) ?? 0 });
+    }
+
+    const counts = { active: 0, trialing: 0, pastDue: 0, canceled: 0 };
+    for (const g of statusGroups) {
+      const c = g._count._all;
+      if (g.status === 'active') counts.active = c;
+      else if (g.status === 'trialing') counts.trialing = c;
+      else if (g.status === 'past_due') counts.pastDue = c;
+      else if (g.status === 'canceled') counts.canceled = c;
+    }
+
+    const out: AdminFinanceDashboard = {
+      mrrCents: mrr,
+      totalRevenueCents: total,
+      monthRevenueCents: month,
+      subscriptions: counts,
+      planBreakdown: [...byPlan.values()].sort((a, b) => b.mrrCents - a.mrrCents),
+      revenueByMonth,
+      recentInvoices: await enrichInvoices(recent),
+    };
+    res.json(out);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/billing/invoices', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const wid = req.query.workspaceId ? Number(req.query.workspaceId) : undefined;
+    const limit = Math.min(Number(req.query.limit) || 50, 200);
+    const offset = Number(req.query.offset) || 0;
+    const where = {
+      ...(status ? { status } : {}),
+      ...(wid && Number.isFinite(wid) ? { workspaceId: wid } : {}),
+    };
+    const [rows, total] = await Promise.all([
+      prisma.invoice.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit, skip: offset }),
+      prisma.invoice.count({ where }),
+    ]);
+    const out: InvoiceListResponse = { invoices: await enrichInvoices(rows), total };
+    res.json(out);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get(
+  '/billing/invoices/:publicId/pdf',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await loadInvoicePdfData(req.params.publicId!);
+      if (!data) throw new HttpError(404, 'fatura não encontrada');
+      const pdf = await buildInvoicePdf(data);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="fatura-${data.number}.pdf"`);
+      res.send(pdf);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 export default router;

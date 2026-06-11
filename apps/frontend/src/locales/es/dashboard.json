@@ -64,6 +64,7 @@
     "alerts": "Alertas",
     "settings": "Configuración",
     "billing": "Plan y facturación",
+    "invoices": "Facturas",
     "help": "Ayuda",
     "admin": "Administración",
     "admin_ai": "Inteligencia Artificial",
@@ -78,7 +79,9 @@
     "admin_users": "Usuarios",
     "admin_plans": "Planes",
     "admin_billing": "Pasarela de pago",
-    "changelog": "Changelog"
+    "admin_finance": "Finanzas",
+    "changelog": "Changelog",
+    "admin_overview": "Visión general"
   },
   "sidebar": {
     "home_aria": "Inicio",

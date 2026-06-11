@@ -34,6 +34,7 @@ export type Route =
   | { section: 'settings' }
   | { section: 'cve-policy' }
   | { section: 'billing' }
+  | { section: 'invoices' }
   | { section: 'changelog' }
   | { section: 'help'; category?: string; topic?: string }
   | { section: 'admin-ai' }
@@ -43,12 +44,14 @@ export type Route =
   | { section: 'admin-users' }
   | { section: 'admin-plans' }
   | { section: 'admin-billing' }
+  | { section: 'admin-finance' }
   | { section: 'admin-brand' }
   | { section: 'admin-smtp' }
   | { section: 'admin-google-oauth' }
   | { section: 'admin-proxy' }
   | { section: 'admin-object-storage' }
-  | { section: 'admin-landing' };
+  | { section: 'admin-landing' }
+  | { section: 'admin-overview' };
 
 const SIMPLE_PATHS: Record<string, Route['section']> = {
   '/': 'home',
@@ -61,6 +64,7 @@ const SIMPLE_PATHS: Record<string, Route['section']> = {
   '/settings': 'settings',
   '/cve-policy': 'cve-policy',
   '/billing': 'billing',
+  '/invoices': 'invoices',
   '/changelog': 'changelog',
   '/help': 'help',
   '/admin/ai': 'admin-ai',
@@ -70,12 +74,14 @@ const SIMPLE_PATHS: Record<string, Route['section']> = {
   '/admin/users': 'admin-users',
   '/admin/plans': 'admin-plans',
   '/admin/billing': 'admin-billing',
+  '/admin/finance': 'admin-finance',
   '/admin/brand': 'admin-brand',
   '/admin/smtp': 'admin-smtp',
   '/admin/google-oauth': 'admin-google-oauth',
   '/admin/proxy': 'admin-proxy',
   '/admin/object-storage': 'admin-object-storage',
   '/admin/landing': 'admin-landing',
+  '/admin/overview': 'admin-overview',
 };
 
 const SECTION_TO_PATH: Record<Exclude<Route['section'], 'detail' | 'add' | 'activity'>, string> = {
@@ -89,6 +95,7 @@ const SECTION_TO_PATH: Record<Exclude<Route['section'], 'detail' | 'add' | 'acti
   settings: '/settings',
   'cve-policy': '/cve-policy',
   billing: '/billing',
+  invoices: '/invoices',
   changelog: '/changelog',
   help: '/help',
   'admin-ai': '/admin/ai',
@@ -98,12 +105,14 @@ const SECTION_TO_PATH: Record<Exclude<Route['section'], 'detail' | 'add' | 'acti
   'admin-users': '/admin/users',
   'admin-plans': '/admin/plans',
   'admin-billing': '/admin/billing',
+  'admin-finance': '/admin/finance',
   'admin-brand': '/admin/brand',
   'admin-smtp': '/admin/smtp',
   'admin-google-oauth': '/admin/google-oauth',
   'admin-proxy': '/admin/proxy',
   'admin-object-storage': '/admin/object-storage',
   'admin-landing': '/admin/landing',
+  'admin-overview': '/admin/overview',
 };
 
 /**

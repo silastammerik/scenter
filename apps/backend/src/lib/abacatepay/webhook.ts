@@ -120,23 +120,29 @@ function unwrap(data: unknown, key: string): Record<string, unknown> {
   return {};
 }
 
-async function findSubscriptionForEvent(
-  data: unknown,
-): Promise<{ workspaceId: number; subId: number; pendingPlanId: number | null } | null> {
+type SubMatch = {
+  workspaceId: number;
+  subId: number;
+  planId: number;
+  pendingPlanId: number | null;
+};
+
+async function findSubscriptionForEvent(data: unknown): Promise<SubMatch | null> {
   if (!data || typeof data !== 'object') return null;
   const d = data as Record<string, unknown>;
+  const sel = { id: true, workspaceId: true, planId: true, pendingPlanId: true } as const;
 
   const subId = typeof d.id === 'string' ? d.id : null;
   if (subId) {
     const byPending = await prisma.workspaceSubscription.findFirst({
       where: { pendingAbacateSubscriptionId: subId },
-      select: { id: true, workspaceId: true, pendingPlanId: true },
+      select: sel,
     });
     if (byPending) return { ...byPending, subId: byPending.id };
 
     const byActive = await prisma.workspaceSubscription.findFirst({
       where: { abacateSubscriptionId: subId },
-      select: { id: true, workspaceId: true, pendingPlanId: true },
+      select: sel,
     });
     if (byActive) return { ...byActive, subId: byActive.id };
   }
@@ -147,12 +153,51 @@ async function findSubscriptionForEvent(
     if (Number.isFinite(wid)) {
       const found = await prisma.workspaceSubscription.findUnique({
         where: { workspaceId: wid },
-        select: { id: true, workspaceId: true, pendingPlanId: true },
+        select: sel,
       });
       if (found) return { ...found, subId: found.id };
     }
   }
   return null;
+}
+
+/**
+ * Cria uma Invoice `paid` no ledger local a partir de um evento de
+ * assinatura (completed/renewed). O período vai de agora até
+ * `nextBillingAt` (ou +1 mês se ausente). Idempotência por evento já é
+ * garantida pelo `recordEvent` — cada evento gera no máximo 1 invoice.
+ */
+async function createPaidInvoiceForSubscription(args: {
+  workspaceId: number;
+  subscriptionId: number;
+  planId: number;
+  gatewayChargeId: string | null;
+  periodEnd: Date | null;
+}): Promise<void> {
+  const plan = await prisma.plan.findUnique({
+    where: { id: args.planId },
+    select: { name: true, monthlyPriceCents: true },
+  });
+  if (!plan) return;
+  const now = new Date();
+  const periodEnd = args.periodEnd ?? new Date(new Date(now).setMonth(now.getMonth() + 1));
+  await prisma.invoice.create({
+    data: {
+      workspaceId: args.workspaceId,
+      subscriptionId: args.subscriptionId,
+      planId: args.planId,
+      periodStart: now,
+      periodEnd,
+      status: 'paid',
+      paidAt: now,
+      amountCents: plan.monthlyPriceCents,
+      currency: 'BRL',
+      dueDate: now,
+      description: `${plan.name} · assinatura`,
+      gatewayProvider: 'abacatepay',
+      gatewayChargeId: args.gatewayChargeId,
+    },
+  });
 }
 
 function extractDateField(data: unknown, key: string): Date | null {
@@ -280,20 +325,44 @@ export async function processEvent(ev: AbacateWebhookEvent): Promise<string> {
       // Payment-first: promove pendingPlanId → planId só agora. Se não
       // havia plano pendente (ex.: webhook duplicado, ou checkout via
       // painel externo), preserva o planId atual e só atualiza status.
-      await prisma.workspaceSubscription.update({
-        where: { id: match.subId },
-        data: {
-          ...(match.pendingPlanId != null ? { planId: match.pendingPlanId } : {}),
-          status: 'active',
-          ...(abacateSubId ? { abacateSubscriptionId: abacateSubId } : {}),
-          ...(periodEnd ? { currentPeriodEnd: periodEnd } : {}),
-          cancelAtPeriodEnd: false,
-          canceledAt: null,
-          // Limpa o slot pendente — checkout consumido.
-          pendingPlanId: null,
-          pendingAbacateSubscriptionId: null,
-          trialEndsAt: null,
-        },
+      const targetPlanId = match.pendingPlanId ?? match.planId;
+      const plan = await prisma.plan.findUnique({
+        where: { id: targetPlanId },
+        select: { code: true, maxServers: true },
+      });
+      await prisma.$transaction([
+        prisma.workspaceSubscription.update({
+          where: { id: match.subId },
+          data: {
+            ...(match.pendingPlanId != null ? { planId: match.pendingPlanId } : {}),
+            status: 'active',
+            ...(abacateSubId ? { abacateSubscriptionId: abacateSubId } : {}),
+            ...(periodEnd ? { currentPeriodEnd: periodEnd } : {}),
+            cancelAtPeriodEnd: false,
+            canceledAt: null,
+            // Limpa o slot pendente — checkout consumido.
+            pendingPlanId: null,
+            pendingAbacateSubscriptionId: null,
+            trialEndsAt: null,
+          },
+        }),
+        // Sincroniza campos legados do Workspace (admin panel / signup).
+        ...(plan
+          ? [
+              prisma.workspace.update({
+                where: { id: match.workspaceId },
+                data: { plan: plan.code, serverLimit: plan.maxServers },
+              }),
+            ]
+          : []),
+      ]);
+      // Ledger: 1ª fatura paga da assinatura.
+      await createPaidInvoiceForSubscription({
+        workspaceId: match.workspaceId,
+        subscriptionId: match.subId,
+        planId: targetPlanId,
+        gatewayChargeId: abacateSubId,
+        periodEnd,
       });
       await invalidateEntitlements(match.workspaceId);
       return match.pendingPlanId != null
@@ -308,6 +377,14 @@ export async function processEvent(ev: AbacateWebhookEvent): Promise<string> {
           status: 'active',
           ...(periodEnd ? { currentPeriodEnd: periodEnd } : {}),
         },
+      });
+      // Ledger: fatura paga da renovação mensal automática.
+      await createPaidInvoiceForSubscription({
+        workspaceId: match.workspaceId,
+        subscriptionId: match.subId,
+        planId: match.planId,
+        gatewayChargeId: abacateSubId,
+        periodEnd,
       });
       await invalidateEntitlements(match.workspaceId);
       return 'renewed';
