@@ -49,8 +49,6 @@ export function AdminOverviewScreen() {
     );
   }
 
-  const maxAgentCount = Math.max(1, ...stats.agentVersions.map((v) => v.count));
-
   return (
     <div className="p-5 space-y-5 max-w-[1200px]">
       <div className="flex items-end justify-between gap-3 flex-wrap">
@@ -120,59 +118,33 @@ export function AdminOverviewScreen() {
         />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Distribuição por plano */}
-        <Card className="p-4">
-          <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-3">Por plano</div>
-          <table className="w-full text-[12.5px]">
-            <thead className="text-[10.5px] uppercase tracking-wider text-zinc-500">
-              <tr>
-                <th className="text-left font-medium pb-2">Plano</th>
-                <th className="text-right font-medium pb-2">Workspaces</th>
-                <th className="text-right font-medium pb-2">Servidores</th>
+      {/* Distribuição por plano */}
+      <Card className="p-4 max-w-xl">
+        <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-3">Por plano</div>
+        <table className="w-full text-[12.5px]">
+          <thead className="text-[10.5px] uppercase tracking-wider text-zinc-500">
+            <tr>
+              <th className="text-left font-medium pb-2">Plano</th>
+              <th className="text-right font-medium pb-2">Workspaces</th>
+              <th className="text-right font-medium pb-2">Servidores</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stats.byPlan.map((p) => (
+              <tr key={p.code} className="border-t hairline">
+                <td className="py-1.5 text-zinc-200">{p.name}</td>
+                <td className="py-1.5 text-right font-mono text-zinc-300 tabnum">{p.workspaces}</td>
+                <td className="py-1.5 text-right font-mono text-zinc-300 tabnum">{p.servers}</td>
               </tr>
-            </thead>
-            <tbody>
-              {stats.byPlan.map((p) => (
-                <tr key={p.code} className="border-t hairline">
-                  <td className="py-1.5 text-zinc-200">{p.name}</td>
-                  <td className="py-1.5 text-right font-mono text-zinc-300 tabnum">{p.workspaces}</td>
-                  <td className="py-1.5 text-right font-mono text-zinc-300 tabnum">{p.servers}</td>
-                </tr>
-              ))}
-              {stats.byPlan.length === 0 && (
-                <tr>
-                  <td colSpan={3} className="py-4 text-center text-zinc-500">sem dados</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </Card>
-
-        {/* Distribuição por versão do agente (rollout) */}
-        <Card className="p-4">
-          <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-3">Versão do agente</div>
-          <div className="space-y-2">
-            {stats.agentVersions.map((v) => (
-              <div key={v.version} className="flex items-center gap-2.5">
-                <span className="font-mono text-[12px] text-zinc-300 w-20 shrink-0">{v.version}</span>
-                <div className="flex-1 h-2 rounded-full bg-white/[.04] overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-[color:var(--accent)]"
-                    style={{ width: `${(v.count / maxAgentCount) * 100}%` }}
-                  />
-                </div>
-                <span className="font-mono text-[11.5px] text-zinc-400 tabnum w-8 text-right shrink-0">
-                  {v.count}
-                </span>
-              </div>
             ))}
-            {stats.agentVersions.length === 0 && (
-              <div className="text-center text-zinc-500 text-[12.5px] py-3">nenhum agente reportando</div>
+            {stats.byPlan.length === 0 && (
+              <tr>
+                <td colSpan={3} className="py-4 text-center text-zinc-500">sem dados</td>
+              </tr>
             )}
-          </div>
-        </Card>
-      </div>
+          </tbody>
+        </table>
+      </Card>
     </div>
   );
 }

@@ -60,7 +60,6 @@ router.get('/stats', async (_req: Request, res: Response, next: NextFunction) =>
       subTrialing,
       activity24h,
       wsByPlan,
-      agentVersionsRaw,
       serversByPlanRaw,
       plans,
     ] = await Promise.all([
@@ -83,7 +82,6 @@ router.get('/stats', async (_req: Request, res: Response, next: NextFunction) =>
       prisma.workspaceSubscription.count({ where: { status: 'trialing' } }),
       prisma.activity.count({ where: { occurredAt: { gte: c24h } } }),
       prisma.workspace.groupBy({ by: ['plan'], where: { deletedAt: null }, _count: { _all: true } }),
-      prisma.server.groupBy({ by: ['agentVersion'], _count: { _all: true } }),
       prisma.$queryRaw<{ plan: string; count: number }[]>`
         SELECT w.plan AS plan, COUNT(s.id)::int AS count
         FROM "Server" s JOIN "Workspace" w ON s."workspaceId" = w.id
@@ -101,10 +99,6 @@ router.get('/stats', async (_req: Request, res: Response, next: NextFunction) =>
       servers: srvCountByPlan.get(p.code) ?? 0,
     }));
 
-    const agentVersions = agentVersionsRaw
-      .map((r) => ({ version: r.agentVersion ?? '—', count: r._count._all }))
-      .sort((a, b) => b.count - a.count);
-
     const stats: AdminStatsDTO = {
       users: { total: userTotal, admins: userAdmins, new7d: userNew7d },
       workspaces: { total: wsTotal },
@@ -121,7 +115,6 @@ router.get('/stats', async (_req: Request, res: Response, next: NextFunction) =>
         heartbeat24h,
         lastCollectedAt: lastSnap?.collectedAt ? lastSnap.collectedAt.toISOString() : null,
       },
-      agentVersions,
       activity: { last24h: activity24h },
       subscriptions: { active: subActive, trialing: subTrialing },
       generatedAt: now.toISOString(),

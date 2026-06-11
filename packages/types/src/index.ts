@@ -1828,8 +1828,6 @@ export interface AdminStatsDTO {
   security: { cveOpen: number; cveCritical: number; cveKev: number };
   alerts: { open: number; critical: number };
   collection: { heartbeat24h: number; lastCollectedAt: string | null };
-  /** Distribuição de versão do agente (rollout). */
-  agentVersions: { version: string; count: number }[];
   activity: { last24h: number };
   subscriptions: { active: number; trialing: number };
   /** Momento da consulta (ISO). */
