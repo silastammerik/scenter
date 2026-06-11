@@ -1825,6 +1825,8 @@ export interface AdminStatsDTO {
   servers: { total: number; online: number; offline: number; new7d: number };
   /** Distribuição por plano (workspaces + servidores). */
   byPlan: { code: string; name: string; workspaces: number; servers: number }[];
+  /** Clientes (dono do workspace) ordenados por nº de servidores (top N). */
+  topCustomers: { name: string; email: string; plan: string; servers: number }[];
   security: { cveOpen: number; cveCritical: number; cveKev: number };
   alerts: { open: number; critical: number };
   collection: { heartbeat24h: number; lastCollectedAt: string | null };

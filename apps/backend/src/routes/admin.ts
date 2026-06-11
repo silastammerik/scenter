@@ -61,6 +61,7 @@ router.get('/stats', async (_req: Request, res: Response, next: NextFunction) =>
       activity24h,
       wsByPlan,
       serversByPlanRaw,
+      topCustomersRaw,
       plans,
     ] = await Promise.all([
       prisma.user.count(),
@@ -87,6 +88,16 @@ router.get('/stats', async (_req: Request, res: Response, next: NextFunction) =>
         FROM "Server" s JOIN "Workspace" w ON s."workspaceId" = w.id
         WHERE w."deletedAt" IS NULL
         GROUP BY w.plan`,
+      // Clientes (dono do workspace) por nº de servidores — top 15.
+      prisma.$queryRaw<{ name: string | null; email: string | null; plan: string; servers: number }[]>`
+        SELECT u.name AS name, u.email AS email, w.plan AS plan, COUNT(s.id)::int AS servers
+        FROM "Workspace" w
+        LEFT JOIN "User" u ON u."workspaceId" = w.id AND u.role = 'owner'
+        LEFT JOIN "Server" s ON s."workspaceId" = w.id
+        WHERE w."deletedAt" IS NULL
+        GROUP BY w.id, u.name, u.email, w.plan
+        ORDER BY servers DESC, u.email ASC
+        LIMIT 15`,
       prisma.plan.findMany({ select: { code: true, name: true }, orderBy: { monthlyPriceCents: 'asc' } }),
     ]);
 
@@ -99,6 +110,13 @@ router.get('/stats', async (_req: Request, res: Response, next: NextFunction) =>
       servers: srvCountByPlan.get(p.code) ?? 0,
     }));
 
+    const topCustomers = topCustomersRaw.map((r) => ({
+      name: r.name ?? '—',
+      email: r.email ?? '',
+      plan: r.plan,
+      servers: Number(r.servers),
+    }));
+
     const stats: AdminStatsDTO = {
       users: { total: userTotal, admins: userAdmins, new7d: userNew7d },
       workspaces: { total: wsTotal },
@@ -109,6 +127,7 @@ router.get('/stats', async (_req: Request, res: Response, next: NextFunction) =>
         new7d: srvNew7d,
       },
       byPlan,
+      topCustomers,
       security: { cveOpen, cveCritical, cveKev },
       alerts: { open: alertOpen, critical: alertCritical },
       collection: {
