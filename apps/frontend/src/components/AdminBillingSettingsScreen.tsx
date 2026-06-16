@@ -276,21 +276,6 @@ function GatewayForm({
           <p className="text-[11px] text-zinc-500 mt-1.5">{t('environment_hint')}</p>
         </div>
 
-        <div>
-          <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
-            {isStripe ? t('stripe_secret_key_label', { defaultValue: 'Secret key (sk_...)' }) : t('api_key_label')}
-          </label>
-          <input
-            type="password"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            placeholder={t('api_key_placeholder')}
-            autoComplete="new-password"
-            className="w-full h-9 rounded-md border hairline bg-[#070709] text-zinc-100 px-3 text-[12.5px] font-mono outline-none focus:ring-1 focus:ring-amber-500/40"
-          />
-          <p className="text-[11px] text-zinc-500 mt-1">{t('api_key_hint')}</p>
-        </div>
-
         {isStripe && (
           <div>
             <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
@@ -311,6 +296,21 @@ function GatewayForm({
             </p>
           </div>
         )}
+
+        <div>
+          <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
+            {isStripe ? t('stripe_secret_key_label', { defaultValue: 'Secret key (sk_...)' }) : t('api_key_label')}
+          </label>
+          <input
+            type="password"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            placeholder={t('api_key_placeholder')}
+            autoComplete="new-password"
+            className="w-full h-9 rounded-md border hairline bg-[#070709] text-zinc-100 px-3 text-[12.5px] font-mono outline-none focus:ring-1 focus:ring-amber-500/40"
+          />
+          <p className="text-[11px] text-zinc-500 mt-1">{t('api_key_hint')}</p>
+        </div>
 
         <div>
           <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
@@ -381,7 +381,7 @@ function GatewayForm({
             type="button"
             variant="outline"
             onClick={() => void handleRegisterWebhook()}
-            disabled={registering || !active}
+            disabled={registering}
           >
             {registering ? t('registering') : t('register_webhook')}
           </Btn>
