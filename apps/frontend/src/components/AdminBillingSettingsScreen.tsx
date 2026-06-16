@@ -16,7 +16,9 @@ import { useTranslation } from 'react-i18next';
 import type {
   BillingEventDetail,
   BillingEventRow,
+  BillingProvider,
   BillingSettingsDTO,
+  BillingSettingsResponse,
 } from '@repo/types';
 import { api } from '@/lib/api';
 import { Btn, Card, Tabs, type TabSpec } from '@/components/ui';
@@ -50,31 +52,22 @@ export function AdminBillingSettingsScreen() {
 }
 
 // ── Tab 1: Configuração ─────────────────────────────────────────────
+const PROVIDER_LABELS: Record<BillingProvider, string> = {
+  abacatepay: 'AbacatePay (BRL · PIX)',
+  stripe: 'Stripe (USD)',
+};
+
 function BillingConfigSection() {
   const { t } = useTranslation('admin', { keyPrefix: 'billing' });
-  const [settings, setSettings] = useState<BillingSettingsDTO | null>(null);
+  const [resp, setResp] = useState<BillingSettingsResponse | null>(null);
+  const [provider, setProvider] = useState<BillingProvider>('abacatepay');
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [registering, setRegistering] = useState(false);
-  const [apiKey, setApiKey] = useState(MASKED);
-  const [webhookSecret, setWebhookSecret] = useState(MASKED);
-  const [environment, setEnvironment] = useState<'dev' | 'live'>('dev');
-  const [active, setActive] = useState(false);
-  const [trialEnabled, setTrialEnabled] = useState(false);
-  const [trialDays, setTrialDays] = useState(14);
 
   const reload = useCallback(async () => {
     try {
-      const s = await api.adminGetBilling();
-      setSettings(s);
-      setApiKey(s.apiKeySet ? MASKED : '');
-      setWebhookSecret(s.webhookSecretSet ? MASKED : '');
-      setEnvironment(s.environment);
-      setActive(s.active);
-      setTrialEnabled(s.trialEnabled);
-      setTrialDays(s.trialDays);
+      setResp(await api.adminGetBilling());
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -87,57 +80,9 @@ function BillingConfigSection() {
     void reload();
   }, [reload]);
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    setInfo(null);
-    try {
-      const after = await api.adminUpdateBilling({
-        apiKey,
-        webhookSecret,
-        environment,
-        active,
-        trialEnabled,
-        trialDays,
-      });
-      setSettings(after);
-      setApiKey(after.apiKeySet ? MASKED : '');
-      setWebhookSecret(after.webhookSecretSet ? MASKED : '');
-      setInfo(t('saved'));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleGenerateSecret = () => {
-    const bytes = new Uint8Array(32);
-    crypto.getRandomValues(bytes);
-    const hex = Array.from(bytes)
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-    setWebhookSecret(hex);
-    setInfo(t('secret_generated'));
-  };
-
-  const handleRegisterWebhook = async () => {
-    setRegistering(true);
-    setError(null);
-    setInfo(null);
-    try {
-      const after = await api.adminRegisterBillingWebhook();
-      setSettings(after);
-      setInfo(t('webhook_registered', { id: after.webhookId ?? '' }));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setRegistering(false);
-    }
-  };
-
   if (loading) return <div className="text-zinc-500 text-[12.5px] font-mono">{t('loading')}</div>;
+
+  const current = resp?.gateways.find((g) => g.provider === provider) ?? null;
 
   return (
     <>
@@ -152,102 +97,237 @@ function BillingConfigSection() {
         </div>
       )}
 
-      <Card className="p-4 sm:p-5 space-y-4">
-        <form onSubmit={handleSave} className="space-y-4">
-          <label className="flex items-center gap-3 text-[13px] text-zinc-200 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={active}
-              onChange={(e) => setActive(e.target.checked)}
-              className="w-4 h-4 accent-amber-500"
-            />
-            <span className="flex-1">
-              <div>{t('active_label')}</div>
-              <div className="text-[11.5px] text-zinc-500">{t('active_hint')}</div>
-            </span>
+      {/* Seletor de gateway */}
+      <div className="flex gap-2 mb-4">
+        {(['abacatepay', 'stripe'] as BillingProvider[]).map((p) => {
+          const g = resp?.gateways.find((x) => x.provider === p);
+          return (
+            <button
+              key={p}
+              type="button"
+              onClick={() => setProvider(p)}
+              className={`px-3 py-1.5 rounded-md text-[12.5px] border hairline inline-flex items-center gap-2 ${
+                provider === p
+                  ? 'bg-amber-500/15 text-amber-200 border-amber-500/40'
+                  : 'text-zinc-400 hover:bg-white/[.04]'
+              }`}
+            >
+              {PROVIDER_LABELS[p]}
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${g?.active ? 'bg-emerald-400' : 'bg-zinc-600'}`}
+                title={g?.active ? 'ativo' : 'inativo'}
+              />
+            </button>
+          );
+        })}
+      </div>
+
+      {current && (
+        <GatewayForm
+          key={provider}
+          gateway={current}
+          onSaved={(r) => {
+            setResp(r);
+            setInfo(t('saved'));
+          }}
+          onError={setError}
+          onInfo={setInfo}
+          clearMessages={() => {
+            setError(null);
+            setInfo(null);
+          }}
+        />
+      )}
+
+      {resp && (
+        <TrialCard
+          trialEnabled={resp.trialEnabled}
+          trialDays={resp.trialDays}
+          onSaved={(r) => {
+            setResp(r);
+            setInfo(t('saved'));
+          }}
+          onError={setError}
+          clearMessages={() => {
+            setError(null);
+            setInfo(null);
+          }}
+        />
+      )}
+    </>
+  );
+}
+
+// Form de um gateway específico.
+function GatewayForm({
+  gateway,
+  onSaved,
+  onError,
+  onInfo,
+  clearMessages,
+}: {
+  gateway: BillingSettingsDTO;
+  onSaved: (r: BillingSettingsResponse) => void;
+  onError: (msg: string) => void;
+  onInfo: (msg: string) => void;
+  clearMessages: () => void;
+}) {
+  const { t } = useTranslation('admin', { keyPrefix: 'billing' });
+  const isStripe = gateway.provider === 'stripe';
+  const [apiKey, setApiKey] = useState(gateway.apiKeySet ? MASKED : '');
+  const [publishableKey, setPublishableKey] = useState(gateway.publishableKeySet ? MASKED : '');
+  const [webhookSecret, setWebhookSecret] = useState(gateway.webhookSecretSet ? MASKED : '');
+  const [environment, setEnvironment] = useState<'dev' | 'live'>(gateway.environment);
+  const [active, setActive] = useState(gateway.active);
+  const [saving, setSaving] = useState(false);
+  const [registering, setRegistering] = useState(false);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    clearMessages();
+    try {
+      const after = await api.adminUpdateBilling({
+        provider: gateway.provider,
+        apiKey,
+        ...(isStripe ? { publishableKey } : {}),
+        webhookSecret,
+        environment,
+        active,
+      });
+      onSaved(after);
+      const g = after.gateways.find((x) => x.provider === gateway.provider);
+      if (g) {
+        setApiKey(g.apiKeySet ? MASKED : '');
+        setPublishableKey(g.publishableKeySet ? MASKED : '');
+        setWebhookSecret(g.webhookSecretSet ? MASKED : '');
+      }
+    } catch (err) {
+      onError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleGenerateSecret = () => {
+    const bytes = new Uint8Array(32);
+    crypto.getRandomValues(bytes);
+    setWebhookSecret(
+      Array.from(bytes)
+        .map((b) => b.toString(16).padStart(2, '0'))
+        .join(''),
+    );
+    onInfo(t('secret_generated'));
+  };
+
+  const handleRegisterWebhook = async () => {
+    setRegistering(true);
+    clearMessages();
+    try {
+      const after = await api.adminRegisterBillingWebhook(gateway.provider);
+      onSaved(after);
+      const g = after.gateways.find((x) => x.provider === gateway.provider);
+      // No Stripe o signing secret pode ter sido (re)gerado no registro.
+      if (g) setWebhookSecret(g.webhookSecretSet ? MASKED : '');
+      onInfo(t('webhook_registered', { id: g?.webhookId ?? '' }));
+    } catch (err) {
+      onError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRegistering(false);
+    }
+  };
+
+  return (
+    <Card className="p-4 sm:p-5 space-y-4">
+      <form onSubmit={handleSave} className="space-y-4">
+        <label className="flex items-center gap-3 text-[13px] text-zinc-200 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={active}
+            onChange={(e) => setActive(e.target.checked)}
+            className="w-4 h-4 accent-amber-500"
+          />
+          <span className="flex-1">
+            <div>{t('active_label')}</div>
+            <div className="text-[11.5px] text-zinc-500">{t('active_hint')}</div>
+          </span>
+        </label>
+
+        <div>
+          <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
+            {t('environment_label')}
           </label>
-
-          {/* Oferta de trial Pro pós-signup */}
-          <div className="pt-3 border-t hairline space-y-3">
-            <label className="flex items-center gap-3 text-[13px] text-zinc-200 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={trialEnabled}
-                onChange={(e) => setTrialEnabled(e.target.checked)}
-                className="w-4 h-4 accent-amber-500"
-              />
-              <span className="flex-1">
-                <div>{t('trial_enabled_label')}</div>
-                <div className="text-[11.5px] text-zinc-500">{t('trial_enabled_hint')}</div>
-              </span>
-            </label>
-            <div className={trialEnabled ? '' : 'opacity-50 pointer-events-none'}>
-              <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
-                {t('trial_days_label')}
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={90}
-                value={trialDays}
-                onChange={(e) => setTrialDays(Math.max(1, Math.min(90, Number(e.target.value) || 1)))}
-                className="w-28 h-9 rounded-md border hairline bg-[#070709] text-zinc-100 px-3 text-[12.5px] font-mono outline-none focus:ring-1 focus:ring-amber-500/40"
-              />
-              <p className="text-[11px] text-zinc-500 mt-1">{t('trial_days_hint')}</p>
-            </div>
+          <div className="flex gap-2">
+            {(['dev', 'live'] as const).map((env) => (
+              <button
+                key={env}
+                type="button"
+                onClick={() => setEnvironment(env)}
+                className={`px-3 py-1.5 rounded-md text-[12.5px] border hairline ${
+                  environment === env
+                    ? 'bg-amber-500/15 text-amber-200 border-amber-500/40'
+                    : 'text-zinc-400 hover:bg-white/[.04]'
+                }`}
+              >
+                {t(`env_${env}`)}
+              </button>
+            ))}
           </div>
+          <p className="text-[11px] text-zinc-500 mt-1.5">{t('environment_hint')}</p>
+        </div>
 
+        <div>
+          <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
+            {isStripe ? t('stripe_secret_key_label', { defaultValue: 'Secret key (sk_...)' }) : t('api_key_label')}
+          </label>
+          <input
+            type="password"
+            value={apiKey}
+            onChange={(e) => setApiKey(e.target.value)}
+            placeholder={t('api_key_placeholder')}
+            autoComplete="new-password"
+            className="w-full h-9 rounded-md border hairline bg-[#070709] text-zinc-100 px-3 text-[12.5px] font-mono outline-none focus:ring-1 focus:ring-amber-500/40"
+          />
+          <p className="text-[11px] text-zinc-500 mt-1">{t('api_key_hint')}</p>
+        </div>
+
+        {isStripe && (
           <div>
             <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
-              {t('environment_label')}
-            </label>
-            <div className="flex gap-2">
-              {(['dev', 'live'] as const).map((env) => (
-                <button
-                  key={env}
-                  type="button"
-                  onClick={() => setEnvironment(env)}
-                  className={`px-3 py-1.5 rounded-md text-[12.5px] border hairline ${
-                    environment === env
-                      ? 'bg-amber-500/15 text-amber-200 border-amber-500/40'
-                      : 'text-zinc-400 hover:bg-white/[.04]'
-                  }`}
-                >
-                  {t(`env_${env}`)}
-                </button>
-              ))}
-            </div>
-            <p className="text-[11px] text-zinc-500 mt-1.5">{t('environment_hint')}</p>
-          </div>
-
-          <div>
-            <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
-              {t('api_key_label')}
+              {t('stripe_publishable_key_label', { defaultValue: 'Publishable key (pk_...)' })}
             </label>
             <input
-              type="password"
-              value={apiKey}
-              onChange={(e) => setApiKey(e.target.value)}
-              placeholder={t('api_key_placeholder')}
-              autoComplete="new-password"
+              type="text"
+              value={publishableKey}
+              onChange={(e) => setPublishableKey(e.target.value)}
+              placeholder="pk_live_..."
+              autoComplete="off"
               className="w-full h-9 rounded-md border hairline bg-[#070709] text-zinc-100 px-3 text-[12.5px] font-mono outline-none focus:ring-1 focus:ring-amber-500/40"
             />
-            <p className="text-[11px] text-zinc-500 mt-1">{t('api_key_hint')}</p>
+            <p className="text-[11px] text-zinc-500 mt-1">
+              {t('stripe_publishable_key_hint', {
+                defaultValue: 'Chave pública do Stripe — pode ser exposta no front.',
+              })}
+            </p>
           </div>
+        )}
 
-          <div>
-            <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
-              {t('webhook_secret_label')}
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="password"
-                value={webhookSecret}
-                onChange={(e) => setWebhookSecret(e.target.value)}
-                placeholder={t('webhook_secret_placeholder')}
-                autoComplete="new-password"
-                className="flex-1 h-9 rounded-md border hairline bg-[#070709] text-zinc-100 px-3 text-[12.5px] font-mono outline-none focus:ring-1 focus:ring-amber-500/40"
-              />
+        <div>
+          <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
+            {isStripe
+              ? t('stripe_webhook_secret_label', { defaultValue: 'Webhook signing secret (whsec_...)' })
+              : t('webhook_secret_label')}
+          </label>
+          <div className="flex gap-2">
+            <input
+              type="password"
+              value={webhookSecret}
+              onChange={(e) => setWebhookSecret(e.target.value)}
+              placeholder={t('webhook_secret_placeholder')}
+              autoComplete="new-password"
+              className="flex-1 h-9 rounded-md border hairline bg-[#070709] text-zinc-100 px-3 text-[12.5px] font-mono outline-none focus:ring-1 focus:ring-amber-500/40"
+            />
+            {!isStripe && (
               <button
                 type="button"
                 onClick={handleGenerateSecret}
@@ -256,66 +336,144 @@ function BillingConfigSection() {
                 <I.Refresh size={12} />
                 {t('generate_secret')}
               </button>
-            </div>
-            <p className="text-[11px] text-zinc-500 mt-1">{t('webhook_secret_hint')}</p>
+            )}
           </div>
+          <p className="text-[11px] text-zinc-500 mt-1">
+            {isStripe
+              ? t('stripe_webhook_secret_hint', {
+                  defaultValue: 'Preenchido automaticamente ao registrar o webhook (botão abaixo).',
+                })
+              : t('webhook_secret_hint')}
+          </p>
+        </div>
 
-          <div>
-            <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
-              {t('webhook_url_label')}
-            </label>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                readOnly
-                value={settings?.webhookEndpointUrl ?? ''}
-                className="flex-1 h-9 rounded-md border hairline bg-[#0a0a0c] text-zinc-300 px-3 text-[11.5px] font-mono outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (settings) void navigator.clipboard.writeText(settings.webhookEndpointUrl);
-                  setInfo(t('copied'));
-                }}
-                className="h-9 px-3 rounded-md border hairline text-[12px] text-zinc-200 hover:bg-white/[.04] inline-flex items-center gap-1.5 shrink-0"
-              >
-                <I.Copy size={12} />
-                {t('copy')}
-              </button>
-            </div>
-            <p className="text-[11px] text-zinc-500 mt-1">{t('webhook_url_hint')}</p>
-          </div>
-
-          <div className="flex flex-wrap gap-2 pt-2 border-t hairline">
-            <Btn type="submit" variant="primary" disabled={saving}>
-              {saving ? t('saving') : t('save')}
-            </Btn>
-            <Btn
+        <div>
+          <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
+            {t('webhook_url_label')}
+          </label>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              readOnly
+              value={gateway.webhookEndpointUrl}
+              className="flex-1 h-9 rounded-md border hairline bg-[#0a0a0c] text-zinc-300 px-3 text-[11.5px] font-mono outline-none"
+            />
+            <button
               type="button"
-              variant="outline"
-              onClick={() => void handleRegisterWebhook()}
-              disabled={registering || !settings?.active}
+              onClick={() => {
+                void navigator.clipboard.writeText(gateway.webhookEndpointUrl);
+                onInfo(t('copied'));
+              }}
+              className="h-9 px-3 rounded-md border hairline text-[12px] text-zinc-200 hover:bg-white/[.04] inline-flex items-center gap-1.5 shrink-0"
             >
-              {registering ? t('registering') : t('register_webhook')}
-            </Btn>
+              <I.Copy size={12} />
+              {t('copy')}
+            </button>
           </div>
+          <p className="text-[11px] text-zinc-500 mt-1">{t('webhook_url_hint')}</p>
+        </div>
 
-          {settings?.webhookId && (
-            <div className="text-[11px] text-zinc-500 font-mono pt-1">
-              {t('current_webhook_id', { id: settings.webhookId })}
-            </div>
-          )}
-          {settings?.updatedAt && (
-            <div className="text-[11px] text-zinc-600 font-mono">
-              {t('last_update', {
-                date: new Date(settings.updatedAt).toLocaleString(),
-                user: settings.updatedBy ?? '—',
-              })}
-            </div>
-          )}
-        </form>
-      </Card>
-    </>
+        <div className="flex flex-wrap gap-2 pt-2 border-t hairline">
+          <Btn type="submit" variant="primary" disabled={saving}>
+            {saving ? t('saving') : t('save')}
+          </Btn>
+          <Btn
+            type="button"
+            variant="outline"
+            onClick={() => void handleRegisterWebhook()}
+            disabled={registering || !active}
+          >
+            {registering ? t('registering') : t('register_webhook')}
+          </Btn>
+        </div>
+
+        {gateway.webhookId && (
+          <div className="text-[11px] text-zinc-500 font-mono pt-1">
+            {t('current_webhook_id', { id: gateway.webhookId })}
+          </div>
+        )}
+        {gateway.updatedAt && (
+          <div className="text-[11px] text-zinc-600 font-mono">
+            {t('last_update', {
+              date: new Date(gateway.updatedAt).toLocaleString(),
+              user: gateway.updatedBy ?? '—',
+            })}
+          </div>
+        )}
+      </form>
+    </Card>
+  );
+}
+
+// Card de configuração global de trial (não pertence a nenhum gateway).
+function TrialCard({
+  trialEnabled: initialEnabled,
+  trialDays: initialDays,
+  onSaved,
+  onError,
+  clearMessages,
+}: {
+  trialEnabled: boolean;
+  trialDays: number;
+  onSaved: (r: BillingSettingsResponse) => void;
+  onError: (msg: string) => void;
+  clearMessages: () => void;
+}) {
+  const { t } = useTranslation('admin', { keyPrefix: 'billing' });
+  const [trialEnabled, setTrialEnabled] = useState(initialEnabled);
+  const [trialDays, setTrialDays] = useState(initialDays);
+  const [saving, setSaving] = useState(false);
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    clearMessages();
+    try {
+      onSaved(await api.adminUpdateBillingTrial({ trialEnabled, trialDays }));
+    } catch (err) {
+      onError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Card className="p-4 sm:p-5 mt-4">
+      <form onSubmit={handleSave} className="space-y-3">
+        <div className="text-[13px] font-medium text-zinc-200">
+          {t('trial_section_title', { defaultValue: 'Trial Pro (pós-signup)' })}
+        </div>
+        <label className="flex items-center gap-3 text-[13px] text-zinc-200 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={trialEnabled}
+            onChange={(e) => setTrialEnabled(e.target.checked)}
+            className="w-4 h-4 accent-amber-500"
+          />
+          <span className="flex-1">
+            <div>{t('trial_enabled_label')}</div>
+            <div className="text-[11.5px] text-zinc-500">{t('trial_enabled_hint')}</div>
+          </span>
+        </label>
+        <div className={trialEnabled ? '' : 'opacity-50 pointer-events-none'}>
+          <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
+            {t('trial_days_label')}
+          </label>
+          <input
+            type="number"
+            min={1}
+            max={90}
+            value={trialDays}
+            onChange={(e) => setTrialDays(Math.max(1, Math.min(90, Number(e.target.value) || 1)))}
+            className="w-28 h-9 rounded-md border hairline bg-[#070709] text-zinc-100 px-3 text-[12.5px] font-mono outline-none focus:ring-1 focus:ring-amber-500/40"
+          />
+          <p className="text-[11px] text-zinc-500 mt-1">{t('trial_days_hint')}</p>
+        </div>
+        <Btn type="submit" variant="primary" disabled={saving}>
+          {saving ? t('saving') : t('save')}
+        </Btn>
+      </form>
+    </Card>
   );
 }
 

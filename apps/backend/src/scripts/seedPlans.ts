@@ -143,6 +143,30 @@ export async function ensureBillingCatalog() {
     }),
   ]);
 
+  // BillingSettings por-gateway + row global de trial. Migra os campos de
+  // trial da row legada (abacatepay, ex-singleton) pro "_global" na 1ª
+  // execução — sem sobrescrever config já existente.
+  {
+    const abacateRow = await prisma.billingSettings.findUnique({ where: { provider: 'abacatepay' } });
+    if (!abacateRow) {
+      await prisma.billingSettings.create({ data: { provider: 'abacatepay' } });
+    }
+    const stripeRow = await prisma.billingSettings.findUnique({ where: { provider: 'stripe' } });
+    if (!stripeRow) {
+      await prisma.billingSettings.create({ data: { provider: 'stripe' } });
+    }
+    const globalRow = await prisma.billingSettings.findUnique({ where: { provider: '_global'} });
+    if (!globalRow) {
+      await prisma.billingSettings.create({
+        data: {
+          provider: '_global',
+          trialEnabled: abacateRow?.trialEnabled ?? false,
+          trialDays: abacateRow?.trialDays ?? 14,
+        },
+      });
+    }
+  }
+
   // DDBR (workspace 1) entra como founder lifetime na primeira execução.
   // upsert por workspaceId garante idempotência — reruns não duplicam.
   const ddbr = await prisma.workspace.findUnique({ where: { id: 1 } });

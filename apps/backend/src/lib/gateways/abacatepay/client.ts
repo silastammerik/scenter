@@ -15,6 +15,7 @@
  */
 
 import { prisma } from '@/lib/prisma';
+import { BillingNotConfigured, GatewayApiError } from '../errors';
 import type {
   AbacateCheckout,
   AbacateCustomer,
@@ -34,21 +35,17 @@ import type {
 const BASE_URL = 'https://api.abacatepay.com/v2';
 const DEFAULT_TIMEOUT_MS = 15_000;
 
-export class BillingNotConfigured extends Error {
-  constructor(reason: string = 'billing settings inactive or missing apiKey') {
-    super(reason);
-    this.name = 'BillingNotConfigured';
-  }
-}
+// Erros agora vivem em `../errors` (neutros, compartilhados). Re-exporta
+// `BillingNotConfigured` pra não quebrar imports legados que puxavam daqui.
+// `AbacateApiError` vira subclasse de `GatewayApiError` — preserva o
+// `instanceof AbacateApiError` existente enquanto o caminho genérico
+// captura `GatewayApiError`.
+export { BillingNotConfigured };
 
-export class AbacateApiError extends Error {
-  status: number;
-  payload: unknown;
+export class AbacateApiError extends GatewayApiError {
   constructor(status: number, message: string, payload?: unknown) {
-    super(message);
+    super(status, message, payload);
     this.name = 'AbacateApiError';
-    this.status = status;
-    this.payload = payload;
   }
 }
 
@@ -61,7 +58,7 @@ interface BillingConfig {
 }
 
 async function loadConfig(): Promise<BillingConfig> {
-  const row = await prisma.billingSettings.findUnique({ where: { id: 1 } });
+  const row = await prisma.billingSettings.findUnique({ where: { provider: 'abacatepay' } });
   if (!row || !row.active || !row.apiKey) {
     throw new BillingNotConfigured();
   }
@@ -237,7 +234,7 @@ export const abacate = {
  */
 export async function getWebhookSecret(): Promise<string | null> {
   const row = await prisma.billingSettings.findUnique({
-    where: { id: 1 },
+    where: { provider: 'abacatepay' },
     select: { webhookSecret: true, active: true },
   });
   if (!row || !row.active) return null;

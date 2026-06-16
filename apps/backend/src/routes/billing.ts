@@ -14,7 +14,10 @@ import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/middlewares/requireAuth';
 import { getEntitlements, invalidate as invalidateEntitlements } from '@/lib/entitlements';
-import { abacate, BillingNotConfigured, AbacateApiError } from '@/lib/abacatepay/client';
+import { BillingNotConfigured, GatewayApiError } from '@/lib/gateways/errors';
+import { getTrialSettings } from '@/lib/gateways/settings';
+import { getGateway, providerForCurrency } from '@/lib/gateways/registry';
+import type { GatewayProvider, SupportedCurrency } from '@/lib/gateways/types';
 import { ValidationError, HttpError } from '@/lib/errors';
 import { buildInvoicePdf, loadInvoicePdfData } from '@/lib/invoicePdf';
 import type { CheckoutSubscriptionResponse, InvoiceDTO, InvoiceListResponse } from '@repo/types';
@@ -27,6 +30,7 @@ router.get('/plans', async (_req: Request, res: Response, next: NextFunction) =>
     const plans = await prisma.plan.findMany({
       where: { active: true, publiclyListed: true },
       orderBy: { monthlyPriceCents: 'asc' },
+      include: { prices: { where: { currency: 'USD' }, select: { amountCents: true } } },
     });
     res.json(
       plans.map((p) => ({
@@ -35,6 +39,7 @@ router.get('/plans', async (_req: Request, res: Response, next: NextFunction) =>
         maxServers: p.maxServers,
         features: p.features,
         monthlyPriceCents: p.monthlyPriceCents,
+        usdPriceCents: p.prices[0]?.amountCents ?? null,
         publiclyListed: p.publiclyListed,
       })),
     );
@@ -70,21 +75,21 @@ router.get('/addons', async (_req: Request, res: Response, next: NextFunction) =
 router.get('/me', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const wid = req.user!.wid;
-    const [sub, ent, serverCount, billingSettings] = await Promise.all([
+    const [sub, ent, serverCount, trialSettings] = await Promise.all([
       prisma.workspaceSubscription.findUnique({
         where: { workspaceId: wid },
         include: { plan: true },
       }),
       getEntitlements(wid),
       prisma.server.count({ where: { workspaceId: wid } }),
-      prisma.billingSettings.findUnique({ where: { id: 1 } }),
+      getTrialSettings(),
     ]);
 
     // Oferta de trial Pro: disponível só se o admin habilitou, o workspace
     // nunca usou trial, está no Free e não é lifetime. `ent.plan.code` já
     // reflete soft-downgrade (trial expirado → free).
-    const trialEnabled = billingSettings?.trialEnabled ?? false;
-    const trialDays = billingSettings?.trialDays ?? 14;
+    const trialEnabled = trialSettings.trialEnabled;
+    const trialDays = trialSettings.trialDays;
     const trialAvailable =
       trialEnabled &&
       !sub?.trialUsedAt &&
@@ -119,41 +124,68 @@ const checkoutSubSchema = z.object({
   planCode: z.string().trim().min(2).max(40),
   methods: z.array(z.enum(['PIX', 'CARD'])).min(1).max(2).optional(),
   returnUrl: z.string().url().optional(),
+  /** Moeda do checkout. BRL → AbacatePay; USD → Stripe. Default BRL. */
+  currency: z.enum(['BRL', 'USD']).optional(),
 });
 
+/** Detecta refs órfãs no gateway (rotação de chave, deleção manual). */
+function isStaleRefError(provider: GatewayProvider, err: unknown): boolean {
+  if (!(err instanceof GatewayApiError)) return false;
+  if (provider === 'stripe') return err.status === 404;
+  // AbacatePay: mensagem "no product/customer found".
+  const msg = err.message.toLowerCase();
+  return (
+    /\bno\s+(products?|customers?)\s+found\b/.test(msg) ||
+    /\b(products?|customers?)\s+not\s+found\b/.test(msg)
+  );
+}
+
 /**
- * Cria checkout de assinatura. Modelo "sCenter owns the ledger":
+ * Cria checkout de assinatura recorrente, roteando o gateway por moeda
+ * (BRL → AbacatePay; USD → Stripe). Modelo payment-first:
  *
  *   1. Valida plano + permissões (não-lifetime).
- *   2. Garante customer + produto na gateway (cache idempotente).
- *   3. Cria `Invoice` LOCAL pra esse período (status=draft → open).
- *   4. Cria Checkout ONE-OFF na gateway pelo valor da Invoice
- *      (`externalId = inv.publicId` pra match no webhook).
- *   5. Persiste `gatewayChargeId` + `gatewayCheckoutUrl` na Invoice.
- *   6. Atualiza `pendingPlanId` no subscription pra UI rastrear.
- *   7. Devolve a URL pra redirecionar o usuário.
- *
- * O webhook `checkout.completed` chega depois e marca Invoice paga,
- * promove planId e estende `currentPeriodEnd`. A gateway NÃO mais
- * gerencia recorrência — o sCenter agenda a próxima Invoice via cron.
+ *   2. Resolve gateway pela moeda; descobre o valor na moeda escolhida.
+ *   3. Garante customer + preço no gateway (cache idempotente por gateway).
+ *   4. Cria a assinatura/checkout hospedado no gateway.
+ *   5. Marca `pendingPlanId` + ref pendente do gateway (o plano só é
+ *      promovido quando o webhook confirmar o pagamento).
+ *   6. Devolve a URL pra redirecionar o usuário.
  */
 router.post(
   '/checkout/subscription',
   requireAuth,
   async (req: Request, res: Response, next: NextFunction) => {
+    let provider: GatewayProvider = 'abacatepay';
     try {
       const parsed = checkoutSubSchema.safeParse(req.body);
       if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
       const { planCode, methods, returnUrl } = parsed.data;
+      const currency: SupportedCurrency = parsed.data.currency ?? 'BRL';
+      provider = providerForCurrency(currency);
+      const gateway = getGateway(provider);
 
       const wid = req.user!.wid;
       const uid = req.user!.uid;
 
       const plan = await prisma.plan.findUnique({ where: { code: planCode } });
       if (!plan || !plan.active) throw new ValidationError('plano não disponível');
-      if (plan.monthlyPriceCents <= 0) {
-        throw new ValidationError('plano gratuito não precisa de checkout');
+
+      // Valor na moeda escolhida: BRL usa o campo legado do plano; demais
+      // moedas vêm de PlanPrice.
+      let amountCents = plan.monthlyPriceCents;
+      let planPrice: { id: number; gatewayPriceId: string | null } | null = null;
+      if (currency !== 'BRL') {
+        const pp = await prisma.planPrice.findUnique({
+          where: { planId_currency: { planId: plan.id, currency } },
+        });
+        if (!pp || pp.amountCents <= 0) {
+          throw new ValidationError(`plano sem preço configurado em ${currency}`);
+        }
+        amountCents = pp.amountCents;
+        planPrice = { id: pp.id, gatewayPriceId: pp.gatewayPriceId };
       }
+      if (amountCents <= 0) throw new ValidationError('plano gratuito não precisa de checkout');
 
       const user = await prisma.user.findUnique({
         where: { id: uid },
@@ -161,151 +193,106 @@ router.post(
       });
       if (!user) throw new HttpError(401, 'usuário não encontrado');
 
-      const workspace = await prisma.workspace.findUnique({
-        where: { id: wid },
-        select: { id: true, name: true },
-      });
-      if (!workspace) throw new HttpError(404, 'workspace não encontrado');
-
-      // 1. Customer no gateway — reusa se já existe.
-      let sub = await prisma.workspaceSubscription.findUnique({
-        where: { workspaceId: wid },
-      });
-      // Guard-rail: workspace com lifetime (founder, early-bird) nunca
-      // deve passar por checkout — significa que algum upgrade gratuito
-      // foi concedido e cobrar de novo seria um erro de UX/comercial.
-      // O front esconde o botão; este check é a defesa do servidor.
+      let sub = await prisma.workspaceSubscription.findUnique({ where: { workspaceId: wid } });
+      // Guard-rail: lifetime nunca passa por checkout (defesa de servidor;
+      // o front já esconde o botão).
       if (sub?.lifetime) {
-        throw new HttpError(
-          409,
-          'seu workspace já tem assinatura lifetime — checkout não é necessário',
-        );
+        throw new HttpError(409, 'seu workspace já tem assinatura lifetime — checkout não é necessário');
       }
-      // Helpers locais — encapsulam o "ensure" idempotente de customer
-      // e produto. Quando uma ref cacheada vira inválida (rotação de
-      // apiKey, mudança dev/live, deleção manual no painel), o catch
-      // do passo 3 invalida e chama de novo.
+
+      // Colunas de cache do customer por gateway.
+      const cachedCustomerId = provider === 'stripe' ? sub?.stripeCustomerId : sub?.abacateCustomerId;
+
+      const persistCustomerId = async (id: string): Promise<void> => {
+        if (!sub) return;
+        await prisma.workspaceSubscription.update({
+          where: { id: sub.id },
+          data: provider === 'stripe' ? { stripeCustomerId: id } : { abacateCustomerId: id },
+        });
+      };
+      const persistPriceId = async (id: string): Promise<void> => {
+        if (currency === 'BRL') {
+          await prisma.plan.update({ where: { id: plan.id }, data: { abacateProductId: id } });
+        } else if (planPrice) {
+          await prisma.planPrice.update({ where: { id: planPrice.id }, data: { gatewayPriceId: id } });
+        }
+      };
+
       const ensureCustomer = async (force = false): Promise<string> => {
-        if (!force && sub?.abacateCustomerId) return sub.abacateCustomerId;
-        const c = await abacate.customers.create({
+        if (!force && cachedCustomerId) return cachedCustomerId;
+        const id = await gateway.ensureCustomer({
+          workspaceId: wid,
           email: user.email,
           name: user.name,
-          metadata: { workspaceId: String(wid) },
         });
-        return c.id;
+        await persistCustomerId(id);
+        return id;
       };
-      const ensureProduct = async (force = false): Promise<string> => {
-        if (!force && plan.abacateProductId) return plan.abacateProductId;
-        const p = await abacate.products.create({
-          externalId: `plan-${plan.code}-${Date.now()}`, // suffix evita colisão se já existir um com mesmo externalId
-          name: plan.name,
-          price: plan.monthlyPriceCents,
-          currency: 'BRL',
-          cycle: 'MONTHLY',
+      const cachedPriceId = currency === 'BRL' ? plan.abacateProductId : planPrice?.gatewayPriceId ?? null;
+      const ensurePrice = async (force = false): Promise<string> => {
+        if (!force && cachedPriceId) return cachedPriceId;
+        const id = await gateway.ensurePrice({
+          planId: plan.id,
+          planCode: plan.code,
+          planName: plan.name,
+          amountCents,
+          currency,
         });
-        await prisma.plan.update({
-          where: { id: plan.id },
-          data: { abacateProductId: p.id },
-        });
-        return p.id;
+        await persistPriceId(id);
+        return id;
       };
 
-      let customerId = await ensureCustomer();
-      let productId = await ensureProduct();
-
-      // 3. Garante WorkspaceSubscription (cria com Free quando não há).
-      //    Necessária pra atrelar a Invoice.
+      // Garante WorkspaceSubscription (cria com Free quando não há) ANTES
+      // de persistir refs.
       if (!sub) {
         const freePlan = await prisma.plan.findUnique({ where: { code: 'free' } });
         if (!freePlan) throw new HttpError(500, 'catálogo de planos não inicializado');
         sub = await prisma.workspaceSubscription.create({
-          data: {
-            workspaceId: wid,
-            planId: freePlan.id,
-            status: 'active',
-            abacateCustomerId: customerId,
-          },
-        });
-      } else if (sub.abacateCustomerId !== customerId) {
-        await prisma.workspaceSubscription.update({
-          where: { id: sub.id },
-          data: { abacateCustomerId: customerId },
+          data: { workspaceId: wid, planId: freePlan.id, status: 'active' },
         });
       }
 
-      // 4. Cria a ASSINATURA recorrente no gateway. O produto tem
-      //    `cycle=MONTHLY`, então o AbacatePay cobra o cartão 1x/mês
-      //    automaticamente após o cliente tokenizar no checkout
-      //    hospedado. NÃO pré-criamos Invoice — o ledger é alimentado
-      //    pelos webhooks (subscription.completed / subscription.renewed).
-      //    `externalId="ws-<id>"` casa com `findSubscriptionForEvent`.
-      const createSubscription = () =>
-        abacate.subscriptions.create({
-          items: [{ id: productId, quantity: 1 }],
-          customerId,
-          methods: methods ?? ['CARD'],
-          returnUrl,
-          externalId: `ws-${wid}`,
-          metadata: {
-            workspaceId: String(wid),
-            planCode: plan.code,
-          },
-        });
+      let customerId = await ensureCustomer();
+      let priceId = await ensurePrice();
 
-      // Self-healing iterativo: após rotação de apiKey/troca de conta
-      // tanto produto QUANTO customer ficam órfãos. Curamos a ref nomeada
-      // no erro e re-tentamos, até 2 ciclos (produto + customer). Sem o
-      // loop, o 1º heal conserta o produto e o customer stale derruba num 502.
+      // Self-healing: refs órfãs (rotação de chave/deleção manual) → limpa
+      // o cache e re-tenta até 2 ciclos.
       let created;
       const MAX_HEALS = 2;
       for (let attempt = 0; ; attempt++) {
         try {
-          created = await createSubscription();
+          created = await gateway.createSubscriptionCheckout({
+            workspaceId: wid,
+            planCode: plan.code,
+            customerId,
+            priceId,
+            methods,
+            returnUrl,
+          });
           break;
         } catch (e) {
-          if (!(e instanceof AbacateApiError)) throw e;
-          const msg = e.message.toLowerCase();
-          const productStale =
-            /\bno\s+products?\s+found\b/.test(msg) ||
-            /\bproducts?\s+not\s+found\b/.test(msg);
-          const customerStale =
-            /\bno\s+customers?\s+found\b/.test(msg) ||
-            /\bcustomers?\s+not\s+found\b/.test(msg);
-          if ((!productStale && !customerStale) || attempt >= MAX_HEALS) throw e;
-          console.warn(
-            '[billing.checkout] stale gateway ref detected, refreshing:',
-            productStale ? 'product' : '',
-            customerStale ? 'customer' : '',
-          );
-          if (productStale) {
-            await prisma.plan.update({ where: { id: plan.id }, data: { abacateProductId: null } });
-            productId = await ensureProduct(true);
-          }
-          if (customerStale) {
-            await prisma.workspaceSubscription.update({
-              where: { id: sub.id },
-              data: { abacateCustomerId: null },
-            });
-            customerId = await ensureCustomer(true);
-          }
+          if (!isStaleRefError(provider, e) || attempt >= MAX_HEALS) throw e;
+          console.warn(`[billing.checkout] stale ref no ${provider}, recriando customer+price`);
+          customerId = await ensureCustomer(true);
+          priceId = await ensurePrice(true);
         }
       }
 
-      // 5. Marca a assinatura em curso (payment-first). A promoção do
-      //    plano + criação da Invoice acontecem no webhook
-      //    `subscription.completed`. `pendingAbacateSubscriptionId` é o
-      //    que o webhook usa pra casar o evento com este workspace.
+      // Marca a assinatura em curso (payment-first). A promoção do plano +
+      // Invoice acontecem no webhook.
       await prisma.workspaceSubscription.update({
         where: { id: sub.id },
         data: {
           pendingPlanId: plan.id,
-          pendingAbacateSubscriptionId: created.id,
+          ...(provider === 'stripe'
+            ? { pendingStripeSubscriptionId: created.gatewaySubscriptionId }
+            : { pendingAbacateSubscriptionId: created.gatewaySubscriptionId }),
         },
       });
 
       const out: CheckoutSubscriptionResponse = {
         url: created.url,
-        subscriptionId: created.id,
+        subscriptionId: created.gatewaySubscriptionId,
       };
       res.json(out);
     } catch (err) {
@@ -313,11 +300,9 @@ router.post(
         next(new HttpError(503, 'gateway de pagamento não configurado'));
         return;
       }
-      if (err instanceof AbacateApiError) {
-        // Loga payload completo do gateway pra debug — sem isso 502 vira
-        // black box e a gente perde tempo reproduzindo a request manualmente.
+      if (err instanceof GatewayApiError) {
         console.error(
-          '[billing.checkout] AbacateApiError',
+          `[billing.checkout] GatewayApiError (${provider})`,
           err.status,
           err.message,
           JSON.stringify(err.payload),
@@ -331,9 +316,9 @@ router.post(
 );
 
 /**
- * Cancela a assinatura ativa no gateway. Webhook
- * `subscription.cancelled` vai confirmar a mudança no nosso lado, mas
- * já marcamos `cancelAtPeriodEnd=true` localmente pra UI refletir.
+ * Cancela a assinatura ativa no gateway que a rege (`activeProvider`). O
+ * webhook de cancelamento confirma depois, mas já marcamos
+ * `cancelAtPeriodEnd=true` localmente pra UI refletir.
  */
 router.post(
   '/checkout/cancel',
@@ -344,16 +329,18 @@ router.post(
       const sub = await prisma.workspaceSubscription.findUnique({
         where: { workspaceId: wid },
       });
-      if (!sub || !sub.abacateSubscriptionId) {
+      const provider: GatewayProvider = sub?.activeProvider === 'stripe' ? 'stripe' : 'abacatepay';
+      const activeId = provider === 'stripe' ? sub?.stripeSubscriptionId : sub?.abacateSubscriptionId;
+      if (!sub || !activeId) {
         throw new ValidationError('nenhuma assinatura ativa');
       }
       try {
-        await abacate.subscriptions.cancel(sub.abacateSubscriptionId);
+        await getGateway(provider).cancelSubscription(activeId);
       } catch (err) {
         if (err instanceof BillingNotConfigured) {
           throw new HttpError(503, 'gateway de pagamento não configurado');
         }
-        if (err instanceof AbacateApiError) {
+        if (err instanceof GatewayApiError) {
           throw new HttpError(502, `gateway: ${err.message}`);
         }
         throw err;
@@ -384,13 +371,13 @@ router.post('/trial/start', requireAuth, async (req: Request, res: Response, nex
   try {
     const wid = req.user!.wid;
     const [settings, sub, proPlan, freePlan] = await Promise.all([
-      prisma.billingSettings.findUnique({ where: { id: 1 } }),
+      getTrialSettings(),
       prisma.workspaceSubscription.findUnique({ where: { workspaceId: wid }, include: { plan: true } }),
       prisma.plan.findUnique({ where: { code: 'pro' } }),
       prisma.plan.findUnique({ where: { code: 'free' } }),
     ]);
 
-    if (!settings?.trialEnabled) {
+    if (!settings.trialEnabled) {
       throw new ValidationError('trial Pro indisponível no momento');
     }
     if (!proPlan || !freePlan) {

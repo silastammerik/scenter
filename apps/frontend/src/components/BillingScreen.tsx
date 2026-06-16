@@ -12,10 +12,25 @@
  */
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { AddonDTO, BillingMeResponse, PlanDTO } from '@repo/types';
 import { api } from '@/lib/api';
 
+type Currency = 'BRL' | 'USD';
+
+/** Moeda de cobrança pela locale: pt → BRL (AbacatePay); demais → USD (Stripe). */
+function currencyForLocale(lang: string | undefined): Currency {
+  return (lang ?? 'pt').toLowerCase().startsWith('pt') ? 'BRL' : 'USD';
+}
+
+/** Preço do plano na moeda escolhida (centavos). null = sem preço naquela moeda. */
+function planPriceCents(p: PlanDTO, currency: Currency): number | null {
+  return currency === 'BRL' ? p.monthlyPriceCents : p.usdPriceCents;
+}
+
 export function BillingScreen() {
+  const { i18n } = useTranslation();
+  const currency = currencyForLocale(i18n.language);
   const [me, setMe] = useState<BillingMeResponse | null>(null);
   const [plans, setPlans] = useState<PlanDTO[]>([]);
   const [addons, setAddons] = useState<AddonDTO[]>([]);
@@ -168,15 +183,17 @@ export function BillingScreen() {
                 </div>
 
                 <div className="mt-3">
-                  {p.monthlyPriceCents > 0 ? (
+                  {p.monthlyPriceCents <= 0 ? (
+                    <div className="text-[28px] font-medium tracking-tight">Grátis</div>
+                  ) : planPriceCents(p, currency) != null ? (
                     <div className="flex items-baseline gap-1">
                       <span className="text-[28px] font-medium tracking-tight">
-                        {formatBRL(p.monthlyPriceCents)}
+                        {formatMoney(planPriceCents(p, currency)!, currency)}
                       </span>
                       <span className="text-[12px] text-zinc-500 font-mono">/mês</span>
                     </div>
                   ) : (
-                    <div className="text-[28px] font-medium tracking-tight">Grátis</div>
+                    <div className="text-[14px] text-zinc-500 font-mono">indisponível em {currency}</div>
                   )}
                 </div>
                 <div className="text-[12px] text-zinc-500 mt-1 font-mono">
@@ -186,7 +203,7 @@ export function BillingScreen() {
                 </div>
 
                 <div className="mt-auto pt-5">
-                  <PlanCTA plan={p} me={me} isCurrent={isCurrent} />
+                  <PlanCTA plan={p} me={me} isCurrent={isCurrent} currency={currency} />
                 </div>
               </div>
             );
@@ -277,10 +294,12 @@ function PlanCTA({
   plan: p,
   me,
   isCurrent,
+  currency,
 }: {
   plan: PlanDTO;
   me: BillingMeResponse;
   isCurrent: boolean;
+  currency: Currency;
 }) {
   const isFree = p.monthlyPriceCents <= 0;
   const isLifetime = !!me.subscription?.lifetime;
@@ -309,6 +328,10 @@ function PlanCTA({
   if (isCurrent && !needsCheckout) {
     return <DisabledCTA>plano atual</DisabledCTA>;
   }
+  // Plano pago sem preço na moeda atual → não dá pra cobrar nesse gateway.
+  if (planPriceCents(p, currency) == null) {
+    return <DisabledCTA title={`plano sem preço em ${currency}`}>indisponível em {currency}</DisabledCTA>;
+  }
 
   const label = needsCheckout
     ? subStatus === 'trialing'
@@ -322,11 +345,11 @@ function PlanCTA({
     return (
       <div className="space-y-2">
         <TrialButton days={me.trial.days} />
-        <SubscribeButton planCode={p.code} planName={p.name} label={label} />
+        <SubscribeButton planCode={p.code} planName={p.name} label={label} currency={currency} />
       </div>
     );
   }
-  return <SubscribeButton planCode={p.code} planName={p.name} label={label} />;
+  return <SubscribeButton planCode={p.code} planName={p.name} label={label} currency={currency} />;
 }
 
 /**
@@ -407,6 +430,11 @@ function formatBRL(cents: number): string {
   return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
 
+function formatMoney(cents: number, currency: Currency): string {
+  const locale = currency === 'BRL' ? 'pt-BR' : 'en-US';
+  return (cents / 100).toLocaleString(locale, { style: 'currency', currency });
+}
+
 function daysUntil(iso: string): number {
   const ms = new Date(iso).getTime() - Date.now();
   return Math.ceil(ms / (1000 * 60 * 60 * 24));
@@ -481,10 +509,12 @@ function SubscribeButton({
   planCode,
   planName,
   label,
+  currency,
 }: {
   planCode: string;
   planName: string;
   label?: string;
+  currency: Currency;
 }) {
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -495,14 +525,14 @@ function SubscribeButton({
     try {
       const r = await api.billingCheckoutSubscription({
         planCode,
+        currency,
         // PIX em assinatura recorrente exige "PIX Automático" aprovado no
         // Banco Central — feature opt-in da conta AbacatePay. Enquanto
-        // não estiver liberada, só CARD funciona. (PIX one-shot continua
-        // disponível no fluxo de addons, que usa /transparents/create.)
+        // não estiver liberada, só CARD funciona. (Stripe ignora `methods`.)
         methods: ['CARD'],
         returnUrl: `${window.location.origin}/billing`,
       });
-      // Redireciona pra o checkout hospedado do AbacatePay.
+      // Redireciona pro checkout hospedado do gateway (AbacatePay/Stripe).
       window.location.href = r.url;
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));

@@ -118,7 +118,9 @@
       "save": "Guardar",
       "cancel": "Cancelar",
       "saving": "guardando…"
-    }
+    },
+    "price_usd": "Precio (USD)",
+    "price_usd_help": "Cobrado vía Stripe. Vacío = sin opción en USD."
   },
   "billing": {
     "title": "Pasarela de pago",
@@ -193,6 +195,12 @@
       "field_workspace": "Workspace",
       "field_request_body": "Request",
       "field_response_body": "Response"
-    }
+    },
+    "stripe_secret_key_label": "Clave secreta (sk_...)",
+    "stripe_publishable_key_label": "Clave publicable (pk_...)",
+    "stripe_publishable_key_hint": "Clave pública de Stripe — puede exponerse en el front.",
+    "stripe_webhook_secret_label": "Webhook signing secret (whsec_...)",
+    "stripe_webhook_secret_hint": "Se completa automáticamente al registrar el webhook (botón abajo).",
+    "trial_section_title": "Prueba Pro (post-registro)"
   }
 }

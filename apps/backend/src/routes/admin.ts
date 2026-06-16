@@ -1383,6 +1383,7 @@ function toPlanDTO(
     updatedAt: Date;
   },
   subscriberCount: number,
+  usdPriceCents: number | null = null,
 ): AdminPlanDTO {
   return {
     id: p.id,
@@ -1391,6 +1392,7 @@ function toPlanDTO(
     maxServers: p.maxServers,
     features: p.features,
     monthlyPriceCents: p.monthlyPriceCents,
+    usdPriceCents,
     publiclyListed: p.publiclyListed,
     active: p.active,
     createdAt: p.createdAt.toISOString(),
@@ -1400,13 +1402,47 @@ function toPlanDTO(
   };
 }
 
+/** Upsert do preço USD (PlanPrice). amount<=0 remove. Zera o
+ *  gatewayPriceId quando o valor muda (Stripe Price é imutável → recria). */
+async function setUsdPrice(planId: number, amountCents: number): Promise<void> {
+  if (amountCents <= 0) {
+    await prisma.planPrice.deleteMany({ where: { planId, currency: 'USD' } });
+    return;
+  }
+  const existing = await prisma.planPrice.findUnique({
+    where: { planId_currency: { planId, currency: 'USD' } },
+  });
+  await prisma.planPrice.upsert({
+    where: { planId_currency: { planId, currency: 'USD' } },
+    create: { planId, currency: 'USD', amountCents, gatewayProvider: 'stripe' },
+    update: {
+      amountCents,
+      // valor mudou → ref antiga do Stripe fica obsoleta.
+      ...(existing && existing.amountCents !== amountCents ? { gatewayPriceId: null } : {}),
+    },
+  });
+}
+
+async function usdPriceOf(planId: number): Promise<number | null> {
+  const pp = await prisma.planPrice.findUnique({
+    where: { planId_currency: { planId, currency: 'USD' } },
+    select: { amountCents: true },
+  });
+  return pp?.amountCents ?? null;
+}
+
 router.get('/plans', async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const rows = await prisma.plan.findMany({
       orderBy: { monthlyPriceCents: 'asc' },
-      include: { _count: { select: { subscriptions: true } } },
+      include: {
+        _count: { select: { subscriptions: true } },
+        prices: { where: { currency: 'USD' }, select: { amountCents: true } },
+      },
     });
-    const plans = rows.map((p) => toPlanDTO(p, p._count.subscriptions));
+    const plans = rows.map((p) =>
+      toPlanDTO(p, p._count.subscriptions, p.prices[0]?.amountCents ?? null),
+    );
     const features: FeatureCatalogEntry[] = FEATURE_CATALOG.map((f) => ({ ...f }));
     const response: AdminPlansResponse = { plans, features };
     res.json(response);
@@ -1436,6 +1472,7 @@ const planCreateSchema = z.object({
   maxServers: z.number().int().nonnegative().max(100000).nullable(),
   features: featuresSchema,
   monthlyPriceCents: z.number().int().nonnegative().max(10_000_000),
+  usdPriceCents: z.number().int().nonnegative().max(10_000_000).optional(),
   publiclyListed: z.boolean().optional(),
   active: z.boolean().optional(),
 });
@@ -1458,7 +1495,10 @@ router.post('/plans', async (req: Request, res: Response, next: NextFunction) =>
         active: parsed.data.active ?? true,
       },
     });
-    res.status(201).json(toPlanDTO(created, 0));
+    if (parsed.data.usdPriceCents !== undefined) {
+      await setUsdPrice(created.id, parsed.data.usdPriceCents);
+    }
+    res.status(201).json(toPlanDTO(created, 0, await usdPriceOf(created.id)));
   } catch (err) {
     next(err);
   }
@@ -1469,6 +1509,7 @@ const planPatchSchema = z.object({
   maxServers: z.number().int().nonnegative().max(100000).nullable().optional(),
   features: featuresSchema.optional(),
   monthlyPriceCents: z.number().int().nonnegative().max(10_000_000).optional(),
+  usdPriceCents: z.number().int().nonnegative().max(10_000_000).optional(),
   publiclyListed: z.boolean().optional(),
   active: z.boolean().optional(),
 });
@@ -1488,8 +1529,11 @@ router.patch('/plans/:id', async (req: Request, res: Response, next: NextFunctio
     if (CORE_PLAN_CODES.has(existing.code) && parsed.data.active === false) {
       throw new ValidationError(`plano core "${existing.code}" não pode ser inativado`);
     }
-    const updated = await prisma.plan.update({ where: { id }, data: parsed.data });
-    res.json(toPlanDTO(updated, existing._count.subscriptions));
+    // usdPriceCents não é coluna de Plan — vai pra PlanPrice.
+    const { usdPriceCents, ...planData } = parsed.data;
+    const updated = await prisma.plan.update({ where: { id }, data: planData });
+    if (usdPriceCents !== undefined) await setUsdPrice(id, usdPriceCents);
+    res.json(toPlanDTO(updated, existing._count.subscriptions, await usdPriceOf(id)));
   } catch (err) {
     next(err);
   }
@@ -1521,18 +1565,22 @@ router.delete('/plans/:id', async (req: Request, res: Response, next: NextFuncti
 
 // ── Billing settings (admin) ────────────────────────────────────────
 //
-// Configuração do gateway AbacatePay — singleton. Os campos sensíveis
-// (`apiKey`, `webhookSecret`) são mascarados como `***` no GET; o PUT
-// só sobrescreve quando o valor enviado é diferente de `***` (UI manda
-// `***` quando não quer mexer, ou o valor novo quando o admin digitou).
-import { abacate, BillingNotConfigured, AbacateApiError } from '@/lib/abacatepay/client';
+// Configuração dos gateways de pagamento (AbacatePay + Stripe), uma row
+// por provider, + configs globais de trial (row "_global"). Campos
+// sensíveis (`apiKey`/`publishableKey`/`webhookSecret`) são mascarados no
+// GET; o PUT só sobrescreve quando o valor != `***`.
+import { abacate } from '@/lib/gateways/abacatepay/client';
+import { withStripe } from '@/lib/gateways/stripe/client';
+import { BillingNotConfigured, GatewayApiError } from '@/lib/gateways/errors';
+import { GLOBAL_SETTINGS } from '@/lib/gateways/settings';
 import type {
+  BillingProvider,
   BillingSettingsDTO,
-  BillingSettingsUpdateInput as _BillingSettingsUpdateInput,
+  BillingSettingsResponse,
 } from '@repo/types';
-void (null as unknown as _BillingSettingsUpdateInput);
 
 const MASKED = '***';
+const GATEWAY_PROVIDERS: BillingProvider[] = ['abacatepay', 'stripe'];
 
 function mask(v: string | null): string | null {
   if (!v) return null;
@@ -1540,177 +1588,208 @@ function mask(v: string | null): string | null {
   return `${MASKED}${v.slice(-4)}`;
 }
 
-function publicWebhookUrl(req: Request): string {
-  // Preferência: PUBLIC_API_URL env (prod). Fallback: deduz pelo host.
+function apiBaseUrl(req: Request): string {
   const envBase = process.env.PUBLIC_API_URL?.replace(/\/$/, '');
-  if (envBase) return `${envBase}/api/billing/webhook`;
+  if (envBase) return envBase;
   const proto = (req.headers['x-forwarded-proto'] as string | undefined) ?? req.protocol;
   const host = (req.headers['x-forwarded-host'] as string | undefined) ?? req.get('host');
-  return `${proto}://${host}/api/billing/webhook`;
+  return `${proto}://${host}`;
 }
 
-async function loadBillingSettings(): Promise<{
-  apiKey: string | null;
-  webhookSecret: string | null;
-  webhookId: string | null;
-  environment: 'dev' | 'live';
-  active: boolean;
-  trialEnabled: boolean;
-  trialDays: number;
-  updatedAt: Date | null;
-  updatedBy: string | null;
-}> {
-  const row = await prisma.billingSettings.findUnique({ where: { id: 1 } });
+function webhookUrlFor(req: Request, provider: BillingProvider): string {
+  const base = apiBaseUrl(req);
+  return provider === 'stripe'
+    ? `${base}/api/billing/webhook/stripe`
+    : `${base}/api/billing/webhook`;
+}
+
+async function loadGatewayDTO(provider: BillingProvider, req: Request): Promise<BillingSettingsDTO> {
+  const row = await prisma.billingSettings.findUnique({ where: { provider } });
   return {
-    apiKey: row?.apiKey ?? null,
-    webhookSecret: row?.webhookSecret ?? null,
+    provider,
+    apiKey: mask(row?.apiKey ?? null),
+    apiKeySet: !!row?.apiKey,
+    publishableKey: mask(row?.publishableKey ?? null),
+    publishableKeySet: !!row?.publishableKey,
+    webhookSecret: mask(row?.webhookSecret ?? null),
+    webhookSecretSet: !!row?.webhookSecret,
     webhookId: row?.webhookId ?? null,
     environment: row?.environment === 'live' ? 'live' : 'dev',
     active: row?.active ?? false,
-    trialEnabled: row?.trialEnabled ?? false,
-    trialDays: row?.trialDays ?? 14,
-    updatedAt: row?.updatedAt ?? null,
+    webhookEndpointUrl: webhookUrlFor(req, provider),
+    updatedAt: row?.updatedAt?.toISOString() ?? null,
     updatedBy: row?.updatedBy ?? null,
   };
 }
 
-function toBillingSettingsDTO(s: Awaited<ReturnType<typeof loadBillingSettings>>, req: Request): BillingSettingsDTO {
+async function loadBillingResponse(req: Request): Promise<BillingSettingsResponse> {
+  const gateways = await Promise.all(GATEWAY_PROVIDERS.map((p) => loadGatewayDTO(p, req)));
+  // Trial vive em "_global"; fallback pra row legada do abacatepay.
+  const [globalRow, legacyRow] = await Promise.all([
+    prisma.billingSettings.findUnique({ where: { provider: GLOBAL_SETTINGS } }),
+    prisma.billingSettings.findUnique({ where: { provider: 'abacatepay' } }),
+  ]);
+  const trialRow = globalRow ?? legacyRow;
   return {
-    provider: 'abacatepay',
-    apiKey: mask(s.apiKey),
-    apiKeySet: !!s.apiKey,
-    webhookSecret: mask(s.webhookSecret),
-    webhookSecretSet: !!s.webhookSecret,
-    webhookId: s.webhookId,
-    environment: s.environment,
-    active: s.active,
-    trialEnabled: s.trialEnabled,
-    trialDays: s.trialDays,
-    webhookEndpointUrl: publicWebhookUrl(req),
-    updatedAt: s.updatedAt?.toISOString() ?? null,
-    updatedBy: s.updatedBy,
+    gateways,
+    trialEnabled: trialRow?.trialEnabled ?? false,
+    trialDays: trialRow?.trialDays ?? 14,
   };
 }
 
 router.get('/billing-settings', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const s = await loadBillingSettings();
-    res.json(toBillingSettingsDTO(s, req));
+    res.json(await loadBillingResponse(req));
   } catch (err) {
     next(err);
   }
 });
 
 const billingPatchSchema = z.object({
+  provider: z.enum(['abacatepay', 'stripe']),
   // String vazia = limpar o campo. `***` = preservar valor atual.
   apiKey: z.string().max(500).optional(),
+  publishableKey: z.string().max(500).optional(),
   webhookSecret: z.string().max(500).optional(),
   webhookId: z.string().max(120).nullable().optional(),
   environment: z.enum(['dev', 'live']).optional(),
   active: z.boolean().optional(),
-  trialEnabled: z.boolean().optional(),
-  trialDays: z.number().int().min(1).max(90).optional(),
 });
+
+/** Aplica a semântica de sentinel `***`/'' a um campo secreto. */
+function applySecret(data: Record<string, unknown>, key: string, value: string | undefined): void {
+  if (value === undefined || value === MASKED) return; // mantém
+  data[key] = value === '' ? null : value;
+}
 
 router.put('/billing-settings', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = billingPatchSchema.safeParse(req.body);
     if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const provider = parsed.data.provider;
 
-    const current = await loadBillingSettings();
     const data: Record<string, unknown> = {};
-
-    if (parsed.data.apiKey !== undefined) {
-      if (parsed.data.apiKey === MASKED) {
-        // Sentinel "manter atual" — ignora.
-      } else if (parsed.data.apiKey === '') {
-        data.apiKey = null;
-      } else {
-        data.apiKey = parsed.data.apiKey;
-      }
-    }
-    if (parsed.data.webhookSecret !== undefined) {
-      if (parsed.data.webhookSecret === MASKED) {
-        // Mantém.
-      } else if (parsed.data.webhookSecret === '') {
-        data.webhookSecret = null;
-      } else {
-        data.webhookSecret = parsed.data.webhookSecret;
-      }
-    }
+    applySecret(data, 'apiKey', parsed.data.apiKey);
+    applySecret(data, 'publishableKey', parsed.data.publishableKey);
+    applySecret(data, 'webhookSecret', parsed.data.webhookSecret);
     if (parsed.data.webhookId !== undefined) data.webhookId = parsed.data.webhookId;
     if (parsed.data.environment !== undefined) data.environment = parsed.data.environment;
     if (parsed.data.active !== undefined) data.active = parsed.data.active;
-    if (parsed.data.trialEnabled !== undefined) data.trialEnabled = parsed.data.trialEnabled;
-    if (parsed.data.trialDays !== undefined) data.trialDays = parsed.data.trialDays;
 
     const email = (req as Request & { user?: { email?: string } }).user?.email ?? 'admin';
     data.updatedBy = email;
 
-    // Upsert manual — id=1 fixo.
     await prisma.billingSettings.upsert({
-      where: { id: 1 },
-      create: { id: 1, ...(data as Record<string, never>) },
+      where: { provider },
+      create: { provider, ...(data as Record<string, never>) },
       update: data,
     });
 
-    const after = await loadBillingSettings();
-    void current; // ack
-    res.json(toBillingSettingsDTO(after, req));
+    res.json(await loadBillingResponse(req));
   } catch (err) {
     next(err);
   }
 });
 
+const billingTrialSchema = z.object({
+  trialEnabled: z.boolean().optional(),
+  trialDays: z.number().int().min(1).max(90).optional(),
+});
+
+/** Configs globais de trial (row "_global"). */
+router.put('/billing-settings/trial', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = billingTrialSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const data: Record<string, unknown> = {};
+    if (parsed.data.trialEnabled !== undefined) data.trialEnabled = parsed.data.trialEnabled;
+    if (parsed.data.trialDays !== undefined) data.trialDays = parsed.data.trialDays;
+    data.updatedBy = (req as Request & { user?: { email?: string } }).user?.email ?? 'admin';
+
+    await prisma.billingSettings.upsert({
+      where: { provider: GLOBAL_SETTINGS },
+      create: { provider: GLOBAL_SETTINGS, ...(data as Record<string, never>) },
+      update: data,
+    });
+    res.json(await loadBillingResponse(req));
+  } catch (err) {
+    next(err);
+  }
+});
+
+const registerWebhookSchema = z.object({ provider: z.enum(['abacatepay', 'stripe']) });
+
 /**
- * Registra (ou re-registra) o webhook no AbacatePay. Usa o
- * `webhookSecret` configurado + a URL pública deduzida. Salva o
- * `webhookId` devolvido pra permitir delete/rotation depois.
+ * Registra (ou re-registra) o webhook no gateway escolhido e salva o
+ * `webhookId` (+ signing secret, no Stripe) pra rotação posterior.
  */
 router.post('/billing-settings/register-webhook', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const s = await loadBillingSettings();
-    if (!s.apiKey || !s.webhookSecret) {
-      throw new ValidationError('apiKey e webhookSecret precisam estar configurados antes');
-    }
-    const baseEndpoint = publicWebhookUrl(req);
-    if (!baseEndpoint.startsWith('https://')) {
+    const parsed = registerWebhookSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const provider = parsed.data.provider;
+
+    const row = await prisma.billingSettings.findUnique({ where: { provider } });
+    if (!row?.apiKey) throw new ValidationError('apiKey precisa estar configurada antes');
+
+    const base = webhookUrlFor(req, provider);
+    if (!base.startsWith('https://')) {
       throw new ValidationError('webhook endpoint precisa ser HTTPS — configure PUBLIC_API_URL');
     }
-    // Camada 1 de segurança: o webhookSecret vai na query-string do
-    // endpoint registrado. O AbacatePay faz POST exatamente nessa URL
-    // (incluindo a query), e o receiver confere `?webhookSecret=`.
-    const endpoint = `${baseEndpoint}?webhookSecret=${encodeURIComponent(s.webhookSecret)}`;
+
     try {
-      const created = await abacate.webhooks.register({
-        name: 'sCenter',
-        endpoint,
-        secret: s.webhookSecret,
-        events: [
-          // Modelo "sCenter owns the ledger" → checkout.* é o principal.
-          'checkout.completed',
-          'checkout.refunded',
-          'checkout.lost',
-          // Subscription.* mantidos pra retrocompat / migration de planos.
-          'subscription.completed',
-          'subscription.renewed',
-          'subscription.cancelled',
-          'subscription.trial_started',
-          // PIX one-shot (futuros addons avulsos).
-          'transparent.completed',
-        ],
-      });
-      await prisma.billingSettings.update({
-        where: { id: 1 },
-        data: { webhookId: created.id },
-      });
-      const after = await loadBillingSettings();
-      res.json(toBillingSettingsDTO(after, req));
+      if (provider === 'stripe') {
+        // Stripe: cria o endpoint via API; o signing secret (whsec_) só
+        // volta na criação — guardamos como webhookSecret.
+        const created = await withStripe('webhookEndpoints.create', (s) =>
+          s.webhookEndpoints.create({
+            url: base,
+            enabled_events: [
+              'checkout.session.completed',
+              'invoice.paid',
+              'invoice.payment_succeeded',
+              'customer.subscription.deleted',
+            ],
+            description: 'sCenter',
+          }),
+        );
+        await prisma.billingSettings.update({
+          where: { provider },
+          data: { webhookId: created.id, webhookSecret: created.secret ?? row.webhookSecret },
+        });
+      } else {
+        // AbacatePay: o webhookSecret vai na query-string do endpoint
+        // (camada 1 de autenticação). Precisa estar setado antes.
+        if (!row.webhookSecret) {
+          throw new ValidationError('webhookSecret precisa estar configurado antes');
+        }
+        const endpoint = `${base}?webhookSecret=${encodeURIComponent(row.webhookSecret)}`;
+        const created = await abacate.webhooks.register({
+          name: 'sCenter',
+          endpoint,
+          secret: row.webhookSecret,
+          events: [
+            'checkout.completed',
+            'checkout.refunded',
+            'checkout.lost',
+            'subscription.completed',
+            'subscription.renewed',
+            'subscription.cancelled',
+            'subscription.trial_started',
+            'transparent.completed',
+          ],
+        });
+        await prisma.billingSettings.update({
+          where: { provider },
+          data: { webhookId: created.id },
+        });
+      }
+      res.json(await loadBillingResponse(req));
     } catch (err) {
       if (err instanceof BillingNotConfigured) {
         throw new HttpError(503, 'billing inativo — ative antes de registrar webhook');
       }
-      if (err instanceof AbacateApiError) {
+      if (err instanceof GatewayApiError) {
         throw new HttpError(502, `gateway: ${err.message}`);
       }
       throw err;

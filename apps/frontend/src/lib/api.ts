@@ -52,8 +52,10 @@ import type {
   AdminPlanDTO,
   AdminPlanCreateInput,
   AdminPlanUpdateInput,
-  BillingSettingsDTO,
+  BillingSettingsResponse,
   BillingSettingsUpdateInput,
+  BillingTrialUpdateInput,
+  BillingProvider,
   BillingEventsResponse,
   BillingEventDetail,
   CheckoutSubscriptionInput,
@@ -572,16 +574,22 @@ export const api = {
   billingInvoicePdf: (publicId: string) =>
     downloadFile(`/api/billing/invoices/${encodeURIComponent(publicId)}/pdf`, `fatura-${publicId}.pdf`),
 
-  // Admin · Billing (AbacatePay)
-  adminGetBilling: () => request<BillingSettingsDTO>('/api/admin/billing-settings'),
+  // Admin · Billing (AbacatePay + Stripe)
+  adminGetBilling: () => request<BillingSettingsResponse>('/api/admin/billing-settings'),
   adminUpdateBilling: (patch: BillingSettingsUpdateInput) =>
-    request<BillingSettingsDTO>('/api/admin/billing-settings', {
+    request<BillingSettingsResponse>('/api/admin/billing-settings', {
       method: 'PUT',
       body: JSON.stringify(patch),
     }),
-  adminRegisterBillingWebhook: () =>
-    request<BillingSettingsDTO>('/api/admin/billing-settings/register-webhook', {
+  adminUpdateBillingTrial: (input: BillingTrialUpdateInput) =>
+    request<BillingSettingsResponse>('/api/admin/billing-settings/trial', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    }),
+  adminRegisterBillingWebhook: (provider: BillingProvider) =>
+    request<BillingSettingsResponse>('/api/admin/billing-settings/register-webhook', {
       method: 'POST',
+      body: JSON.stringify({ provider }),
     }),
   adminListBillingEvents: (opts: { type?: 'webhook' | 'outgoing'; status?: 'ok' | 'error'; limit?: number } = {}) => {
     const q = new URLSearchParams();

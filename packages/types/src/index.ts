@@ -1407,7 +1407,10 @@ export interface PlanDTO {
   name: string;
   maxServers: number | null;
   features: string[];
+  /** Preço mensal em BRL (centavos) — cobrado via AbacatePay. */
   monthlyPriceCents: number;
+  /** Preço mensal em USD (centavos) — cobrado via Stripe; null se não configurado. */
+  usdPriceCents: number | null;
   publiclyListed: boolean;
 }
 
@@ -1632,7 +1635,10 @@ export interface AdminPlanDTO {
   name: string;
   maxServers: number | null;
   features: string[];
+  /** Preço mensal em BRL (centavos) — AbacatePay. */
   monthlyPriceCents: number;
+  /** Preço mensal em USD (centavos) — Stripe; null se não configurado. */
+  usdPriceCents: number | null;
   publiclyListed: boolean;
   active: boolean;
   createdAt: string;
@@ -1657,6 +1663,8 @@ export interface AdminPlanCreateInput {
   maxServers: number | null;
   features: string[];
   monthlyPriceCents: number;
+  /** Preço USD (centavos) — cria PlanPrice USD pro Stripe. 0/omitido = sem USD. */
+  usdPriceCents?: number;
   publiclyListed?: boolean;
   active?: boolean;
 }
@@ -1666,39 +1674,60 @@ export interface AdminPlanUpdateInput {
   maxServers?: number | null;
   features?: string[];
   monthlyPriceCents?: number;
+  /** Preço USD (centavos). 0 = remove o preço USD. */
+  usdPriceCents?: number;
   publiclyListed?: boolean;
   active?: boolean;
   abacateProductId?: string | null;
 }
 
 // ─── Billing settings (admin) ────────────────────────────────────────
+export type BillingProvider = 'abacatepay' | 'stripe';
+
 /**
- * Configuração do gateway AbacatePay. Singleton — só o admin (dono do
- * sCenter) edita. `apiKey` e `webhookSecret` chegam mascarados pra UI
- * (`***`); o backend rejeita PUT que tente sobrescrever com `***`.
+ * Configuração de UM gateway de pagamento. `apiKey`/`publishableKey`/
+ * `webhookSecret` chegam mascarados pra UI (`***`); o backend rejeita PUT
+ * que tente sobrescrever com `***`.
  */
 export interface BillingSettingsDTO {
-  provider: 'abacatepay';
+  provider: BillingProvider;
   apiKey: string | null; // mascarado quando vem do GET
   apiKeySet: boolean;
+  /** Stripe: chave publicável (pk_...). null/ausente no AbacatePay. */
+  publishableKey: string | null;
+  publishableKeySet: boolean;
   webhookSecret: string | null; // mascarado quando vem do GET
   webhookSecretSet: boolean;
   webhookId: string | null;
   environment: 'dev' | 'live';
   active: boolean;
-  webhookEndpointUrl: string; // URL pública pra registrar no dashboard do AbacatePay
-  trialEnabled: boolean; // oferta de trial Pro pós-signup ligada/desligada
-  trialDays: number; // duração do trial em dias
+  webhookEndpointUrl: string; // URL pública pra registrar no dashboard do gateway
   updatedAt: string | null;
   updatedBy: string | null;
 }
 
+/**
+ * Resposta de `GET /api/admin/billing-settings` — todos os gateways +
+ * configs globais de trial.
+ */
+export interface BillingSettingsResponse {
+  gateways: BillingSettingsDTO[];
+  trialEnabled: boolean; // oferta de trial Pro pós-signup ligada/desligada
+  trialDays: number; // duração do trial em dias
+}
+
 export interface BillingSettingsUpdateInput {
+  provider: BillingProvider;
   apiKey?: string | null;
+  publishableKey?: string | null;
   webhookSecret?: string | null;
   webhookId?: string | null;
   environment?: 'dev' | 'live';
   active?: boolean;
+}
+
+/** PUT `/api/admin/billing-settings/trial` — configs globais de trial. */
+export interface BillingTrialUpdateInput {
   trialEnabled?: boolean;
   trialDays?: number;
 }
@@ -1721,6 +1750,8 @@ export interface CheckoutSubscriptionInput {
   methods?: ('PIX' | 'CARD')[];
   /** URL absoluta pra onde redirecionar após sucesso. */
   returnUrl?: string;
+  /** Moeda do checkout. BRL → AbacatePay; USD → Stripe. Default BRL. */
+  currency?: 'BRL' | 'USD';
 }
 
 // ─── Billing events log (admin) ──────────────────────────────────────

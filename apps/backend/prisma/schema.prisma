@@ -160,28 +160,35 @@ model Invoice {
 }
 
 /**
- * Configuração do gateway de pagamento AbacatePay. Singleton (id=1) por
- * enquanto — multi-gateway pode vir depois (Stripe etc.).
+ * Configuração dos gateways de pagamento. Uma row por gateway:
+ *   • provider="abacatepay" — BRL/PIX (Bearer apiKey + HMAC webhook).
+ *   • provider="stripe"     — USD/cartão internacional (sk_/pk_ + signing secret).
+ *   • provider="_global"    — row reservada que guarda SÓ as configs de
+ *     trial (campos de gateway ficam null nela). Trial é global, não
+ *     pertence a nenhum gateway.
  *
- *   • `apiKey` — Bearer token da conta sCenter no AbacatePay.
- *   • `webhookSecret` — segredo HMAC usado pra verificar callbacks.
+ *   • `apiKey` — secret key do gateway (Bearer/sk_).
+ *   • `publishableKey` — Stripe: chave publicável (pk_...) exposta ao front.
+ *   • `webhookSecret` — segredo de verificação do webhook (HMAC query-secret
+ *     no AbacatePay; signing secret `whsec_` no Stripe).
  *   • `webhookId` — id do webhook registrado via API (pra unregister).
- *   • `environment` — "live" ou "dev"; controla flag `devMode` em chamadas.
- *   • `active` — quando false, checkout devolve 503 e webhook responde
- *     com 200 OK sem efeitos colaterais (modo manutenção).
+ *   • `environment` — "live" ou "dev".
+ *   • `active` — quando false, checkout daquele gateway devolve 503 e o
+ *     webhook responde 503 sem efeitos (modo manutenção).
  */
 model BillingSettings {
-  id             Int      @id @default(1)
-  provider       String   @default("abacatepay")
+  id             Int      @id @default(autoincrement())
+  provider       String   @unique
   apiKey         String?
+  publishableKey String?
   webhookSecret  String?
   webhookId      String?
   environment    String   @default("dev")
   active         Boolean  @default(false)
   /**
-   * Oferta de trial Pro pós-signup. `trialEnabled=false` (default) =
-   * signup vai direto pro Free e o botão "Iniciar trial" não aparece.
-   * Admin liga em /admin → Billing. `trialDays` = duração do trial.
+   * Oferta de trial Pro pós-signup (só na row provider="_global").
+   * `trialEnabled=false` (default) = signup vai direto pro Free e o botão
+   * "Iniciar trial" não aparece. `trialDays` = duração do trial.
    */
   trialEnabled   Boolean  @default(false)
   trialDays      Int      @default(14)
@@ -262,9 +269,9 @@ model Plan {
   publiclyListed    Boolean  @default(true)
   active            Boolean  @default(true)
   /**
-   * ID do produto correspondente no AbacatePay. Quando definido, o
-   * checkout de assinatura usa esse produto direto; quando nulo, o
-   * worker `syncBillingProducts` cria via API e preenche.
+   * ID do produto correspondente no AbacatePay (cache do preço BRL).
+   * Mantido por retrocompat; preços de outras moedas/gateways ficam em
+   * `PlanPrice`.
    */
   abacateProductId  String?
   createdAt         DateTime @default(now())
@@ -273,6 +280,30 @@ model Plan {
   subscriptions        WorkspaceSubscription[] @relation("WorkspaceSubscriptionPlan")
   pendingSubscriptions WorkspaceSubscription[] @relation("WorkspaceSubscriptionPendingPlan")
   invoices             Invoice[]
+  prices               PlanPrice[]
+}
+
+/**
+ * Preço de um plano em uma moeda específica, com a ref do produto/preço
+ * cacheada no gateway correspondente. Permite cobrar BRL via AbacatePay e
+ * USD via Stripe pelo mesmo plano.
+ *
+ *   • (planId, currency) é único — um preço por moeda por plano.
+ *   • `gatewayPriceId` — id do Price (Stripe) / Product (AbacatePay) na API.
+ */
+model PlanPrice {
+  id             Int      @id @default(autoincrement())
+  plan           Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  planId         Int
+  currency       String   // "BRL" | "USD"
+  amountCents    Int
+  gatewayProvider String  // "abacatepay" | "stripe"
+  gatewayPriceId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([planId, currency])
+  @@index([gatewayProvider])
 }
 
 /**
@@ -330,13 +361,21 @@ model WorkspaceSubscription {
   pendingPlanId         Int?
   /** ID da subscription que o gateway acabou de criar mas ainda não confirmou. */
   pendingAbacateSubscriptionId String?
+  /** Idem, no Stripe (checkout USD em curso). */
+  pendingStripeSubscriptionId  String?
   invoices              Invoice[]
   /**
    * Lifetime/founder — ignora trial e expiração de período.
    */
   lifetime              Boolean   @default(false)
   /**
-   * Refs do gateway (preenchidos só na Fase 3).
+   * Qual gateway rege a assinatura vigente ("abacatepay" | "stripe").
+   * Setado na ativação; usado pelo cancelamento pra falar com o gateway
+   * certo.
+   */
+  activeProvider        String?
+  /**
+   * Refs do gateway.
    */
   stripeCustomerId      String?
   stripeSubscriptionId  String?

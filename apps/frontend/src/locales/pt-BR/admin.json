@@ -118,7 +118,9 @@
       "save": "Salvar",
       "cancel": "Cancelar",
       "saving": "salvando…"
-    }
+    },
+    "price_usd": "Preço (USD)",
+    "price_usd_help": "Cobrado via Stripe. Vazio = sem opção em USD."
   },
   "billing": {
     "title": "Gateway de pagamento",
@@ -193,6 +195,12 @@
       "field_workspace": "Workspace",
       "field_request_body": "Request",
       "field_response_body": "Response"
-    }
+    },
+    "stripe_secret_key_label": "Secret key (sk_...)",
+    "stripe_publishable_key_label": "Publishable key (pk_...)",
+    "stripe_publishable_key_hint": "Chave pública do Stripe — pode ser exposta no front.",
+    "stripe_webhook_secret_label": "Webhook signing secret (whsec_...)",
+    "stripe_webhook_secret_hint": "Preenchido automaticamente ao registrar o webhook (botão abaixo).",
+    "trial_section_title": "Trial Pro (pós-signup)"
   }
 }
