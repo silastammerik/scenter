@@ -181,7 +181,11 @@ export const abacatePayGateway: PaymentGateway = {
       items: [{ id: input.priceId, quantity: 1 }],
       customerId: input.customerId,
       methods: input.methods ?? ['CARD'],
+      // No AbacatePay: returnUrl = botão "voltar"; completionUrl = redirect
+      // APÓS pagamento concluído. Sem completionUrl o cliente fica na tela
+      // de confirmação do gateway e não volta pro sCenter.
       returnUrl: input.returnUrl,
+      completionUrl: input.returnUrl,
       externalId: `ws-${input.workspaceId}`,
       metadata: {
         workspaceId: String(input.workspaceId),
