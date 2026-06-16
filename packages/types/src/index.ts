@@ -1821,6 +1821,8 @@ export type InvoiceStatus = 'draft' | 'open' | 'paid' | 'void' | 'uncollectible'
 /** Fatura no histórico do usuário (ou no admin, com workspace/usuário). */
 export interface InvoiceDTO {
   publicId: string;
+  /** Número humano de 8 dígitos (fallback p/ publicId em faturas antigas sem número). */
+  number: string;
   status: InvoiceStatus;
   amountCents: number;
   currency: string;

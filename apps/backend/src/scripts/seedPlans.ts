@@ -13,6 +13,7 @@
  *     na primeira execução; reruns são no-op (subscription já existe).
  */
 
+import { randomInt } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
@@ -165,6 +166,27 @@ export async function ensureBillingCatalog() {
         },
       });
     }
+  }
+
+  // Backfill: faturas antigas sem número humano ganham um de 8 dígitos.
+  {
+    const pending = await prisma.invoice.findMany({
+      where: { number: null },
+      select: { id: true },
+    });
+    for (const inv of pending) {
+      let number: string | null = null;
+      for (let i = 0; i < 10; i++) {
+        const cand = String(randomInt(10_000_000, 100_000_000));
+        const clash = await prisma.invoice.findUnique({ where: { number: cand }, select: { id: true } });
+        if (!clash) {
+          number = cand;
+          break;
+        }
+      }
+      if (number) await prisma.invoice.update({ where: { id: inv.id }, data: { number } });
+    }
+    if (pending.length) console.log(`[seedPlans] backfill de número em ${pending.length} fatura(s)`);
   }
 
   // DDBR (workspace 1) entra como founder lifetime na primeira execução.

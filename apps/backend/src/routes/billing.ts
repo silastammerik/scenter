@@ -524,6 +524,7 @@ router.post('/trial/start', requireAuth, async (req: Request, res: Response, nex
 function toInvoiceDTO(
   inv: {
     publicId: string;
+    number: string | null;
     status: string;
     amountCents: number;
     currency: string;
@@ -538,6 +539,7 @@ function toInvoiceDTO(
 ): InvoiceDTO {
   return {
     publicId: inv.publicId,
+    number: inv.number ?? inv.publicId,
     status: inv.status as InvoiceDTO['status'],
     amountCents: inv.amountCents,
     currency: inv.currency,

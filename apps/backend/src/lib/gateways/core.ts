@@ -15,10 +15,24 @@
  * com `eventId` único) — cada evento gera no máximo 1 Invoice.
  */
 
+import { randomInt } from 'node:crypto';
 import { prisma } from '@/lib/prisma';
 import type { Prisma } from '@prisma/client';
 import { invalidate as invalidateEntitlements } from '@/lib/entitlements';
 import type { GatewayProvider, NeutralBillingEvent, SupportedCurrency } from './types';
+
+/**
+ * Gera um número humano de 8 dígitos único pra fatura (10000000–99999999).
+ * `randomInt` é CSPRNG. Retry em colisão (90M combinações → colisão rara).
+ */
+export async function generateInvoiceNumber(): Promise<string> {
+  for (let i = 0; i < 10; i++) {
+    const number = String(randomInt(10_000_000, 100_000_000));
+    const exists = await prisma.invoice.findUnique({ where: { number }, select: { id: true } });
+    if (!exists) return number;
+  }
+  throw new Error('não foi possível gerar número de fatura único');
+}
 
 /** Moeda default por gateway (usada quando a Invoice não traz uma). */
 const CURRENCY_BY_PROVIDER: Record<GatewayProvider, SupportedCurrency> = {
@@ -194,8 +208,10 @@ export async function createPaidInvoice(args: {
   if (!plan) return;
   const now = new Date();
   const periodEnd = args.periodEnd ?? new Date(new Date(now).setMonth(now.getMonth() + 1));
+  const number = await generateInvoiceNumber();
   await prisma.invoice.create({
     data: {
+      number,
       workspaceId: args.workspaceId,
       subscriptionId: args.subscriptionId,
       planId: args.planId,

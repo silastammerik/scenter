@@ -2026,6 +2026,7 @@ function safeJsonParse(s: string): unknown {
 // ── Financeiro: dashboard + faturas (admin) ─────────────────────────
 type RawInvoice = {
   publicId: string;
+  number: string | null;
   status: string;
   amountCents: number;
   currency: string;
@@ -2058,6 +2059,7 @@ async function enrichInvoices(invoices: RawInvoice[]): Promise<InvoiceDTO[]> {
   for (const u of users) if (!emailByWs.has(u.workspaceId)) emailByWs.set(u.workspaceId, u.email);
   return invoices.map((i) => ({
     publicId: i.publicId,
+    number: i.number ?? i.publicId,
     status: i.status as InvoiceDTO['status'],
     amountCents: i.amountCents,
     currency: i.currency,

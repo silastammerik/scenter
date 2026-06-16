@@ -122,6 +122,9 @@ model Workspace {
 model Invoice {
   id              Int       @id @default(autoincrement())
   publicId        String    @unique @default(cuid())
+  /** Número humano aleatório de 8 dígitos (ex: "48273915") — pra o cliente
+   *  referenciar a fatura. Único. Nullable só por causa do backfill. */
+  number          String?   @unique
   workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   workspaceId     Int
   subscription    WorkspaceSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)

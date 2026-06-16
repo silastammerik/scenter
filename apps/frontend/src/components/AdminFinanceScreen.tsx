@@ -193,6 +193,7 @@ export function AdminFinanceScreen() {
               <table className="w-full text-[12.5px]">
                 <thead>
                   <tr className="border-b border-white/[.08] text-zinc-400">
+                    <th className="text-left font-medium px-4 py-2.5">Nº</th>
                     <th className="text-left font-medium px-4 py-2.5">Data</th>
                     <th className="text-left font-medium px-4 py-2.5">Workspace</th>
                     <th className="text-left font-medium px-4 py-2.5">Plano</th>
@@ -204,13 +205,16 @@ export function AdminFinanceScreen() {
                 <tbody>
                   {invoices.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-6 text-center text-zinc-500">
+                      <td colSpan={7} className="px-4 py-6 text-center text-zinc-500">
                         nenhuma fatura
                       </td>
                     </tr>
                   ) : (
                     invoices.map((inv) => (
                       <tr key={inv.publicId} className="border-b border-white/[.05] last:border-0">
+                        <td className="px-4 py-2.5 font-mono text-zinc-200 whitespace-nowrap">
+                          #{inv.number}
+                        </td>
                         <td className="px-4 py-2.5 font-mono text-zinc-300 whitespace-nowrap">
                           {formatDate(inv.paidAt ?? inv.createdAt)}
                         </td>

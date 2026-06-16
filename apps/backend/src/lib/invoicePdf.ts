@@ -76,7 +76,7 @@ export async function loadInvoicePdfData(
   ]);
 
   return {
-    number: invoice.publicId,
+    number: invoice.number ?? invoice.publicId,
     status: invoice.status,
     amountCents: invoice.amountCents,
     currency: invoice.currency,
