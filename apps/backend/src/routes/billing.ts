@@ -15,8 +15,8 @@ import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/middlewares/requireAuth';
 import { getEntitlements, invalidate as invalidateEntitlements } from '@/lib/entitlements';
 import { BillingNotConfigured, GatewayApiError } from '@/lib/gateways/errors';
-import { getTrialSettings } from '@/lib/gateways/settings';
-import { getGateway, providerForCurrency } from '@/lib/gateways/registry';
+import { getTrialSettings, activeProviders, activeCurrencies } from '@/lib/gateways/settings';
+import { getGateway, providerForCurrency, currencyForProvider } from '@/lib/gateways/registry';
 import type { GatewayProvider, SupportedCurrency } from '@/lib/gateways/types';
 import { ValidationError, HttpError } from '@/lib/errors';
 import { buildInvoicePdf, loadInvoicePdfData } from '@/lib/invoicePdf';
@@ -43,6 +43,19 @@ router.get('/plans', async (_req: Request, res: Response, next: NextFunction) =>
         publiclyListed: p.publiclyListed,
       })),
     );
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Moedas com gateway ativo — o front usa pra decidir em qual moeda
+ * exibir/cobrar (cai pra moeda do gateway ativo quando o da locale está
+ * desligado).
+ */
+router.get('/gateways', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.json({ currencies: await activeCurrencies() });
   } catch (err) {
     next(err);
   }
@@ -161,8 +174,23 @@ router.post(
       const parsed = checkoutSubSchema.safeParse(req.body);
       if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
       const { planCode, methods, returnUrl } = parsed.data;
-      const currency: SupportedCurrency = parsed.data.currency ?? 'BRL';
-      provider = providerForCurrency(currency);
+
+      // Roteamento ciente de quais gateways estão ativos: usa o gateway da
+      // moeda preferida se ativo; senão cai pro outro gateway ativo (com a
+      // moeda dele). Ex.: AbacatePay desligado → BRL vira checkout Stripe (USD).
+      const requested: SupportedCurrency = parsed.data.currency ?? 'BRL';
+      const active = await activeProviders();
+      const preferred = providerForCurrency(requested);
+      let currency: SupportedCurrency;
+      if (active.has(preferred)) {
+        provider = preferred;
+        currency = requested;
+      } else {
+        const other: GatewayProvider = preferred === 'abacatepay' ? 'stripe' : 'abacatepay';
+        if (!active.has(other)) throw new BillingNotConfigured();
+        provider = other;
+        currency = currencyForProvider(other);
+      }
       const gateway = getGateway(provider);
 
       const wid = req.user!.wid;

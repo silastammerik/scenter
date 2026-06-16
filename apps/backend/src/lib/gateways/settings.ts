@@ -8,9 +8,27 @@
  */
 
 import { prisma } from '@/lib/prisma';
-import type { GatewayProvider } from './types';
+import type { GatewayProvider, SupportedCurrency } from './types';
 
 export const GLOBAL_SETTINGS = '_global';
+
+/** Conjunto de gateways atualmente ativos (kill switch ligado). */
+export async function activeProviders(): Promise<Set<GatewayProvider>> {
+  const rows = await prisma.billingSettings.findMany({
+    where: { provider: { in: ['abacatepay', 'stripe'] }, active: true },
+    select: { provider: true },
+  });
+  return new Set(rows.map((r) => r.provider as GatewayProvider));
+}
+
+/** Moedas cujo gateway está ativo (BRL→AbacatePay, USD→Stripe). */
+export async function activeCurrencies(): Promise<SupportedCurrency[]> {
+  const provs = await activeProviders();
+  const out: SupportedCurrency[] = [];
+  if (provs.has('abacatepay')) out.push('BRL');
+  if (provs.has('stripe')) out.push('USD');
+  return out;
+}
 
 export interface GatewaySettings {
   apiKey: string | null;

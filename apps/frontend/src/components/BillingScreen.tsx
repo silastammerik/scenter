@@ -30,21 +30,30 @@ function planPriceCents(p: PlanDTO, currency: Currency): number | null {
 
 export function BillingScreen() {
   const { i18n } = useTranslation();
-  const currency = currencyForLocale(i18n.language);
   const [me, setMe] = useState<BillingMeResponse | null>(null);
   const [plans, setPlans] = useState<PlanDTO[]>([]);
   const [addons, setAddons] = useState<AddonDTO[]>([]);
+  const [activeCurrencies, setActiveCurrencies] = useState<Currency[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
+  // Moeda efetiva: a da locale se o gateway dela estiver ativo; senão a
+  // primeira moeda ativa (fallback p/ o outro gateway). Ex.: AbacatePay
+  // desligado → usuário pt passa a ver/cobrar em USD via Stripe.
+  const preferred = currencyForLocale(i18n.language);
+  const currency: Currency = activeCurrencies.includes(preferred)
+    ? preferred
+    : (activeCurrencies[0] ?? preferred);
+
   useEffect(() => {
     let cancelled = false;
-    Promise.all([api.billingMe(), api.billingPlans(), api.billingAddons()])
-      .then(([m, p, a]) => {
+    Promise.all([api.billingMe(), api.billingPlans(), api.billingAddons(), api.billingGateways()])
+      .then(([m, p, a, g]) => {
         if (cancelled) return;
         setMe(m);
         setPlans(p);
         setAddons(a);
+        setActiveCurrencies(g.currencies);
       })
       .catch((err) => {
         if (cancelled) return;
