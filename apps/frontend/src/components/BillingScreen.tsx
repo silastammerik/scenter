@@ -12,16 +12,10 @@
  */
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
 import type { AddonDTO, BillingMeResponse, PlanDTO } from '@repo/types';
 import { api } from '@/lib/api';
 
 type Currency = 'BRL' | 'USD';
-
-/** Moeda de cobrança pela locale: pt → BRL (AbacatePay); demais → USD (Stripe). */
-function currencyForLocale(lang: string | undefined): Currency {
-  return (lang ?? 'pt').toLowerCase().startsWith('pt') ? 'BRL' : 'USD';
-}
 
 /** Preço do plano na moeda escolhida (centavos). null = sem preço naquela moeda. */
 function planPriceCents(p: PlanDTO, currency: Currency): number | null {
@@ -29,21 +23,12 @@ function planPriceCents(p: PlanDTO, currency: Currency): number | null {
 }
 
 export function BillingScreen() {
-  const { i18n } = useTranslation();
   const [me, setMe] = useState<BillingMeResponse | null>(null);
   const [plans, setPlans] = useState<PlanDTO[]>([]);
   const [addons, setAddons] = useState<AddonDTO[]>([]);
   const [activeCurrencies, setActiveCurrencies] = useState<Currency[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-
-  // Moeda efetiva: a da locale se o gateway dela estiver ativo; senão a
-  // primeira moeda ativa (fallback p/ o outro gateway). Ex.: AbacatePay
-  // desligado → usuário pt passa a ver/cobrar em USD via Stripe.
-  const preferred = currencyForLocale(i18n.language);
-  const currency: Currency = activeCurrencies.includes(preferred)
-    ? preferred
-    : (activeCurrencies[0] ?? preferred);
 
   useEffect(() => {
     let cancelled = false;
@@ -81,6 +66,8 @@ export function BillingScreen() {
   }
   if (!me) return null;
 
+  // Moeda resolvida pelo backend (país via IP + override + gateway ativo).
+  const currency: Currency = me.currency;
   const ent = me.entitlements;
   const currentPlan = ent.plan;
   const isTrialing = me.subscription?.status === 'trialing';
@@ -89,11 +76,16 @@ export function BillingScreen() {
 
   return (
     <div className="p-5 space-y-5 max-w-[1100px]">
-      <div>
-        <h1 className="text-[22px] font-medium tracking-tight">Plano e cobrança</h1>
-        <p className="text-[13px] text-zinc-500 mt-0.5">
-          Detalhes da sua assinatura, uso atual e opções de upgrade.
-        </p>
+      <div className="flex items-start justify-between flex-wrap gap-3">
+        <div>
+          <h1 className="text-[22px] font-medium tracking-tight">Plano e cobrança</h1>
+          <p className="text-[13px] text-zinc-500 mt-0.5">
+            Detalhes da sua assinatura, uso atual e opções de upgrade.
+          </p>
+        </div>
+        {activeCurrencies.length > 1 && (
+          <CurrencySwitcher current={currency} options={activeCurrencies} />
+        )}
       </div>
 
       {/* Bloco do plano atual */}
@@ -275,6 +267,44 @@ export function BillingScreen() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Seletor de moeda — aparece só quando os dois gateways estão ativos.
+ * O país (via IP) define o default; aqui o usuário corrige se necessário.
+ * Persiste via /billing/currency e recarrega pra refletir preços.
+ */
+function CurrencySwitcher({ current, options }: { current: Currency; options: Currency[] }) {
+  const [busy, setBusy] = useState(false);
+  const onPick = async (c: Currency) => {
+    if (c === current || busy) return;
+    setBusy(true);
+    try {
+      await api.billingSetCurrency(c);
+      window.location.reload();
+    } catch {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="inline-flex rounded-md border hairline overflow-hidden">
+      {options.map((c) => (
+        <button
+          key={c}
+          type="button"
+          onClick={() => void onPick(c)}
+          disabled={busy}
+          className={`px-3 h-8 text-[12px] font-mono ${
+            c === current
+              ? 'bg-accent text-accent-foreground'
+              : 'text-zinc-400 hover:bg-white/[.04]'
+          } disabled:opacity-50`}
+        >
+          {c}
+        </button>
+      ))}
     </div>
   );
 }

@@ -560,6 +560,11 @@ export const api = {
   // Billing
   billingPlans: () => request<PlanDTO[]>('/api/billing/plans'),
   billingGateways: () => request<{ currencies: ('BRL' | 'USD')[] }>('/api/billing/gateways'),
+  billingSetCurrency: (currency: 'BRL' | 'USD') =>
+    request<{ ok: true; currency: 'BRL' | 'USD' }>('/api/billing/currency', {
+      method: 'POST',
+      body: JSON.stringify({ currency }),
+    }),
   billingAddons: () => request<AddonDTO[]>('/api/billing/addons'),
   billingMe: () => request<BillingMeResponse>('/api/billing/me'),
   billingCheckoutSubscription: (input: CheckoutSubscriptionInput) =>

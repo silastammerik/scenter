@@ -15,9 +15,32 @@ import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/middlewares/requireAuth';
 import { getEntitlements, invalidate as invalidateEntitlements } from '@/lib/entitlements';
 import { BillingNotConfigured, GatewayApiError } from '@/lib/gateways/errors';
-import { getTrialSettings, activeProviders, activeCurrencies } from '@/lib/gateways/settings';
-import { getGateway, providerForCurrency, currencyForProvider } from '@/lib/gateways/registry';
+import { getTrialSettings, activeCurrencies, effectiveCurrency } from '@/lib/gateways/settings';
+import { getGateway, providerForCurrency } from '@/lib/gateways/registry';
 import type { GatewayProvider, SupportedCurrency } from '@/lib/gateways/types';
+
+/** Moeda default pelo país do acesso (Cloudflare CF-IPCountry). BR→BRL, resto→USD. */
+function countryCurrency(req: Request): SupportedCurrency {
+  const cc = (req.header('cf-ipcountry') ?? '').toUpperCase();
+  return cc === 'BR' ? 'BRL' : 'USD';
+}
+
+/**
+ * Resolve a moeda de cobrança do workspace: moeda travada na assinatura,
+ * senão override informado, senão país (CF-IPCountry); por fim ajusta
+ * pelos gateways ativos (fallback). Devolve null se nenhum gateway ativo.
+ */
+async function resolveCurrency(
+  req: Request,
+  sub: { billingCurrency: string | null } | null,
+  override?: SupportedCurrency,
+): Promise<SupportedCurrency | null> {
+  const locked = sub?.billingCurrency === 'USD' || sub?.billingCurrency === 'BRL'
+    ? (sub.billingCurrency as SupportedCurrency)
+    : null;
+  const preferred = locked ?? override ?? countryCurrency(req);
+  return effectiveCurrency(preferred);
+}
 import { ValidationError, HttpError } from '@/lib/errors';
 import { buildInvoicePdf, loadInvoicePdfData } from '@/lib/invoicePdf';
 import type { CheckoutSubscriptionResponse, InvoiceDTO, InvoiceListResponse } from '@repo/types';
@@ -109,6 +132,10 @@ router.get('/me', requireAuth, async (req: Request, res: Response, next: NextFun
       !sub?.lifetime &&
       ent.plan.code === 'free';
 
+    // Moeda de cobrança resolvida (travada/país + fallback de gateway ativo).
+    // Fallback final pro país quando nenhum gateway está ativo (só display).
+    const currency = (await resolveCurrency(req, sub)) ?? countryCurrency(req);
+
     res.json({
       subscription: sub
         ? {
@@ -126,6 +153,7 @@ router.get('/me', requireAuth, async (req: Request, res: Response, next: NextFun
         maxServers: ent.plan.maxServers,
       },
       trial: { available: trialAvailable, days: trialDays },
+      currency,
     });
   } catch (err) {
     next(err);
@@ -175,26 +203,18 @@ router.post(
       if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
       const { planCode, methods, returnUrl } = parsed.data;
 
-      // Roteamento ciente de quais gateways estão ativos: usa o gateway da
-      // moeda preferida se ativo; senão cai pro outro gateway ativo (com a
-      // moeda dele). Ex.: AbacatePay desligado → BRL vira checkout Stripe (USD).
-      const requested: SupportedCurrency = parsed.data.currency ?? 'BRL';
-      const active = await activeProviders();
-      const preferred = providerForCurrency(requested);
-      let currency: SupportedCurrency;
-      if (active.has(preferred)) {
-        provider = preferred;
-        currency = requested;
-      } else {
-        const other: GatewayProvider = preferred === 'abacatepay' ? 'stripe' : 'abacatepay';
-        if (!active.has(other)) throw new BillingNotConfigured();
-        provider = other;
-        currency = currencyForProvider(other);
-      }
-      const gateway = getGateway(provider);
-
       const wid = req.user!.wid;
       const uid = req.user!.uid;
+
+      let sub = await prisma.workspaceSubscription.findUnique({ where: { workspaceId: wid } });
+
+      // Moeda: travada na assinatura, senão override do body, senão país
+      // (CF-IPCountry); ajustada pelos gateways ativos (fallback). Ex.:
+      // AbacatePay desligado → BRL cai pra checkout Stripe (USD).
+      const currency = await resolveCurrency(req, sub, parsed.data.currency);
+      if (!currency) throw new BillingNotConfigured();
+      provider = providerForCurrency(currency);
+      const gateway = getGateway(provider);
 
       const plan = await prisma.plan.findUnique({ where: { code: planCode } });
       if (!plan || !plan.active) throw new ValidationError('plano não disponível');
@@ -221,7 +241,6 @@ router.post(
       });
       if (!user) throw new HttpError(401, 'usuário não encontrado');
 
-      let sub = await prisma.workspaceSubscription.findUnique({ where: { workspaceId: wid } });
       // Guard-rail: lifetime nunca passa por checkout (defesa de servidor;
       // o front já esconde o botão).
       if (sub?.lifetime) {
@@ -312,6 +331,8 @@ router.post(
         where: { id: sub.id },
         data: {
           pendingPlanId: plan.id,
+          // Trava a moeda contratada (renovações seguem nela).
+          billingCurrency: currency,
           ...(provider === 'stripe'
             ? { pendingStripeSubscriptionId: created.gatewaySubscriptionId }
             : { pendingAbacateSubscriptionId: created.gatewaySubscriptionId }),
@@ -383,6 +404,45 @@ router.post(
     }
   },
 );
+
+// ── Override manual de moeda ────────────────────────────────────────
+/**
+ * Permite ao usuário forçar a moeda de cobrança (corrige detecção de
+ * país errada). Só aceita moeda cujo gateway esteja ativo. Persiste em
+ * `billingCurrency` (cria a subscription Free se não existir).
+ */
+const currencyOverrideSchema = z.object({ currency: z.enum(['BRL', 'USD']) });
+
+router.post('/currency', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = currencyOverrideSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const { currency } = parsed.data;
+
+    const actives = await activeCurrencies();
+    if (!actives.includes(currency)) {
+      throw new ValidationError(`moeda ${currency} indisponível (gateway inativo)`);
+    }
+
+    const wid = req.user!.wid;
+    const sub = await prisma.workspaceSubscription.findUnique({ where: { workspaceId: wid } });
+    if (sub) {
+      await prisma.workspaceSubscription.update({
+        where: { id: sub.id },
+        data: { billingCurrency: currency },
+      });
+    } else {
+      const freePlan = await prisma.plan.findUnique({ where: { code: 'free' } });
+      if (!freePlan) throw new HttpError(500, 'catálogo de planos não inicializado');
+      await prisma.workspaceSubscription.create({
+        data: { workspaceId: wid, planId: freePlan.id, status: 'active', billingCurrency: currency },
+      });
+    }
+    res.json({ ok: true, currency });
+  } catch (err) {
+    next(err);
+  }
+});
 
 // ── Iniciar trial Pro (opt-in pós-signup) ──────────────────────────
 /**

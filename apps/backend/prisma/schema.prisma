@@ -375,6 +375,13 @@ model WorkspaceSubscription {
    */
   activeProvider        String?
   /**
+   * Moeda travada de cobrança ("BRL" | "USD"). Definida no checkout
+   * (país via CF-IPCountry ou override manual) e mantida nas renovações
+   * pra não cobrar em moeda diferente da contratada. null = ainda não
+   * escolhida (resolve por país no próximo checkout).
+   */
+  billingCurrency       String?
+  /**
    * Refs do gateway.
    */
   stripeCustomerId      String?

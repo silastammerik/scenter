@@ -30,6 +30,19 @@ export async function activeCurrencies(): Promise<SupportedCurrency[]> {
   return out;
 }
 
+/**
+ * Ajusta uma moeda preferida pelos gateways ativos: devolve a preferida
+ * se o gateway dela estiver ativo; senão a primeira moeda ativa
+ * (fallback p/ o outro gateway); null se nenhum gateway estiver ativo.
+ */
+export async function effectiveCurrency(
+  preferred: SupportedCurrency,
+): Promise<SupportedCurrency | null> {
+  const actives = await activeCurrencies();
+  if (actives.includes(preferred)) return preferred;
+  return actives[0] ?? null;
+}
+
 export interface GatewaySettings {
   apiKey: string | null;
   publishableKey: string | null;

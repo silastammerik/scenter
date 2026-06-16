@@ -1458,6 +1458,8 @@ export interface BillingMeResponse {
     available: boolean;
     days: number;
   };
+  /** Moeda de cobrança resolvida (país via IP + override + gateway ativo). */
+  currency: 'BRL' | 'USD';
 }
 
 export interface StartTrialResponse {
