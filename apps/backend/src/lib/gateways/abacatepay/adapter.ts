@@ -123,24 +123,38 @@ async function processCheckoutCompleted(data: unknown): Promise<string> {
   return `invoice ${invoice.publicId} paid · plan promoted to ${invoice.planId}`;
 }
 
-/** Aplica um evento do AbacatePay já verificado/registrado. */
-async function processAbacateEvent(eventType: string, data: unknown): Promise<string> {
+/** Aplica um evento do AbacatePay já verificado/registrado.
+ *  Exportado também pra scripts de reprocessamento (replay de webhook). */
+export async function processAbacateEvent(eventType: string, data: unknown): Promise<string> {
   if (eventType === 'checkout.completed') {
     return processCheckoutCompleted(data);
   }
 
   const neutralType = mapEventType(eventType);
   if (neutralType !== 'unknown') {
+    // No payload v2, `subscription` traz o id (subs_...) mas NÃO o externalId;
+    // o externalId ("ws-<id>") e o metadata.workspaceId ficam em `checkout`.
+    // Por isso o match precisa olhar os dois objetos.
     const subData = unwrap(data, 'subscription');
+    const checkout = unwrap(data, 'checkout');
+    const meta =
+      checkout.metadata && typeof checkout.metadata === 'object'
+        ? (checkout.metadata as Record<string, unknown>)
+        : {};
+    const wsFromMeta = typeof meta.workspaceId === 'string' ? `ws-${meta.workspaceId}` : null;
+    const externalRef =
+      extractStr(subData, 'externalId') ?? extractStr(checkout, 'externalId') ?? wsFromMeta;
+    const subId = extractStr(subData, 'id');
     const event: NeutralBillingEvent = {
       provider: 'abacatepay',
       eventId: '', // já registrado; não usado aqui
       rawType: eventType,
       type: neutralType,
-      gatewaySubscriptionId: extractStr(subData, 'id'),
-      gatewayChargeId: extractStr(subData, 'id'),
-      externalRef: extractStr(subData, 'externalId'),
-      periodEnd: extractDateField(subData, 'nextBillingAt'),
+      gatewaySubscriptionId: subId,
+      gatewayChargeId: subId ?? extractStr(checkout, 'id'),
+      externalRef,
+      periodEnd:
+        extractDateField(subData, 'nextBillingAt') ?? extractDateField(checkout, 'nextBillingAt'),
       trialEndsAt: extractDateField(subData, 'trialEndsAt'),
     };
     return applyBillingEvent(event);
