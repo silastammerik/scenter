@@ -15,6 +15,8 @@ import type {
 import { buildInvoicePdf, loadInvoicePdfData } from '@/lib/invoicePdf';
 import { prisma } from '@/lib/prisma';
 import { invalidate as invalidateEntitlements } from '@/lib/entitlements';
+import { getGateway } from '@/lib/gateways/registry';
+import type { GatewayProvider } from '@/lib/gateways/types';
 import { requireAuth, requireRole } from '@/middlewares/requireAuth';
 import { ValidationError, HttpError } from '@/lib/errors';
 import { aiChat, aiChatMessages, aiChatStream, listModels, mergeConfig } from '@/lib/ai';
@@ -1355,6 +1357,96 @@ router.patch('/users/:id/plan', async (req: Request, res: Response, next: NextFu
 
     await invalidateEntitlements(user.workspaceId);
     res.json({ ok: true });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ── Cancelar assinatura paga (admin) ────────────────────────────────
+//
+// Dois modos:
+//   • immediate  — volta pro Free AGORA + anula faturas em aberto.
+//   • period_end — mantém o plano até currentPeriodEnd; o sweep rebaixa
+//     quando vencer. Também anula faturas em aberto e para a renovação.
+// O cancelamento no gateway é best-effort: se falhar (ref velha/gateway
+// off), seguimos com o efeito local pra não travar a ação do admin.
+const cancelPlanSchema = z.object({ mode: z.enum(['immediate', 'period_end']) });
+
+router.post('/users/:id/plan/cancel', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = Number.parseInt(req.params.id ?? '', 10);
+    if (!Number.isFinite(id) || id <= 0) throw new ValidationError('id inválido');
+    const parsed = cancelPlanSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+
+    const user = await prisma.user.findUnique({ where: { id }, select: { workspaceId: true } });
+    if (!user) throw new ValidationError('usuário não encontrado');
+
+    const sub = await prisma.workspaceSubscription.findUnique({
+      where: { workspaceId: user.workspaceId },
+      include: { plan: { select: { code: true } } },
+    });
+    if (!sub) throw new ValidationError('workspace não tem assinatura');
+    if (sub.lifetime) throw new ValidationError('assinatura lifetime/founder não é cancelável por aqui');
+    if (sub.plan.code === 'free') throw new ValidationError('workspace já está no plano Free');
+
+    const now = new Date();
+    // period_end só faz sentido com período futuro; senão vira immediate.
+    const periodEndValid = !!sub.currentPeriodEnd && sub.currentPeriodEnd.getTime() > now.getTime();
+    const mode = parsed.data.mode === 'period_end' && periodEndValid ? 'period_end' : 'immediate';
+
+    // 1. Cancela no gateway (best-effort).
+    const provider: GatewayProvider = sub.activeProvider === 'stripe' ? 'stripe' : 'abacatepay';
+    const activeId = provider === 'stripe' ? sub.stripeSubscriptionId : sub.abacateSubscriptionId;
+    if (activeId) {
+      try {
+        await getGateway(provider).cancelSubscription(activeId, { atPeriodEnd: mode === 'period_end' });
+      } catch (err) {
+        console.warn('[admin.cancel] cancelamento no gateway falhou (seguindo local):', err);
+      }
+    }
+
+    // 2. Anula faturas não pagas.
+    const voided = await prisma.invoice.updateMany({
+      where: { workspaceId: user.workspaceId, status: { in: ['open', 'draft'] } },
+      data: { status: 'void' },
+    });
+
+    // 3. Efeito local.
+    let effectiveUntil: string | null = null;
+    if (mode === 'immediate') {
+      const freePlan = await prisma.plan.findUnique({ where: { code: 'free' } });
+      if (!freePlan) throw new HttpError(500, 'catálogo de planos não inicializado');
+      await prisma.$transaction([
+        prisma.workspaceSubscription.update({
+          where: { id: sub.id },
+          data: {
+            planId: freePlan.id,
+            status: 'canceled',
+            canceledAt: now,
+            cancelAtPeriodEnd: false,
+            pendingPlanId: null,
+            pendingAbacateSubscriptionId: null,
+            pendingStripeSubscriptionId: null,
+            activeProvider: null,
+          },
+        }),
+        prisma.workspace.update({
+          where: { id: user.workspaceId },
+          data: { plan: freePlan.code, serverLimit: freePlan.maxServers },
+        }),
+      ]);
+    } else {
+      // Mantém o plano + acesso até o fim do período; o sweep rebaixa depois.
+      await prisma.workspaceSubscription.update({
+        where: { id: sub.id },
+        data: { cancelAtPeriodEnd: true, canceledAt: now },
+      });
+      effectiveUntil = sub.currentPeriodEnd!.toISOString();
+    }
+
+    await invalidateEntitlements(user.workspaceId);
+    res.json({ ok: true, mode, voidedInvoices: voided.count, effectiveUntil });
   } catch (err) {
     next(err);
   }

@@ -210,6 +210,9 @@ export const abacatePayGateway: PaymentGateway = {
   },
 
   async cancelSubscription(gatewaySubscriptionId: string): Promise<void> {
+    // AbacatePay não tem "cancelar no fim do período" via API — cancelamos
+    // a assinatura (para a renovação) e o estado local segura o acesso até
+    // currentPeriodEnd quando for cancelamento agendado.
     await abacate.subscriptions.cancel(gatewaySubscriptionId);
   },
 

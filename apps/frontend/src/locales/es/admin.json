@@ -68,7 +68,15 @@
       "delete_account_confirm": "¿Desactivar la cuenta de {{name}} ({{email}})? El workspace y los datos se marcan como eliminados (reversible) y se bloquea el acceso.",
       "already_deleted": "El workspace ya está eliminado",
       "plan_change_title": "Cambiar el plan de este workspace (sin cargo)",
-      "plan_change_confirm": "¿Cambiar el plan de {{name}} a {{plan}}? Se aplica de inmediato, sin cargo."
+      "plan_change_confirm": "¿Cambiar el plan de {{name}} a {{plan}}? Se aplica de inmediato, sin cargo.",
+      "cancel_now": "Cancelar ahora",
+      "cancel_period_end": "Fin del período",
+      "cancel_immediate_title": "Cancelar y volver a Free de inmediato (anula facturas abiertas)",
+      "cancel_period_end_title": "Cancelar al final del período pagado (anula facturas abiertas)",
+      "cancel_immediate_confirm": "¿Cancelar la suscripción de {{name}} AHORA? Vuelve a Free y anula las facturas abiertas.",
+      "cancel_period_end_confirm": "¿Cancelar la suscripción de {{name}} al final del período pagado? Mantiene el acceso hasta que venza y anula facturas abiertas.",
+      "cancel_done_immediate": "Suscripción cancelada. Volvió a Free. {{count}} factura(s) anulada(s).",
+      "cancel_done_period_end": "Cancelación programada: acceso hasta {{date}}, luego Free. {{count}} factura(s) anulada(s)."
     },
     "saving": "guardando…",
     "saved": "actualizado",

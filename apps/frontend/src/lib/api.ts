@@ -47,6 +47,8 @@ import type {
   SecurityFindingsSummary,
   AdminUsersQuery,
   AdminUsersResponse,
+  AdminCancelPlanInput,
+  AdminCancelPlanResponse,
   AdminUserUpdateInput,
   AdminPlansResponse,
   AdminPlanDTO,
@@ -677,6 +679,11 @@ export const api = {
     request<{ ok: true }>(`/api/admin/users/${id}/plan`, {
       method: 'PATCH',
       body: JSON.stringify({ planCode }),
+    }),
+  adminCancelUserPlan: (id: number, mode: AdminCancelPlanInput['mode']) =>
+    request<AdminCancelPlanResponse>(`/api/admin/users/${id}/plan/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ mode }),
     }),
 
   // Admin · Plans

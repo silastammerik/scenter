@@ -323,20 +323,32 @@ export async function renewSubscription(args: {
   return 'renewed';
 }
 
-/** Soft-cancel — marca flags, NÃO downgrada planId imediatamente. */
+/**
+ * Cancelamento vindo do gateway. Respeita o período pago: se
+ * `currentPeriodEnd` ainda está no futuro, mantém `status='active'` +
+ * `cancelAtPeriodEnd=true` (o usuário fica com o que pagou até vencer; o
+ * sweep rebaixa depois). Se já venceu/sem período, `status='canceled'`
+ * (downgrade imediato via entitlements). NÃO mexe em planId aqui.
+ */
 export async function cancelSubscriptionEffect(provider: GatewayProvider, match: SubMatch): Promise<string> {
+  const now = new Date();
+  const cur = await prisma.workspaceSubscription.findUnique({
+    where: { id: match.subId },
+    select: { currentPeriodEnd: true },
+  });
+  const keepUntilPeriodEnd = !!cur?.currentPeriodEnd && cur.currentPeriodEnd.getTime() > now.getTime();
   await prisma.workspaceSubscription.update({
     where: { id: match.subId },
     data: {
-      status: 'canceled',
-      canceledAt: new Date(),
+      status: keepUntilPeriodEnd ? 'active' : 'canceled',
+      canceledAt: now,
       cancelAtPeriodEnd: true,
       pendingPlanId: null,
       [pendingCol(provider)]: null,
     },
   });
   await invalidateEntitlements(match.workspaceId);
-  return 'cancelled';
+  return keepUntilPeriodEnd ? 'cancel scheduled (period end)' : 'cancelled';
 }
 
 /** Trial nativo do gateway — só registra estado, não muda planId. */

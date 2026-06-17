@@ -124,6 +124,11 @@ function effectiveStatus(sub: WorkspaceSubscription | null): string {
 function shouldFallbackToFree(sub: (WorkspaceSubscription & { plan: Plan }) | null): boolean {
   if (!sub) return true;
   if (sub.lifetime) return false;
+  // Cancelamento agendado cujo período já venceu → Free (mesmo que o sweep
+  // ainda não tenha rebaixado o planId).
+  if (sub.cancelAtPeriodEnd && sub.currentPeriodEnd && sub.currentPeriodEnd.getTime() < Date.now()) {
+    return true;
+  }
   const status = effectiveStatus(sub);
   return status === 'canceled' || status === 'past_due' || status === 'none';
 }

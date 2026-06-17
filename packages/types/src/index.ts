@@ -1683,6 +1683,21 @@ export interface AdminPlanUpdateInput {
   abacateProductId?: string | null;
 }
 
+// ─── Admin: cancelar assinatura ──────────────────────────────────────
+export interface AdminCancelPlanInput {
+  /** immediate = volta pro Free agora; period_end = até o fim do período pago. */
+  mode: 'immediate' | 'period_end';
+}
+
+export interface AdminCancelPlanResponse {
+  ok: true;
+  mode: 'immediate' | 'period_end';
+  /** Quantas faturas em aberto foram anuladas. */
+  voidedInvoices: number;
+  /** ISO do fim do período (só no modo period_end); null no immediate. */
+  effectiveUntil: string | null;
+}
+
 // ─── Billing settings (admin) ────────────────────────────────────────
 export type BillingProvider = 'abacatepay' | 'stripe';
 

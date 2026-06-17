@@ -68,7 +68,15 @@
       "delete_account_confirm": "Deactivate {{name}}'s account ({{email}})? The workspace and data are marked deleted (reversible) and access is blocked.",
       "already_deleted": "Workspace already deleted",
       "plan_change_title": "Change this workspace's plan (no charge)",
-      "plan_change_confirm": "Change {{name}}'s plan to {{plan}}? Applies immediately, no charge."
+      "plan_change_confirm": "Change {{name}}'s plan to {{plan}}? Applies immediately, no charge.",
+      "cancel_now": "Cancel now",
+      "cancel_period_end": "End of period",
+      "cancel_immediate_title": "Cancel and revert to Free immediately (voids open invoices)",
+      "cancel_period_end_title": "Cancel at the end of the paid period (voids open invoices)",
+      "cancel_immediate_confirm": "Cancel {{name}}’s subscription NOW? Reverts to Free and voids open invoices.",
+      "cancel_period_end_confirm": "Cancel {{name}}’s subscription at the end of the paid period? Keeps access until it ends and voids open invoices.",
+      "cancel_done_immediate": "Subscription canceled. Reverted to Free. {{count}} invoice(s) voided.",
+      "cancel_done_period_end": "Cancellation scheduled: access until {{date}}, then Free. {{count}} invoice(s) voided."
     },
     "saving": "saving…",
     "saved": "updated",

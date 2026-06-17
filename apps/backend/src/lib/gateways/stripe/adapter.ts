@@ -161,7 +161,18 @@ export const stripeGateway: PaymentGateway = {
     };
   },
 
-  async cancelSubscription(gatewaySubscriptionId: string): Promise<void> {
+  async cancelSubscription(
+    gatewaySubscriptionId: string,
+    opts?: { atPeriodEnd?: boolean },
+  ): Promise<void> {
+    if (opts?.atPeriodEnd) {
+      // Cancela só a renovação; o Stripe emite customer.subscription.deleted
+      // quando o período vence.
+      await withStripe('subscriptions.update', (s) =>
+        s.subscriptions.update(gatewaySubscriptionId, { cancel_at_period_end: true }),
+      );
+      return;
+    }
     await withStripe('subscriptions.cancel', (s) => s.subscriptions.cancel(gatewaySubscriptionId));
   },
 

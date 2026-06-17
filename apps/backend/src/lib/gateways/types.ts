@@ -143,8 +143,12 @@ export interface PaymentGateway {
   ensurePrice(input: EnsurePriceInput): Promise<string>;
   /** Cria o checkout de assinatura recorrente; devolve URL + id. */
   createSubscriptionCheckout(input: CreateCheckoutInput): Promise<CheckoutResult>;
-  /** Cancela a assinatura no gateway. */
-  cancelSubscription(gatewaySubscriptionId: string): Promise<void>;
+  /**
+   * Cancela a assinatura no gateway. `atPeriodEnd=true` cancela só a
+   * renovação (mantém até o fim do período pago) quando o gateway suporta
+   * (Stripe); senão cancela e o estado local segura o acesso até vencer.
+   */
+  cancelSubscription(gatewaySubscriptionId: string, opts?: { atPeriodEnd?: boolean }): Promise<void>;
   /**
    * Processa um webhook ponta-a-ponta: verifica assinatura/segredo,
    * registra o evento (idempotência) e aplica os efeitos no ledger

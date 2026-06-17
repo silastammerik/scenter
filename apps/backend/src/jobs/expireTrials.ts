@@ -44,20 +44,56 @@ export async function runExpireTrialsOnce(): Promise<{ expired: number }> {
   return { expired: subs.length };
 }
 
+/**
+ * Rebaixa pro Free as assinaturas com cancelamento agendado
+ * (`cancelAtPeriodEnd=true`) cujo período já venceu — o "fim do período
+ * pago". Hardening: muda planId pra free, sincroniza Workspace.plan e
+ * marca status=canceled. Idempotente.
+ */
+export async function runExpirePeriodEndCancelsOnce(): Promise<{ downgraded: number }> {
+  const now = new Date();
+  const freePlan = await prisma.plan.findUnique({ where: { code: 'free' } });
+  if (!freePlan) return { downgraded: 0 };
+
+  const subs = await prisma.workspaceSubscription.findMany({
+    where: {
+      cancelAtPeriodEnd: true,
+      lifetime: false,
+      currentPeriodEnd: { lt: now },
+      planId: { not: freePlan.id },
+    },
+    select: { id: true, workspaceId: true },
+  });
+  if (subs.length === 0) return { downgraded: 0 };
+
+  for (const s of subs) {
+    await prisma.$transaction([
+      prisma.workspaceSubscription.update({
+        where: { id: s.id },
+        data: { planId: freePlan.id, status: 'canceled', cancelAtPeriodEnd: false },
+      }),
+      prisma.workspace.update({
+        where: { id: s.workspaceId },
+        data: { plan: freePlan.code, serverLimit: freePlan.maxServers },
+      }),
+    ]);
+  }
+  await Promise.all(subs.map((s) => invalidate(s.workspaceId)));
+  return { downgraded: subs.length };
+}
+
 let timer: ReturnType<typeof setInterval> | null = null;
+
+async function tick(): Promise<void> {
+  const [t, c] = await Promise.all([runExpireTrialsOnce(), runExpirePeriodEndCancelsOnce()]);
+  if (t.expired > 0) console.log(`[billingSweep] ${t.expired} trial(s) expirado(s)`);
+  if (c.downgraded > 0) console.log(`[billingSweep] ${c.downgraded} cancelamento(s) no fim do período → free`);
+}
 
 export function startExpireTrialsLoop(): void {
   if (timer) return;
-  void runExpireTrialsOnce()
-    .then((r) => {
-      if (r.expired > 0) console.log(`[expireTrials] ${r.expired} trial(s) expirado(s)`);
-    })
-    .catch((err) => console.warn('[expireTrials] boot:', err));
+  void tick().catch((err) => console.warn('[billingSweep] boot:', err));
   timer = setInterval(() => {
-    void runExpireTrialsOnce()
-      .then((r) => {
-        if (r.expired > 0) console.log(`[expireTrials] ${r.expired} trial(s) expirado(s)`);
-      })
-      .catch((err) => console.warn('[expireTrials] tick:', err));
+    void tick().catch((err) => console.warn('[billingSweep] tick:', err));
   }, TICK_INTERVAL_MS);
 }
