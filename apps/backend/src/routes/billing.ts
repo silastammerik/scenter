@@ -19,10 +19,18 @@ import { getTrialSettings, activeCurrencies, effectiveCurrency } from '@/lib/gat
 import { getGateway, providerForCurrency } from '@/lib/gateways/registry';
 import type { GatewayProvider, SupportedCurrency } from '@/lib/gateways/types';
 
-/** Moeda default pelo país do acesso (Cloudflare CF-IPCountry). BR→BRL, resto→USD. */
+/**
+ * Moeda default pelo país do acesso (Cloudflare CF-IPCountry).
+ * BR e desconhecido → BRL (mercado primário); país estrangeiro conhecido → USD.
+ * "Desconhecido" (header ausente/`XX`/`T1`) cai em BRL pra não cobrar gringo-
+ * default num produto BR — exige ligar IP Geolocation no Cloudflare pra
+ * detectar estrangeiro de verdade.
+ */
 function countryCurrency(req: Request): SupportedCurrency {
   const cc = (req.header('cf-ipcountry') ?? '').toUpperCase();
-  return cc === 'BR' ? 'BRL' : 'USD';
+  const unknown = cc === '' || cc === 'XX' || cc === 'T1'; // T1 = Tor; XX = desconhecido
+  if (unknown || cc === 'BR') return 'BRL';
+  return 'USD';
 }
 
 /**
@@ -79,6 +87,23 @@ router.get('/plans', async (_req: Request, res: Response, next: NextFunction) =>
 router.get('/gateways', async (_req: Request, res: Response, next: NextFunction) => {
   try {
     res.json({ currencies: await activeCurrencies() });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Diagnóstico: mostra o país detectado (header Cloudflare) e a moeda
+ * resolvida. Útil pra confirmar se o IP Geolocation do Cloudflare está
+ * ligado. `cfCountry: null` = header não está chegando.
+ */
+router.get('/whereami', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    res.json({
+      cfCountry: req.header('cf-ipcountry') ?? null,
+      defaultCurrency: countryCurrency(req),
+      activeCurrencies: await activeCurrencies(),
+    });
   } catch (err) {
     next(err);
   }
