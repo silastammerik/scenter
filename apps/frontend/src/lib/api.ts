@@ -87,6 +87,13 @@ import type {
   SystemSettingsUpdateInput,
   UserDTO,
   UserPreferences,
+  TicketDTO,
+  TicketAttachmentDTO,
+  CreateTicketInput,
+  ReplyTicketInput,
+  AdminTicketsResponse,
+  AdminTicketDTO,
+  AdminTicketUpdateInput,
 } from '@repo/types';
 import { clearAuth, getStoredToken } from '@/lib/auth';
 import i18n from '@/i18n';
@@ -204,6 +211,49 @@ async function downloadFile(path: string, filename: string): Promise<void> {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+/**
+ * Faz upload multipart de um arquivo. Diferente de `request`, NÃO seta
+ * Content-Type — o browser injeta o boundary do FormData sozinho. Faz 1
+ * retry com refresh em 401, igual às demais chamadas.
+ */
+async function uploadFile<T>(path: string, file: File, fieldName = 'file'): Promise<T> {
+  const build = () => {
+    const fd = new FormData();
+    fd.append(fieldName, file);
+    const token = getStoredToken();
+    return fetch(`${BASE}${path}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Accept-Language': i18n.language || 'pt-BR',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: fd,
+    });
+  };
+  let res = await build();
+  if (res.status === 401 && (await tryRefresh())) {
+    res = await build();
+  }
+  if (!res.ok) {
+    let detail: unknown = null;
+    try {
+      detail = await res.json();
+    } catch {
+      // ignore
+    }
+    const msg =
+      detail && typeof detail === 'object' && 'error' in detail && typeof detail.error === 'string'
+        ? detail.error
+        : `upload falhou (HTTP ${res.status})`;
+    const err = new Error(msg) as Error & { status: number; details: unknown };
+    err.status = res.status;
+    err.details = detail;
+    throw err;
+  }
+  return (await res.json()) as T;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -789,6 +839,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(input ?? {}),
     }),
+  createObjectStorageBucket: (bucket: string) =>
+    request<{ ok: boolean; created: boolean; error?: string }>(
+      '/api/admin/object-storage/bucket',
+      { method: 'POST', body: JSON.stringify({ bucket }) },
+    ),
 
   // Admin: Proxy outbound (webshare etc.)
   getProxySettings: () => request<ProxySettingsDTO>('/api/admin/proxy'),
@@ -997,6 +1052,45 @@ export const api = {
       }
     }
   },
+
+  // ── Tickets de suporte (usuário) ───────────────────────────────────
+  listTickets: () => request<TicketDTO[]>('/api/tickets'),
+  getTicket: (id: string) => request<TicketDTO>(`/api/tickets/${id}`),
+  createTicket: (input: CreateTicketInput) =>
+    request<TicketDTO>('/api/tickets', { method: 'POST', body: JSON.stringify(input) }),
+  replyTicket: (id: string, input: ReplyTicketInput) =>
+    request<TicketDTO>(`/api/tickets/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  uploadTicketAttachment: (id: string, file: File) =>
+    uploadFile<TicketAttachmentDTO>(`/api/tickets/${id}/attachments`, file),
+  /** URL de um anexo (redirect 302 → URL assinada). `inline` rende preview
+   * no navegador; sem ele, força download. */
+  ticketAttachmentUrl: (id: string, attachmentId: string, opts: { inline?: boolean } = {}) =>
+    `${BASE}/api/tickets/${id}/attachments/${attachmentId}${opts.inline ? '?disposition=inline' : ''}`,
+
+  // ── Tickets de suporte (admin/staff) ───────────────────────────────
+  adminListTickets: (opts: { status?: string; priority?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.status) q.set('status', opts.status);
+    if (opts.priority) q.set('priority', opts.priority);
+    const qs = q.toString();
+    return request<AdminTicketsResponse>(`/api/admin/tickets${qs ? `?${qs}` : ''}`);
+  },
+  adminGetTicket: (id: string) => request<AdminTicketDTO>(`/api/admin/tickets/${id}`),
+  adminReplyTicket: (id: string, input: ReplyTicketInput) =>
+    request<AdminTicketDTO>(`/api/admin/tickets/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  adminUpdateTicket: (id: string, input: AdminTicketUpdateInput) =>
+    request<AdminTicketDTO>(`/api/admin/tickets/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
+  adminTicketAttachmentUrl: (id: string, attachmentId: string, opts: { inline?: boolean } = {}) =>
+    `${BASE}/api/admin/tickets/${id}/attachments/${attachmentId}${opts.inline ? '?disposition=inline' : ''}`,
 };
 
 export type AIChatStreamEvent =

@@ -85,6 +85,7 @@ model Workspace {
   serverAddons         ServerAddon[]
   securityFindings     SecurityFinding[]
   invoices             Invoice[]
+  tickets              Ticket[]
 }
 
 // ─── Billing / Plans ─────────────────────────────────────────────────
@@ -890,9 +891,18 @@ model ObjectStorageSettings {
   accessKey     String?
   secretKey     String? // cleartext no banco; nunca exposto via API
   /**
-   * Bucket "default" pra ofertas de storage incluso (opcional).
+   * Bucket "default" — fallback geral usado quando um bucket específico
+   * por finalidade não está definido (ofertas de storage incluso, etc.).
    */
   defaultBucket String?
+  /**
+   * Bucket dos anexos de chamados de suporte. Fallback → defaultBucket.
+   */
+  ticketsBucket String?
+  /**
+   * Bucket dos backups de servidores (uso futuro). Fallback → defaultBucket.
+   */
+  backupsBucket String?
   /**
    * Path-style URLs (bucket no path em vez de subdomain). Magalu = true.
    */
@@ -979,6 +989,8 @@ model User {
   updatedAt       DateTime  @updatedAt
 
   landingOverridesEdited LandingContentOverride[] @relation("LandingContentUpdater")
+  ticketsCreated         Ticket[]                 @relation("TicketCreator")
+  ticketMessages         TicketMessage[]          @relation("TicketMessageAuthor")
 
   @@index([workspaceId])
 }
@@ -1063,6 +1075,7 @@ model Server {
   backupDestinations   BackupDestination[]
   securityFindings     SecurityFinding[]
   alertRuleOverrides   ServerAlertRuleConfig[]
+  tickets              Ticket[]
 
   // hostname+port é único POR workspace (dois tenants podem ter
   // o mesmo hostname sem conflito).
@@ -1573,4 +1586,107 @@ model LandingContentOverride {
 
   @@unique([locale, key])
   @@index([locale])
+}
+
+// ─── Suporte / Tickets ───────────────────────────────────────────────
+//
+// Chamados abertos pelos usuários na área de Ajuda. Modelo simples de
+// helpdesk: cada Ticket é uma thread de TicketMessage (ida-e-volta entre
+// o usuário e o staff/admin). Anexos (prints, logs) ficam em
+// TicketAttachment, gravados no object storage configurado no admin.
+//
+// `number` = identificador humano de 8 dígitos (mesmo esquema das
+// faturas) pro cliente referenciar o chamado. URLs continuam por publicId.
+
+/**
+ * Um chamado de suporte. Pertence a um workspace e foi aberto por um User.
+ * Pode (opcionalmente) referenciar um Server pra dar contexto técnico.
+ *
+ * status:
+ *   open      → recém-criado, aguardando 1ª resposta do staff
+ *   pending   → staff respondeu, aguardando o usuário
+ *   answered  → usuário respondeu, aguardando o staff de novo
+ *   resolved  → staff marcou como resolvido (usuário ainda pode reabrir)
+ *   closed    → encerrado definitivamente
+ */
+model Ticket {
+  id          Int       @id @default(autoincrement())
+  publicId    String    @unique @default(cuid())
+  /** Número humano único de 8 dígitos (ex: "48273915") pro cliente referenciar. */
+  number      String?   @unique
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId Int
+  /** Quem abriu o chamado. */
+  creator     User      @relation("TicketCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  creatorId   Int
+  /** Servidor relacionado (opcional) — SetNull pra não perder o ticket se o servidor sumir. */
+  server      Server?   @relation(fields: [serverId], references: [id], onDelete: SetNull)
+  serverId    Int?
+
+  subject     String
+  /** technical | billing | question | other */
+  category    String    @default("question")
+  /** low | normal | high | urgent */
+  priority    String    @default("normal")
+  /** open | pending | answered | resolved | closed */
+  status      String    @default("open")
+
+  /** Carimba a última mensagem (de qualquer lado) — pra ordenar a lista. */
+  lastReplyAt DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  messages    TicketMessage[]
+  attachments TicketAttachment[]
+
+  @@index([workspaceId, status])
+  @@index([creatorId])
+  @@index([serverId])
+  @@index([status, lastReplyAt])
+}
+
+/**
+ * Uma mensagem dentro da thread de um Ticket. `authorRole` distingue
+ * usuário de staff (admin). `isInternal=true` = nota interna do staff,
+ * NUNCA exposta ao usuário (só aparece na tela de admin).
+ */
+model TicketMessage {
+  id         Int      @id @default(autoincrement())
+  publicId   String   @unique @default(cuid())
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticketId   Int
+  /** Autor — SetNull preserva a mensagem se o usuário for deletado. */
+  author     User?    @relation("TicketMessageAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  authorId   Int?
+  /** user | staff — fonte de verdade do lado que escreveu (autor pode sumir). */
+  authorRole String   @default("user")
+  body       String
+  /** Nota interna visível só pro staff. */
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  attachments TicketAttachment[]
+
+  @@index([ticketId, createdAt])
+}
+
+/**
+ * Anexo (print/arquivo) de um ticket. Gravado no object storage S3-compat
+ * configurado no admin. `storageKey` é a chave no bucket; o download é
+ * servido via URL assinada gerada sob demanda (nunca expomos credenciais).
+ */
+model TicketAttachment {
+  id          Int            @id @default(autoincrement())
+  publicId    String         @unique @default(cuid())
+  ticket      Ticket         @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticketId    Int
+  message     TicketMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  messageId   Int?
+  storageKey  String
+  filename    String
+  contentType String
+  size        Int
+  createdAt   DateTime       @default(now())
+
+  @@index([ticketId])
 }

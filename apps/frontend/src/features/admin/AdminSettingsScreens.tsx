@@ -1451,7 +1451,15 @@ export function ObjectStorageSettingsScreen() {
   const [accessKey, setAccessKey] = useState('');
   const [secretKey, setSecretKey] = useState('');
   const [defaultBucket, setDefaultBucket] = useState('');
+  const [ticketsBucket, setTicketsBucket] = useState('');
+  const [backupsBucket, setBackupsBucket] = useState('');
   const [pathStyle, setPathStyle] = useState(true);
+  const [active, setActive] = useState(false);
+  // Buckets criados via botão nesta sessão — somam ao que o teste descobriu
+  // pra alimentar os datalists de seleção.
+  const [createdBuckets, setCreatedBuckets] = useState<string[]>([]);
+  const [newBucket, setNewBucket] = useState('');
+  const [creatingBucket, setCreatingBucket] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -1469,7 +1477,10 @@ export function ObjectStorageSettingsScreen() {
       setRegion(s.region ?? '');
       setAccessKey(s.accessKey ?? '');
       setDefaultBucket(s.defaultBucket ?? '');
+      setTicketsBucket(s.ticketsBucket ?? '');
+      setBackupsBucket(s.backupsBucket ?? '');
       setPathStyle(s.pathStyle);
+      setActive(s.active);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -1517,7 +1528,10 @@ export function ObjectStorageSettingsScreen() {
         region: region.trim() || null,
         accessKey: accessKey.trim() || null,
         defaultBucket: defaultBucket.trim() || null,
+        ticketsBucket: ticketsBucket.trim() || null,
+        backupsBucket: backupsBucket.trim() || null,
         pathStyle,
+        active,
       };
       if (secretKey) patch.secretKey = secretKey;
       const s = await api.updateObjectStorageSettings(patch);
@@ -1529,6 +1543,29 @@ export function ObjectStorageSettingsScreen() {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const createBucket = async () => {
+    const name = newBucket.trim();
+    if (!name) return;
+    setCreatingBucket(true);
+    setError(null);
+    setHint(null);
+    try {
+      const r = await api.createObjectStorageBucket(name);
+      if (!r.ok) {
+        setError(r.error ?? 'falha ao criar bucket');
+        return;
+      }
+      setCreatedBuckets((prev) => (prev.includes(name) ? prev : [...prev, name]));
+      setNewBucket('');
+      setHint(r.created ? `bucket "${name}" criado` : `bucket "${name}" já existia`);
+      setTimeout(() => setHint(null), 3000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setCreatingBucket(false);
     }
   };
 
@@ -1721,7 +1758,7 @@ export function ObjectStorageSettingsScreen() {
               className="w-full font-mono rounded-md border hairline bg-[#070709] text-zinc-100 px-2 py-1.5 outline-none focus:ring-1 focus:ring-amber-500/40"
             />
             <div className="text-[11px] text-zinc-500 mt-1">
-              Usado nas ofertas de storage incluso.
+              Fallback geral quando um bucket por finalidade não está definido.
             </div>
           </div>
           <div className="flex flex-col justify-end gap-2 pb-1">
@@ -1733,6 +1770,94 @@ export function ObjectStorageSettingsScreen() {
               />
               <span>Path-style URLs <span className="text-zinc-500">(Magalu = sim)</span></span>
             </label>
+            <label className="flex items-center gap-2 text-[12.5px] text-zinc-300">
+              <input
+                type="checkbox"
+                checked={active}
+                onChange={(e) => setActive(e.target.checked)}
+              />
+              <span>
+                {active ? (
+                  <>Ativo <span className="text-zinc-500">· anexos e uploads habilitados</span></>
+                ) : (
+                  <>Inativo <span className="text-zinc-500">· uploads desabilitados</span></>
+                )}
+              </span>
+            </label>
+          </div>
+        </div>
+
+        {/* Buckets por finalidade — sugestões vêm do "Testar conexão" + os
+            criados pelo botão "Criar bucket" abaixo. */}
+        <datalist id="os-discovered-buckets">
+          {Array.from(new Set([...(testResult?.buckets ?? []), ...createdBuckets])).map((b) => (
+            <option key={b} value={b} />
+          ))}
+        </datalist>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
+              Bucket de anexos (chamados)
+            </div>
+            <input
+              list="os-discovered-buckets"
+              value={ticketsBucket}
+              onChange={(e) => setTicketsBucket(e.target.value)}
+              placeholder="scenter-tickets"
+              className="w-full font-mono rounded-md border hairline bg-[#070709] text-zinc-100 px-2 py-1.5 outline-none focus:ring-1 focus:ring-amber-500/40"
+            />
+            <div className="text-[11px] text-zinc-500 mt-1">
+              Onde ficam os anexos dos chamados de suporte.
+            </div>
+          </div>
+          <div>
+            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
+              Bucket de backups
+            </div>
+            <input
+              list="os-discovered-buckets"
+              value={backupsBucket}
+              onChange={(e) => setBackupsBucket(e.target.value)}
+              placeholder="scenter-backups"
+              className="w-full font-mono rounded-md border hairline bg-[#070709] text-zinc-100 px-2 py-1.5 outline-none focus:ring-1 focus:ring-amber-500/40"
+            />
+            <div className="text-[11px] text-zinc-500 mt-1">
+              Destino dos backups de servidores (uso futuro).
+            </div>
+          </div>
+        </div>
+
+        {/* Criar bucket sob demanda. Use "Testar conexão" pra listar os
+            existentes (eles aparecem como sugestão nos campos acima). */}
+        <div>
+          <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
+            Criar bucket
+          </div>
+          <div className="flex gap-2">
+            <input
+              value={newBucket}
+              onChange={(e) => setNewBucket(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void createBucket();
+                }
+              }}
+              placeholder="nome-do-novo-bucket"
+              className="flex-1 font-mono rounded-md border hairline bg-[#070709] text-zinc-100 px-2 py-1.5 outline-none focus:ring-1 focus:ring-amber-500/40"
+            />
+            <button
+              type="button"
+              onClick={() => void createBucket()}
+              disabled={creatingBucket || !newBucket.trim()}
+              className="rounded-md border hairline px-3 py-1.5 text-[12.5px] text-zinc-200 hover:bg-white/[.05] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+            >
+              {creatingBucket ? 'Criando…' : 'Criar bucket'}
+            </button>
+          </div>
+          <div className="text-[11px] text-zinc-500 mt-1">
+            Cria com as credenciais salvas. Depois escolha-o nos campos acima.
+            Para listar os já existentes, use “Testar conexão”.
           </div>
         </div>
 

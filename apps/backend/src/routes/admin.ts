@@ -721,7 +721,11 @@ router.post('/proxy/test', async (req: Request, res: Response, next: NextFunctio
 
 // ── Object Storage (S3-compatible, default Magalu Cloud) ───────────────
 
-import { getObjectStorageSettings, testObjectStorage } from '@/lib/objectStorage';
+import {
+  getObjectStorageSettings,
+  testObjectStorage,
+  createBucketInStorage,
+} from '@/lib/objectStorage';
 
 router.get('/object-storage', async (_req: Request, res: Response, next: NextFunction) => {
   try {
@@ -739,6 +743,8 @@ const objectStoragePatchSchema = z.object({
   // Empty string → limpar secret. Omitido → mantém atual.
   secretKey: z.string().max(500).nullable().optional(),
   defaultBucket: z.string().max(200).nullable().optional(),
+  ticketsBucket: z.string().max(200).nullable().optional(),
+  backupsBucket: z.string().max(200).nullable().optional(),
   pathStyle: z.boolean().optional(),
   active: z.boolean().optional(),
 });
@@ -755,6 +761,8 @@ router.patch('/object-storage', async (req: Request, res: Response, next: NextFu
       'region',
       'accessKey',
       'defaultBucket',
+      'ticketsBucket',
+      'backupsBucket',
       'pathStyle',
       'active',
     ] as const) {
@@ -801,6 +809,19 @@ router.post('/object-storage/test', async (req: Request, res: Response, next: Ne
           }
         : undefined,
     });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+const createBucketSchema = z.object({ bucket: z.string().min(1).max(200) });
+
+router.post('/object-storage/bucket', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = createBucketSchema.safeParse(req.body ?? {});
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const result = await createBucketInStorage(parsed.data.bucket);
     res.json(result);
   } catch (err) {
     next(err);

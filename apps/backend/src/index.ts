@@ -23,6 +23,8 @@ import backupsRouter from '@/routes/backups';
 import findingsRouter from '@/routes/findings';
 import billingRouter from '@/routes/billing';
 import billingWebhookRouter from '@/routes/billing-webhook';
+import ticketsRouter from '@/routes/tickets';
+import adminTicketsRouter from '@/routes/adminTickets';
 import v1Router from '@/routes/v1';
 import apiKeysRouter from '@/routes/apiKeys';
 import {
@@ -136,6 +138,9 @@ app.use('/agent', agentAssetsRouter);
 // genérico pra que /api/admin/landing-content não caia no catch-all.
 app.use('/api/landing-content', publicLandingContentRouter);
 app.use('/api/admin/landing-content', adminLandingContentRouter);
+// Tickets de suporte (admin/staff) — gateado internamente por requireRole.
+// Montado ANTES do adminRouter genérico pra não cair no catch-all.
+app.use('/api/admin/tickets', adminTicketsRouter);
 // SSR leve da landing (hero pré-pintado). nginx do front faz proxy do `/` do
 // marketing host pra cá. Público, sem auth.
 app.use('/_render/landing', landingSsrRouter);
@@ -150,6 +155,8 @@ app.use('/api/backups', requireAuth, backupsRouter);
 // /plans e /addons são públicos (página de pricing sem login); /me é
 // gated dentro do router. Sem requireAuth aqui.
 app.use('/api/billing', billingRouter);
+// Tickets de suporte (usuário) — todos os endpoints exigem login.
+app.use('/api/tickets', requireAuth, ticketsRouter);
 // SSE: auth lives inside the handler via ?token (EventSource can't set headers)
 app.use('/api/events', eventsRouter);
 

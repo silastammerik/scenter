@@ -703,6 +703,10 @@ export interface ObjectStorageSettingsDTO {
   /** True se uma secret está gravada — valor real nunca volta. */
   hasSecret: boolean;
   defaultBucket: string | null;
+  /** Bucket dos anexos de chamados (fallback → defaultBucket). */
+  ticketsBucket: string | null;
+  /** Bucket dos backups de servidores (fallback → defaultBucket). */
+  backupsBucket: string | null;
   pathStyle: boolean;
   active: boolean;
   updatedAt: string;
@@ -716,6 +720,8 @@ export interface ObjectStorageSettingsUpdateInput {
   /** Empty string = limpar; omitido = mantém atual; outro = grava. */
   secretKey?: string | null;
   defaultBucket?: string | null;
+  ticketsBucket?: string | null;
+  backupsBucket?: string | null;
   pathStyle?: boolean;
   active?: boolean;
 }
@@ -1971,4 +1977,101 @@ export interface SecurityFindingsSummary {
     low: number;
     unknown: number;
   };
+}
+
+// ─── Suporte / Tickets ───────────────────────────────────────────────
+
+export type TicketStatus = 'open' | 'pending' | 'answered' | 'resolved' | 'closed';
+export type TicketPriority = 'low' | 'normal' | 'high' | 'urgent';
+export type TicketCategory = 'technical' | 'billing' | 'question' | 'other';
+
+export interface TicketAttachmentDTO {
+  /** publicId do anexo — usado pra montar a URL de download. */
+  id: string;
+  filename: string;
+  contentType: string;
+  size: number;
+  createdAt: string;
+}
+
+export interface TicketMessageDTO {
+  /** publicId da mensagem. */
+  id: string;
+  authorRole: 'user' | 'staff';
+  /** Nome de quem escreveu — null se o autor foi deletado. */
+  authorName: string | null;
+  body: string;
+  /** Nota interna do staff. No lado do usuário esse campo nunca vem true. */
+  isInternal: boolean;
+  createdAt: string;
+  attachments: TicketAttachmentDTO[];
+}
+
+export interface TicketDTO {
+  /** publicId do ticket (usado em URLs e chamadas). */
+  id: string;
+  /** Número humano de 8 dígitos pro cliente referenciar. */
+  number: string | null;
+  subject: string;
+  category: TicketCategory;
+  priority: TicketPriority;
+  status: TicketStatus;
+  /** publicId do servidor vinculado (opcional). */
+  serverId: string | null;
+  serverLabel: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastReplyAt: string;
+  messageCount: number;
+  /** Presente só na resposta de detalhe (GET /:id). */
+  messages?: TicketMessageDTO[];
+}
+
+export interface CreateTicketInput {
+  subject: string;
+  body: string;
+  category?: TicketCategory;
+  priority?: TicketPriority;
+  /** publicId do servidor relacionado (opcional). */
+  serverId?: string | null;
+}
+
+export interface ReplyTicketInput {
+  body: string;
+  /** Só o staff/admin pode marcar uma resposta como nota interna. */
+  isInternal?: boolean;
+}
+
+/** Patch de status/prioridade — só admin. */
+export interface AdminTicketUpdateInput {
+  status?: TicketStatus;
+  priority?: TicketPriority;
+}
+
+/** Ticket enriquecido com dados do cliente — visão do admin. */
+export interface AdminTicketDTO extends TicketDTO {
+  creatorName: string;
+  creatorEmail: string;
+  workspaceId: number;
+  workspaceName: string | null;
+}
+
+export interface AdminTicketsQuery {
+  status?: TicketStatus | 'all';
+  priority?: TicketPriority;
+  limit?: number;
+}
+
+export interface TicketStatusCounts {
+  open: number;
+  pending: number;
+  answered: number;
+  resolved: number;
+  closed: number;
+  all: number;
+}
+
+export interface AdminTicketsResponse {
+  tickets: AdminTicketDTO[];
+  counts: TicketStatusCounts;
 }

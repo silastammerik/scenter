@@ -37,7 +37,10 @@ export type Route =
   | { section: 'invoices' }
   | { section: 'changelog' }
   | { section: 'help'; category?: string; topic?: string }
+  | { section: 'tickets' }
+  | { section: 'ticket-detail'; ticketId: string }
   | { section: 'admin-ai' }
+  | { section: 'admin-tickets' }
   | { section: 'admin-system' }
   | { section: 'admin-email-logs' }
   | { section: 'admin-cve' }
@@ -67,7 +70,9 @@ const SIMPLE_PATHS: Record<string, Route['section']> = {
   '/invoices': 'invoices',
   '/changelog': 'changelog',
   '/help': 'help',
+  '/help/tickets': 'tickets',
   '/admin/ai': 'admin-ai',
+  '/admin/tickets': 'admin-tickets',
   '/admin/system': 'admin-system',
   '/admin/email-logs': 'admin-email-logs',
   '/admin/cve': 'admin-cve',
@@ -84,7 +89,10 @@ const SIMPLE_PATHS: Record<string, Route['section']> = {
   '/admin/overview': 'admin-overview',
 };
 
-const SECTION_TO_PATH: Record<Exclude<Route['section'], 'detail' | 'add' | 'activity'>, string> = {
+const SECTION_TO_PATH: Record<
+  Exclude<Route['section'], 'detail' | 'add' | 'activity' | 'ticket-detail'>,
+  string
+> = {
   home: '/',
   servers: '/servers',
   security: '/security',
@@ -98,7 +106,9 @@ const SECTION_TO_PATH: Record<Exclude<Route['section'], 'detail' | 'add' | 'acti
   invoices: '/invoices',
   changelog: '/changelog',
   help: '/help',
+  tickets: '/help/tickets',
   'admin-ai': '/admin/ai',
+  'admin-tickets': '/admin/tickets',
   'admin-system': '/admin/system',
   'admin-email-logs': '/admin/email-logs',
   'admin-cve': '/admin/cve',
@@ -151,6 +161,15 @@ export function parsePath(pathname: string): Route {
   if (act) {
     return { section: 'activity', activityId: act[1]! };
   }
+  // /help/tickets[/:publicId] — sistema de chamados (dentro da Ajuda).
+  //   /help/tickets            → lista de chamados
+  //   /help/tickets/:publicId  → detalhe de um chamado
+  // Tratado ANTES do /help/:category genérico pra não cair como categoria.
+  if (clean === '/help/tickets') return { section: 'tickets' };
+  const ticketDetail = /^\/help\/tickets\/([a-z0-9]+)$/i.exec(clean);
+  if (ticketDetail) {
+    return { section: 'ticket-detail', ticketId: ticketDetail[1]! };
+  }
   // /help/:category[/:topic] — Ajuda hierárquica.
   //   /help                       → índice
   //   /help/operacao              → categoria (lista de tópicos)
@@ -185,6 +204,8 @@ function buildInternalPath(r: Route): string {
     case 'help':
       if (!r.category) return '/help';
       return r.topic ? `/help/${r.category}/${r.topic}` : `/help/${r.category}`;
+    case 'ticket-detail':
+      return `/help/tickets/${r.ticketId}`;
     default:
       return SECTION_TO_PATH[r.section];
   }
@@ -192,6 +213,20 @@ function buildInternalPath(r: Route): string {
 
 export function buildPath(r: Route): string {
   return buildLocalePath(activeLocale, buildInternalPath(r));
+}
+
+/**
+ * Navegação GLOBAL pra componentes que não são donos do estado de rota do
+ * Dashboard. Cada `useRouter()` mantém seu próprio estado, sincronizado só
+ * por `popstate` — então chamar `navigate` de uma instância filha NÃO troca
+ * a tela renderizada pelo Dashboard. Aqui a gente atualiza a URL e dispara
+ * `popstate`, forçando TODAS as instâncias (inclusive a do Dashboard) a
+ * re-lerem a rota. `hash` opcional (ex: "#new") segue pra URL.
+ */
+export function navigateGlobal(r: Route, hash = ''): void {
+  if (typeof window === 'undefined') return;
+  history.pushState(null, '', buildPath(r) + hash);
+  window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
 /**

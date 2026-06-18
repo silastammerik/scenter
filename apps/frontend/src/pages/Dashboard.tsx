@@ -41,6 +41,9 @@ import { ActivityDetailScreen } from '@/features/activity-detail/ActivityDetailS
 import { SettingsScreen } from '@/features/settings/SettingsScreen';
 import { CveAutoApplyScreen } from '@/features/settings/CveAutoApplyScreen';
 import { HelpScreen } from '@/features/help/HelpScreen';
+import { TicketsScreen } from '@/features/help/tickets/TicketsScreen';
+import { TicketDetailScreen } from '@/features/help/tickets/TicketDetailScreen';
+import { AdminTicketsScreen } from '@/features/admin/AdminTicketsScreen';
 import { WhatsNewScreen } from '@/features/changelog/WhatsNewScreen';
 import {
   AISettingsScreen,
@@ -75,6 +78,9 @@ export type DashboardSection =
   | 'monitoring'
   | 'alerts'
   | 'help'
+  | 'tickets'
+  | 'ticket-detail'
+  | 'admin-tickets'
   | 'settings'
   | 'cve-policy'
   | 'billing'
@@ -208,6 +214,7 @@ function Sidebar({
     { id: 'home', label: t('nav.admin'), icon: <I.Shield size={15} />, header: true, roles: ['admin'] },
     { id: 'admin-overview', label: t('nav.admin_overview'), icon: <I.Dashboard size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-users', label: t('nav.admin_users'), icon: <I.Users size={15} />, indent: 1, roles: ['admin'] },
+    { id: 'admin-tickets', label: t('nav.admin_tickets', { defaultValue: 'Suporte' }), icon: <I.Bell size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-plans', label: t('nav.admin_plans'), icon: <I.CreditCard size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-billing', label: t('nav.admin_billing'), icon: <I.CreditCard size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-finance', label: t('nav.admin_finance', { defaultValue: 'Financeiro' }), icon: <I.Activity size={15} />, indent: 1, roles: ['admin'] },
@@ -815,7 +822,12 @@ export function Dashboard({
   const openDto = openServerId != null ? servers.find((s) => s.id === openServerId) ?? null : null;
   const section: DashboardSection = route.section as DashboardSection;
   const sidebarSection: DashboardSection =
-    section === 'detail' ? 'servers' : section === 'add' ? 'servers' : section;
+    section === 'detail' || section === 'add'
+      ? 'servers'
+      : // Tickets vivem dentro da Ajuda — destacam "Ajuda" na sidebar.
+        section === 'tickets' || section === 'ticket-detail'
+        ? 'help'
+        : section;
 
   // Versão mais recente do changelog (pro badge "novidade não vista").
   const [changelogLatest, setChangelogLatest] = useState<string | null>(null);
@@ -943,6 +955,11 @@ export function Dashboard({
               topic={route.section === 'help' ? route.topic ?? null : null}
             />
           )}
+          {section === 'tickets' && <TicketsScreen />}
+          {route.section === 'ticket-detail' && (
+            <TicketDetailScreen ticketId={route.ticketId} />
+          )}
+          {section === 'admin-tickets' && <AdminTicketsScreen />}
           {section === 'settings' && (
             <SettingsScreen prefs={prefs} setPref={setPref} resetPrefs={resetPrefs} />
           )}

@@ -47,6 +47,7 @@ export function CommandPalette({
         { label: t('nav.settings'), route: { section: 'settings' } as Route },
         { label: t('nav.billing'), route: { section: 'billing' } as Route },
         { label: t('nav.help'), route: { section: 'help' } as Route },
+        { label: t('nav.tickets', { defaultValue: 'Meus chamados' }), route: { section: 'tickets' } as Route },
       ],
     [t],
   );
