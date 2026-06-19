@@ -10,6 +10,12 @@
   "hardening": {
     "title": "Segurança",
     "subtitle": "visão consolidada do último checklist de auditoria em cada servidor",
+    "teaser": {
+      "title": "Seus servidores podem estar em risco",
+      "body_one": "Detectamos {{count}} vulnerabilidade ({{critical}} críticas · {{high}} altas) nos seus servidores. Faça upgrade pro Pro pra ver quais são e como corrigir.",
+      "body_other": "Detectamos {{count}} vulnerabilidades ({{critical}} críticas · {{high}} altas) nos seus servidores. Faça upgrade pro Pro pra ver quais são e como corrigir.",
+      "body_clean": "No Pro você vê o hardening de cada servidor e as vulnerabilidades (CVE) cruzadas com NVD + CISA KEV — com o passo a passo pra corrigir."
+    },
     "reloading": "recarregando…",
     "reload": "Recarregar",
     "servers_failing": "servidores em falha",

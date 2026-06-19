@@ -497,6 +497,9 @@ function prettifyFeature(code: string): string {
     'plesk.api': 'Plesk API',
     'plesk.upgrade': 'Atualização de Plesk',
     'plesk.backups': 'Backups Plesk',
+    'directadmin.api': 'DirectAdmin API',
+    'directadmin.upgrade': 'Atualização de DirectAdmin',
+    'directadmin.backups': 'Backups DirectAdmin',
     '*': 'Tudo incluso',
   };
   return map[code] ?? code;

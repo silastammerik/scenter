@@ -121,6 +121,26 @@ export const FEATURE_CATALOG: readonly FeatureCatalogEntry[] = [
     description: 'Coleta de backups do Plesk.',
     fromAddon: true,
   },
+
+  // ── DirectAdmin addon ────────────────────────────────────────────
+  {
+    code: 'directadmin.api',
+    category: 'directadmin',
+    description: 'DirectAdmin API: domínios, contas, SSL.',
+    fromAddon: true,
+  },
+  {
+    code: 'directadmin.upgrade',
+    category: 'directadmin',
+    description: 'Atualizar DirectAdmin via agent.',
+    fromAddon: true,
+  },
+  {
+    code: 'directadmin.backups',
+    category: 'directadmin',
+    description: 'Coleta de backups do DirectAdmin.',
+    fromAddon: true,
+  },
 ];
 
 /** Wildcard especial — não consta no catálogo mas é válido em planos. */
@@ -136,7 +156,7 @@ export const VALID_FEATURE_CODES: ReadonlySet<string> = new Set(
  * /signup usa pro/founder). Não podem ser deletados nem desativados
  * pela UI; podem ter preço/limites/features editados.
  */
-export const CORE_PLAN_CODES: ReadonlySet<string> = new Set(['free', 'pro', 'business', 'founder']);
+export const CORE_PLAN_CODES: ReadonlySet<string> = new Set(['free', 'pro', 'founder']);
 
 export function isValidFeature(code: string): boolean {
   return code === WILDCARD_FEATURE || VALID_FEATURE_CODES.has(code);

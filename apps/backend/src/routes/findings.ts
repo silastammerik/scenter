@@ -1,8 +1,11 @@
 /**
- * Rotas de SecurityFinding workspace-scoped (gated por `security.read`).
+ * Rotas de SecurityFinding workspace-scoped.
  *
- *   GET /api/findings/summary  → counts agregados (pro KPI da home)
- *   GET /api/findings          → listagem com filtros (próxima sprint dá UI)
+ *   GET /api/findings/summary  → counts agregados — LIBERADO pra qualquer
+ *                                plano (é o teaser do Free); só números,
+ *                                sem CVE id / package / servidor
+ *   GET /api/findings/history  → sparkline (gated por `security.read`)
+ *   GET /api/findings          → listagem detalhada (gated por `security.read`)
  *
  * Admin global usa `/api/admin/findings` (não tem filtro de workspace).
  */
@@ -14,8 +17,10 @@ import { workspaceId } from '@/lib/tenant';
 
 const router = Router();
 router.use(requireAuth);
-router.use(requireFeature('security.read', { serverParam: null }));
 
+// `/summary` fica LIBERADO pra qualquer plano (inclusive Free): devolve só
+// números agregados, sem detalhe acionável. É a isca do teaser de segurança.
+// As rotas que expõem DETALHE (`/history`, `/`) seguem em `security.read`.
 router.get('/summary', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const wid = workspaceId(req);
@@ -51,7 +56,7 @@ router.get('/summary', async (req: Request, res: Response, next: NextFunction) =
  *
  * Usado pelo sparkline do KPI "CVEs pendentes" no dashboard.
  */
-router.get('/history', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/history', requireFeature('security.read', { serverParam: null }), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const wid = workspaceId(req);
     const hours = Math.max(
@@ -111,7 +116,7 @@ router.get('/history', async (req: Request, res: Response, next: NextFunction) =
   }
 });
 
-router.get('/', async (req: Request, res: Response, next: NextFunction) => {
+router.get('/', requireFeature('security.read', { serverParam: null }), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const wid = workspaceId(req);
     const limit = Math.max(1, Math.min(500, parseInt(String(req.query.limit ?? '100'), 10) || 100));

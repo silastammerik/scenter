@@ -12,10 +12,11 @@
  * baseline está aplicado, edições futuras no /admin/plans são preservadas
  * (este script é manual, não roda no boot).
  *
- * Baseline (jun/2026):
- *   • free     → 3 servidores, + alerts.read
- *   • pro      → R$99,90/mês, 20 servidores
- *   • business → R$199,90/mês, ilimitado (novo)
+ * Baseline (jun/2026 — v2: estrutura Free + Pro, Business aposentado):
+ *   • free     → 20 servidores (monitoring + alertas + teaser de segurança)
+ *   • pro      → R$99,90/mês, 50 servidores (tudo)
+ *   • business → DESATIVADO; assinaturas migradas pra Pro, linha mantida
+ *                inativa por histórico (não deletada)
  *   • founder  → wildcard, interno (inalterado)
  */
 
@@ -38,21 +39,37 @@ async function reconcilePlans() {
   // seed. `upsert` com create idêntico ao seed cobre o caso de banco vazio.
   await prisma.plan.upsert({
     where: { code: 'free' },
-    update: { name: 'Free', maxServers: 3, features: FREE_FEATURES, monthlyPriceCents: 0, publiclyListed: true, active: true },
-    create: { code: 'free', name: 'Free', maxServers: 3, features: FREE_FEATURES, monthlyPriceCents: 0, publiclyListed: true, active: true },
+    update: { name: 'Free', maxServers: 20, features: FREE_FEATURES, monthlyPriceCents: 0, publiclyListed: true, active: true },
+    create: { code: 'free', name: 'Free', maxServers: 20, features: FREE_FEATURES, monthlyPriceCents: 0, publiclyListed: true, active: true },
   });
 
   await prisma.plan.upsert({
     where: { code: 'pro' },
-    update: { name: 'Pro', maxServers: 20, features: PRO_FEATURES, monthlyPriceCents: 9990, publiclyListed: true, active: true },
-    create: { code: 'pro', name: 'Pro', maxServers: 20, features: PRO_FEATURES, monthlyPriceCents: 9990, publiclyListed: true, active: true },
+    update: { name: 'Pro', maxServers: 50, features: PRO_FEATURES, monthlyPriceCents: 9990, publiclyListed: true, active: true },
+    create: { code: 'pro', name: 'Pro', maxServers: 50, features: PRO_FEATURES, monthlyPriceCents: 9990, publiclyListed: true, active: true },
   });
 
-  await prisma.plan.upsert({
-    where: { code: 'business' },
-    update: { name: 'Business', maxServers: null, features: PRO_FEATURES, monthlyPriceCents: 19990, publiclyListed: true, active: true },
-    create: { code: 'business', name: 'Business', maxServers: null, features: PRO_FEATURES, monthlyPriceCents: 19990, publiclyListed: true, active: true },
-  });
+  // Business aposentado: a oferta agora é Free + Pro. Migra qualquer
+  // assinatura existente pra Pro e desativa a linha (sem deletar — faturas e
+  // assinaturas históricas continuam referenciando o planId).
+  const [proPlan, businessPlan] = await Promise.all([
+    prisma.plan.findUnique({ where: { code: 'pro' }, select: { id: true } }),
+    prisma.plan.findUnique({ where: { code: 'business' }, select: { id: true } }),
+  ]);
+  if (businessPlan && proPlan) {
+    const migrated = await prisma.workspaceSubscription.updateMany({
+      where: { planId: businessPlan.id },
+      data: { planId: proPlan.id },
+    });
+    await prisma.plan.update({
+      where: { code: 'business' },
+      data: { active: false, publiclyListed: false },
+    });
+    if (migrated.count) {
+      // eslint-disable-next-line no-console
+      console.log(`[reconcilePlans] ${migrated.count} assinatura(s) Business → Pro`);
+    }
+  }
 
   const plans = await prisma.plan.findMany({
     where: { code: { in: ['free', 'pro', 'business', 'founder'] } },

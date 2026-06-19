@@ -38,11 +38,6 @@ const PRO_FEATURES = [
   'monitoring.probes', // proxy probes (ping/HTTP)
 ] as const;
 
-// Business = mesmas features do Pro, diferença é só escala (servidores
-// ilimitados). Mantemos como alias explícito pra deixar claro no código
-// que a fronteira de features Pro↔Business é intencionalmente igual.
-const BUSINESS_FEATURES = PRO_FEATURES;
-
 // Founder = wildcard. Não listamos features uma por uma porque o owner
 // do sCenter precisa de tudo, inclusive features futuras.
 const FOUNDER_FEATURES = ['*'] as const;
@@ -59,19 +54,25 @@ const PLESK_ADDON_FEATURES = [
   'plesk.backups',
 ] as const;
 
+const DIRECTADMIN_ADDON_FEATURES = [
+  'directadmin.api',
+  'directadmin.upgrade',
+  'directadmin.backups',
+] as const;
+
 export async function ensureBillingCatalog() {
   // Padrão "ensure exists, never overwrite": o seed só popula linhas
   // **inexistentes**. Edições feitas pelo admin em /admin/plans (preço,
   // limite, features, etc.) permanecem entre restarts. Pra reset
   // explícito, use `prisma.plan.update` direto via script.
-  const [, , , founder] = await Promise.all([
+  const [, , founder] = await Promise.all([
     prisma.plan.upsert({
       where: { code: 'free' },
       update: {},
       create: {
         code: 'free',
         name: 'Free',
-        maxServers: 3,
+        maxServers: 20,
         features: [...FREE_FEATURES],
         monthlyPriceCents: 0,
         publiclyListed: true,
@@ -84,22 +85,9 @@ export async function ensureBillingCatalog() {
       create: {
         code: 'pro',
         name: 'Pro',
-        maxServers: 20,
+        maxServers: 50,
         features: [...PRO_FEATURES],
         monthlyPriceCents: 9990, // R$99,90/mês
-        publiclyListed: true,
-        active: true,
-      },
-    }),
-    prisma.plan.upsert({
-      where: { code: 'business' },
-      update: {},
-      create: {
-        code: 'business',
-        name: 'Business',
-        maxServers: null, // ilimitado — diferencial do Pro é escala
-        features: [...BUSINESS_FEATURES],
-        monthlyPriceCents: 19990, // R$199,90/mês
         publiclyListed: true,
         active: true,
       },
@@ -139,6 +127,19 @@ export async function ensureBillingCatalog() {
         name: 'Plesk Tools',
         scope: 'per_server',
         features: [...PLESK_ADDON_FEATURES],
+        active: true,
+      },
+    }),
+    // DirectAdmin entra no catálogo, mas a vitrine (BillingScreen) trata
+    // todo addon como "em breve" — ativação ainda não comercializada.
+    prisma.addon.upsert({
+      where: { code: 'directadmin' },
+      update: {},
+      create: {
+        code: 'directadmin',
+        name: 'DirectAdmin Tools',
+        scope: 'per_server',
+        features: [...DIRECTADMIN_ADDON_FEATURES],
         active: true,
       },
     }),
@@ -219,7 +220,7 @@ export async function ensureBillingCatalog() {
   }
 
   // eslint-disable-next-line no-console
-  console.log('[seedPlans] catálogo OK — free / pro / business / founder + addons cpanel/plesk');
+  console.log('[seedPlans] catálogo OK — free / pro / founder + addons cpanel/plesk/directadmin');
 }
 
 // Executa direto quando rodado via tsx.

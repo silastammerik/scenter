@@ -20,7 +20,7 @@
     "headline_l2_prefix": "controle",
     "headline_l2_suffix": "de seus servidores.",
     "subline": "CVE crítica saiu há 4 horas. Disco bateu 95% às 3 da manhã. O backup nem rodou ontem. Ferramentas genéricas não cruzam vulnerabilidade com seu inventário, logs estão em 8 lugares, e quando o alerta chega o exploit já está rodando. sCenter inverte isso: monitora, cruza com NVD + CISA KEV e te avisa — antes do incidente virar problema.",
-    "modules_label": "módulos opcionais",
+    "modules_label": "módulos · em breve",
     "cta_create": "Criar conta — é grátis",
     "cta_signin": "Entrar",
     "shortcut_hint": "agent em 30 segundos via curl",
@@ -187,9 +187,10 @@
         "price_label": "Grátis pra sempre",
         "highlight": "Pra quem está começando",
         "features": [
-          "Até 3 servidores",
+          "Até 20 servidores",
           "Monitoramento (CPU, RAM, disco)",
           "Alertas e thresholds básicos",
+          "Aviso de vulnerabilidades detectadas",
           "Agent + heartbeat 60s"
         ],
         "cta": "Criar conta grátis"
@@ -202,31 +203,18 @@
         "highlight": "Operação completa",
         "badge": "Mais popular",
         "features": [
-          "Até 20 servidores",
+          "Até 50 servidores",
           "Tudo do Free, mais:",
+          "Monitor de CVEs (NVD + KEV) com detalhe",
+          "Hardening audit + fixes",
           "Alertas customizáveis (workspace + per-server)",
           "Notificações no navegador",
-          "Monitor de CVEs (NVD + KEV)",
-          "Hardening audit + fixes",
           "Comandos shell agendados",
           "Probes HTTP/TCP/DNS/SSL expiry",
-          "Backups consolidados"
+          "Backups consolidados",
+          "Mais de 50 servidores? Fale com a gente"
         ],
         "cta": "Assinar Pro"
-      },
-      {
-        "code": "business",
-        "name": "Business",
-        "price_cents": 19990,
-        "price_label": "/mês",
-        "highlight": "Pra quem opera em escala",
-        "features": [
-          "Servidores ilimitados",
-          "Tudo do Pro",
-          "Ideal pra agências e times de infra",
-          "Volume maior? Fale com a gente"
-        ],
-        "cta": "Assinar Business"
       }
     ]
   },

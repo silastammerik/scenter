@@ -755,7 +755,7 @@ function PricingSection({ onSignup }: { onSignup: () => void }) {
           <div className="mt-4 text-[11.5px] font-mono text-zinc-500">{t('pricing.currency_label')}</div>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-3">
+        <div className="grid md:grid-cols-2 gap-3 max-w-2xl mx-auto">
           {plans.map((p) => {
             const highlighted = p.code === 'pro';
             return (
