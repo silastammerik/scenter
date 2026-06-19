@@ -239,7 +239,7 @@ export async function processServerAutoApply(opts: {
     workspaceId,
     serverId: srv.id,
     kind: 'cve_autoapply_applied',
-    severity: 'info',
+    severity: 'ok',
     title: `Auto-update de CVE: ${packages.length} pacote(s) aplicado(s)`,
     detail: `Pacotes: ${packages.join(', ')}.`,
     data: { packages },

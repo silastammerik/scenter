@@ -1,10 +1,11 @@
 /**
- * Hook de notificações nativas do browser pra alertas (abertos + resolvidos).
+ * Hook de notificações nativas do browser pra eventos acionáveis: alertas
+ * (abertos + resolvidos) e auto-apply de CVE (aplicado / reboot / pausado).
  *
  * Comportamento:
- *   - Quando uma activity nova chega via SSE com kind=alert_opened ou
- *     alert_resolved, dispara `new Notification(...)` se permission
- *     estiver concedida E o user tiver habilitado nas preferências.
+ *   - Quando uma activity nova chega via SSE com um kind em NOTIFY_KINDS,
+ *     dispara `new Notification(...)` se permission estiver concedida E o
+ *     user tiver habilitado nas preferências.
  *   - Faz dedup por activity.id usando o `tag` da Notification (mesmo
  *     tag → atualiza em vez de duplicar).
  *   - Alertas críticos (severity='crit') usam `requireInteraction=true`
@@ -23,6 +24,17 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useActivities } from '@/hooks/useServers';
+
+// Kinds que disparam notificação nativa: alertas (abrir/resolver) + eventos
+// acionáveis do auto-apply de CVE. `cve_autoapply_dryrun` fica DE FORA de
+// propósito — é a simulação transitória da 1ª vez por servidor, viraria ruído.
+const NOTIFY_KINDS = new Set<string>([
+  'alert_opened',
+  'alert_resolved',
+  'cve_autoapply_applied',
+  'cve_autoapply_reboot_needed',
+  'cve_autoapply_skipped_stale',
+]);
 
 export interface UseBrowserAlertNotificationsResult {
   /** Permission atual do browser: 'default' | 'granted' | 'denied'. */
@@ -62,7 +74,7 @@ export function useBrowserAlertNotifications(
     for (const a of activities) {
       if (seenIds.current.has(a.id)) continue;
       seenIds.current.add(a.id);
-      if (a.kind !== 'alert_opened' && a.kind !== 'alert_resolved') continue;
+      if (!NOTIFY_KINDS.has(a.kind)) continue;
       const isResolved = a.kind === 'alert_resolved';
       const titlePrefix = isResolved ? '✓ ' : '';
       const title = `${titlePrefix}${a.title}`;
