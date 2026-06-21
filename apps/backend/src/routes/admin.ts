@@ -146,7 +146,7 @@ router.get('/stats', async (_req: Request, res: Response, next: NextFunction) =>
   }
 });
 
-const PROVIDERS = ['ollama', 'openai', 'anthropic', 'vllm'] as const;
+const PROVIDERS = ['ollama', 'openai', 'anthropic', 'vllm', 'gemini'] as const;
 
 interface DbAISettings {
   id: number;
@@ -438,6 +438,7 @@ const systemPatchSchema = z.object({
   brandFont: z.string().min(1).max(80).optional(),
   brandThemeDefault: z.enum(['dark', 'light']).optional(),
   defaultPingCronExpr: z.string().min(3).max(120).optional(),
+  roadmapAiDescribe: z.boolean().optional(),
 });
 
 router.patch('/system', async (req: Request, res: Response, next: NextFunction) => {

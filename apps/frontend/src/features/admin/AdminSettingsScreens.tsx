@@ -14,7 +14,7 @@
 //   • AISettingsScreen + AIChatPanel — provedor LLM
 //
 // Helpers internos:
-//   • AI_PROVIDERS (constante com perfis Ollama / OpenAI / Anthropic / Groq)
+//   • AI_PROVIDERS (constante com perfis Ollama / OpenAI / Anthropic / vLLM / Gemini)
 //   • GoogleOAuthUrlsHelp (bloco de docs com URLs autorizadas)
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -45,7 +45,10 @@ import { ACCENT_PRESETS, FONT_PRESETS, applyBrand } from '@/lib/preferences';
 const AI_PROVIDERS: Array<{
   id: AIProvider;
   name: string;
-  needsKey: boolean;
+  // 'none'     — provider local sem auth (Ollama)
+  // 'required' — API key obrigatória (OpenAI, Anthropic)
+  // 'optional' — key só se o servidor exigir (vLLM com --api-key)
+  keyMode: 'none' | 'optional' | 'required';
   defaultBase: string;
   defaultModel: string;
   modelHint: string;
@@ -53,7 +56,7 @@ const AI_PROVIDERS: Array<{
   {
     id: 'ollama',
     name: 'Ollama (local)',
-    needsKey: false,
+    keyMode: 'none',
     defaultBase: 'http://localhost:11434',
     defaultModel: 'llama3.1',
     modelHint: 'ex: llama3.1, llama3.2, qwen2.5, mistral, phi3',
@@ -61,7 +64,7 @@ const AI_PROVIDERS: Array<{
   {
     id: 'openai',
     name: 'OpenAI',
-    needsKey: true,
+    keyMode: 'required',
     defaultBase: 'https://api.openai.com/v1',
     defaultModel: 'gpt-4o-mini',
     modelHint: 'ex: gpt-4o, gpt-4o-mini, o1-mini',
@@ -69,7 +72,7 @@ const AI_PROVIDERS: Array<{
   {
     id: 'anthropic',
     name: 'Anthropic (Claude)',
-    needsKey: true,
+    keyMode: 'required',
     defaultBase: 'https://api.anthropic.com/v1',
     defaultModel: 'claude-haiku-4-5',
     modelHint: 'ex: claude-sonnet-4-5, claude-haiku-4-5, claude-opus-4-7',
@@ -77,12 +80,26 @@ const AI_PROVIDERS: Array<{
   {
     id: 'vllm',
     name: 'vLLM (self-hosted)',
-    needsKey: false,
+    keyMode: 'optional',
     defaultBase: 'http://localhost:8000/v1',
     defaultModel: '',
     modelHint: 'modelo carregado no servidor vLLM (ex: meta-llama/Llama-3.1-8B-Instruct)',
   },
+  {
+    id: 'gemini',
+    name: 'Google Gemini',
+    keyMode: 'required',
+    defaultBase: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    defaultModel: 'gemini-2.0-flash',
+    modelHint: 'ex: gemini-2.5-flash, gemini-2.5-pro, gemini-2.0-flash',
+  },
 ];
+
+const KEY_MODE_HINT: Record<'none' | 'optional' | 'required', string> = {
+  none: 'sem key · servidor local',
+  optional: 'API key opcional',
+  required: 'API key obrigatória',
+};
 
 
 /**
@@ -96,6 +113,8 @@ export function SystemSettingsScreen() {
   const [days, setDays] = useState('');
   const [maxRows, setMaxRows] = useState('');
   const [pingCron, setPingCron] = useState('');
+  const [aiDescribe, setAiDescribe] = useState(false);
+  const [savingAi, setSavingAi] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [purging, setPurging] = useState(false);
@@ -120,6 +139,7 @@ export function SystemSettingsScreen() {
       setDays(String(s.activityRetentionDays));
       setMaxRows(String(s.activityRetentionMaxRows));
       setPingCron(s.defaultPingCronExpr);
+      setAiDescribe(s.roadmapAiDescribe);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -158,6 +178,23 @@ export function SystemSettingsScreen() {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Toggle do roadmap salva sozinho ao clicar (independente do botão Salvar
+  // dos outros campos) — é um feature-flag, não precisa de "Salvar" separado.
+  const toggleAiDescribe = async (checked: boolean) => {
+    setAiDescribe(checked);
+    setSavingAi(true);
+    setError(null);
+    try {
+      const s = await api.updateSystemSettings({ roadmapAiDescribe: checked });
+      setSettings(s);
+    } catch (err) {
+      setAiDescribe(!checked); // rollback se falhar
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingAi(false);
     }
   };
 
@@ -357,6 +394,30 @@ export function SystemSettingsScreen() {
             <I.Refresh size={12} /> {reapplying ? 'Reaplicando…' : 'Reaplicar nos defaults'}
           </Btn>
         </div>
+      </Card>
+
+      <Card className="p-5 space-y-4">
+        <div>
+          <h2 className="text-[15px] font-medium">Roadmap</h2>
+          <p className="text-[12.5px] text-zinc-500 mt-1 leading-relaxed">
+            Mostra o botão <strong>"Gerar com IA"</strong> no formulário de sugestão do roadmap, que
+            escreve a descrição a partir do título digitado. Requer um provedor de IA ativo em{' '}
+            <span className="font-mono text-zinc-300">Admin → IA</span>. A mudança é salva na hora.
+          </p>
+        </div>
+        <label className="flex items-center gap-2.5 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={aiDescribe}
+            onChange={(e) => void toggleAiDescribe(e.target.checked)}
+            disabled={savingAi}
+            className="h-4 w-4 accent-[color:var(--accent)]"
+          />
+          <span className="text-[13px] text-zinc-200">
+            Gerar descrição com IA a partir do título
+          </span>
+          {savingAi && <span className="text-[11px] text-zinc-500 font-mono">salvando…</span>}
+        </label>
       </Card>
     </div>
   );
@@ -2107,7 +2168,7 @@ export function AISettingsScreen() {
               >
                 <div className="text-[13px] font-medium text-zinc-100">{p.name}</div>
                 <div className="text-[11px] text-zinc-500 font-mono mt-1">
-                  {p.needsKey ? 'API key obrigatória' : 'sem key · servidor local'}
+                  {KEY_MODE_HINT[p.keyMode]}
                 </div>
               </button>
             ))}
@@ -2185,21 +2246,31 @@ export function AISettingsScreen() {
           </div>
         )}
 
-        {providerDef.needsKey && (
+        {providerDef.keyMode !== 'none' && (
           <div>
-            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">api key</div>
+            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
+              api key{providerDef.keyMode === 'optional' && ' (opcional)'}
+            </div>
             <input
               type="password"
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
-              placeholder={settings?.hasApiKey ? '••••••••• (key salva — digite pra trocar)' : 'cole sua API key'}
+              placeholder={
+                settings?.hasApiKey
+                  ? '••••••••• (key salva — digite pra trocar)'
+                  : providerDef.keyMode === 'optional'
+                    ? 'opcional — só se o vLLM foi iniciado com --api-key'
+                    : 'cole sua API key'
+              }
               className="w-full h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] text-zinc-100 ring-accent font-mono"
             />
             <div className="mt-1 text-[11px] text-zinc-500 font-mono flex justify-between">
               <span>
                 {settings?.hasApiKey
                   ? 'key salva no servidor · não retornada por API'
-                  : 'sem key salva'}
+                  : providerDef.keyMode === 'optional'
+                    ? 'sem key — vLLM aberto não exige auth'
+                    : 'sem key salva'}
               </span>
               {settings?.hasApiKey && (
                 <button

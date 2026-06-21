@@ -814,6 +814,9 @@ model SystemSettings {
   latestCpanelVersionsJson      String?
   latestCpanelVersionsCheckedAt DateTime?
 
+  /** Liga o botão "Gerar descrição com IA" no formulário de sugestão do roadmap. */
+  roadmapAiDescribe Boolean @default(false)
+
   updatedAt DateTime @updatedAt
   updatedBy String?
 }
@@ -991,6 +994,8 @@ model User {
   landingOverridesEdited LandingContentOverride[] @relation("LandingContentUpdater")
   ticketsCreated         Ticket[]                 @relation("TicketCreator")
   ticketMessages         TicketMessage[]          @relation("TicketMessageAuthor")
+  roadmapItems           RoadmapItem[]            @relation("RoadmapCreator")
+  roadmapVotes           RoadmapVote[]            @relation("RoadmapVoter")
 
   @@index([workspaceId])
 }
@@ -1689,4 +1694,63 @@ model TicketAttachment {
   createdAt   DateTime       @default(now())
 
   @@index([ticketId])
+}
+
+/**
+ * Roadmap público votável. Diferente de quase todo o resto, NÃO é
+ * multi-tenant: o board é único e compartilhado por todos os usuários
+ * logados (de qualquer workspace) — é o roadmap do PRODUTO. Cada usuário
+ * sugere e vota; o admin (Silas) cura a fila e move os cards entre colunas.
+ *
+ * Ciclo de status:
+ *   pending     → sugerido por um usuário, aguardando moderação (não aparece
+ *                 no board público — só na fila do admin)
+ *   analyzing   → aprovado, "Em análise" (1ª coluna pública, votável)
+ *   planned     → "Planejado" (votável)
+ *   in_progress → "Em desenvolvimento" (votável)
+ *   done        → "Concluído" (exibido, mas não recebe voto novo)
+ *   declined    → recusado na moderação (some do board; mantido pra histórico
+ *                 e pra não re-sugerirem o mesmo)
+ */
+model RoadmapItem {
+  id          Int       @id @default(autoincrement())
+  publicId    String    @unique @default(cuid())
+  title       String
+  description String?
+  /** pending | analyzing | planned | in_progress | done | declined */
+  status      String    @default("pending")
+  /** Resposta/nota oficial do admin exibida no card (ex: "previsto pro Q3"). */
+  adminNote   String?
+  /** Idioma em que o autor escreveu (pt-BR|en|es) — fallback de exibição. */
+  sourceLocale String?
+  /** Traduções geradas por IA na aprovação: JSON `{ locale: { title, description } }`. */
+  translationsJson String?
+  /** Quem sugeriu — SetNull preserva o item se o usuário for removido. */
+  creator     User?     @relation("RoadmapCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  creatorId   Int?
+  /** Carimba quando o item saiu da moderação pela 1ª vez (virou público). */
+  approvedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  votes       RoadmapVote[]
+
+  @@index([status])
+}
+
+/**
+ * Voto de um usuário num item do roadmap. `@@unique([itemId, userId])`
+ * garante 1 voto por usuário por item (upvote simples, toggle). Cascade nos
+ * dois lados: some o item ou o usuário, somem os votos.
+ */
+model RoadmapVote {
+  id        Int         @id @default(autoincrement())
+  item      RoadmapItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  itemId    Int
+  user      User        @relation("RoadmapVoter", fields: [userId], references: [id], onDelete: Cascade)
+  userId    Int
+  createdAt DateTime    @default(now())
+
+  @@unique([itemId, userId])
+  @@index([userId])
 }

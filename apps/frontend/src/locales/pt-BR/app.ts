@@ -8,8 +8,9 @@ import backups from './backups.json';
 import hubs from './hubs.json';
 import help from './help.json';
 import admin from './admin.json';
+import roadmap from './roadmap.json';
 
-export default { settings, dashboard, server, vulnerabilities, backups, hubs, help, admin } as Record<
+export default { settings, dashboard, server, vulnerabilities, backups, hubs, help, admin, roadmap } as Record<
   string,
   Record<string, unknown>
 >;

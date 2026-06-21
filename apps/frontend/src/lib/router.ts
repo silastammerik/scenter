@@ -36,6 +36,7 @@ export type Route =
   | { section: 'billing' }
   | { section: 'invoices' }
   | { section: 'changelog' }
+  | { section: 'roadmap' }
   | { section: 'help'; category?: string; topic?: string }
   | { section: 'tickets' }
   | { section: 'ticket-detail'; ticketId: string }
@@ -69,6 +70,7 @@ const SIMPLE_PATHS: Record<string, Route['section']> = {
   '/billing': 'billing',
   '/invoices': 'invoices',
   '/changelog': 'changelog',
+  '/roadmap': 'roadmap',
   '/help': 'help',
   '/help/tickets': 'tickets',
   '/admin/ai': 'admin-ai',
@@ -105,6 +107,7 @@ const SECTION_TO_PATH: Record<
   billing: '/billing',
   invoices: '/invoices',
   changelog: '/changelog',
+  roadmap: '/roadmap',
   help: '/help',
   tickets: '/help/tickets',
   'admin-ai': '/admin/ai',

@@ -11,19 +11,23 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Btn, HexMark } from '@/components/ui';
+import { Btn, HexMark, type Theme } from '@/components/ui';
 import { I } from '@/components/icons';
 import { useAuth } from '@/lib/AuthContext';
 import { SecurityTrust } from '@/components/SecurityTrust';
+import { AuthTopControls } from '@/components/AuthTopControls';
 import { GoogleSignInButton, useGoogleEnabled } from '@/components/GoogleSignInButton';
 
 interface SignupProps {
   onGoToLogin: () => void;
+  onHome: () => void;
+  theme: Theme;
+  setTheme: (t: Theme) => void;
 }
 
 type Step = 'form' | 'code';
 
-export function Signup({ onGoToLogin }: SignupProps) {
+export function Signup({ onGoToLogin, onHome, theme, setTheme }: SignupProps) {
   const { t } = useTranslation('auth');
   const { startSignup, verifySignup, resendSignupCode } = useAuth();
   const googleEnabled = useGoogleEnabled();
@@ -138,6 +142,7 @@ export function Signup({ onGoToLogin }: SignupProps) {
 
   return (
     <div className="min-h-screen grid place-items-center bg-dots py-10">
+      <AuthTopControls theme={theme} setTheme={setTheme} />
       <div
         className="absolute -top-40 left-1/2 -translate-x-1/2 w-[800px] h-[600px] blur-[140px] opacity-25 pointer-events-none"
         style={{ background: 'radial-gradient(closest-side, var(--accent), transparent 70%)' }}
@@ -147,7 +152,11 @@ export function Signup({ onGoToLogin }: SignupProps) {
         onSubmit={step === 'form' ? startSubmit : verifySubmit}
         className="relative rounded-xl border hairline surface-1 p-7 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.6)]"
       >
-        <div className="flex items-center gap-3 mb-5">
+        <button
+          type="button"
+          onClick={onHome}
+          className="flex items-center gap-3 mb-5 text-left hover:opacity-80"
+        >
           <HexMark size={44} />
           <div>
             <div className="display text-[32px] leading-none">sCenter</div>
@@ -155,7 +164,7 @@ export function Signup({ onGoToLogin }: SignupProps) {
               {step === 'form' ? t('tagline_signup_form') : t('tagline_signup_code')}
             </div>
           </div>
-        </div>
+        </button>
 
         {step === 'form' && (
           <>

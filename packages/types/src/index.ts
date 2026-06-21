@@ -255,7 +255,7 @@ export interface ServerDTO {
 
 // ── Administration: AI settings ───────────────────────────────────
 
-export type AIProvider = 'ollama' | 'openai' | 'anthropic' | 'vllm';
+export type AIProvider = 'ollama' | 'openai' | 'anthropic' | 'vllm' | 'gemini';
 
 export interface AIListModelsInput {
   provider?: AIProvider;
@@ -415,6 +415,8 @@ export interface SystemSettingsDTO {
   brandThemeDefault: 'dark' | 'light';
   /** Cron 5-field UTC pro probe HTTP default criado em cada servidor. */
   defaultPingCronExpr: string;
+  /** Liga o botão "Gerar descrição com IA" no formulário de sugestão do roadmap. */
+  roadmapAiDescribe: boolean;
   updatedAt: string;
   updatedBy: string | null;
 }
@@ -426,6 +428,7 @@ export interface SystemSettingsUpdateInput {
   brandFont?: string;
   brandThemeDefault?: 'dark' | 'light';
   defaultPingCronExpr?: string;
+  roadmapAiDescribe?: boolean;
 }
 
 /**
@@ -2074,4 +2077,78 @@ export interface TicketStatusCounts {
 export interface AdminTicketsResponse {
   tickets: AdminTicketDTO[];
   counts: TicketStatusCounts;
+}
+
+// ─── Roadmap público ─────────────────────────────────────────────────
+
+/**
+ * Estágios de um item do roadmap. `pending`/`declined` não aparecem no board
+ * público — `pending` espera moderação do admin; `declined` foi recusado.
+ */
+export type RoadmapStatus =
+  | 'pending'
+  | 'analyzing'
+  | 'planned'
+  | 'in_progress'
+  | 'done'
+  | 'declined';
+
+/** Colunas visíveis no board público, na ordem em que aparecem. */
+export const ROADMAP_BOARD_STATUSES: RoadmapStatus[] = [
+  'analyzing',
+  'planned',
+  'in_progress',
+  'done',
+];
+
+/** Título/descrição de um item num idioma específico (gerado por IA). */
+export interface RoadmapTranslation {
+  title: string;
+  description: string | null;
+}
+
+export interface RoadmapItemDTO {
+  /** publicId do item (usado em URLs e chamadas). */
+  id: string;
+  /** Texto original (idioma do autor) — usado como fallback de exibição. */
+  title: string;
+  description: string | null;
+  status: RoadmapStatus;
+  /** Total de votos no item. */
+  voteCount: number;
+  /** Se o usuário autenticado já votou neste item. */
+  votedByMe: boolean;
+  /** Nota/resposta oficial do admin exibida no card. */
+  adminNote: string | null;
+  /** Primeiro nome de quem sugeriu — só vem em contexto admin (moderação). */
+  authorName: string | null;
+  /** Idioma em que o autor escreveu (pt-BR|en|es). */
+  sourceLocale: string | null;
+  /** Traduções por idioma. O front resolve `translations[locale] ?? original`. */
+  translations: Record<string, RoadmapTranslation>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateRoadmapItemInput {
+  title: string;
+  description?: string;
+  /** Idioma da interface de quem está sugerindo (vira `sourceLocale`). */
+  sourceLocale?: string;
+}
+
+/** O que a IA habilita no roadmap — o front decide quais botões mostrar. */
+export interface RoadmapCapabilitiesDTO {
+  /** Botão "Gerar descrição com IA" (toggle do admin + IA ativa). */
+  aiDescribe: boolean;
+  /** Botão "Traduzir com IA" do admin (IA ativa). */
+  aiTranslate: boolean;
+}
+
+/** Patch de um item — só admin (aprovar, mover de coluna, editar, nota). */
+export interface AdminRoadmapUpdateInput {
+  title?: string;
+  description?: string | null;
+  status?: RoadmapStatus;
+  adminNote?: string | null;
 }

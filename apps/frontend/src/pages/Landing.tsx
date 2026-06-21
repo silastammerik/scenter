@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { I } from '@/components/icons';
 import {
@@ -244,7 +244,6 @@ function TrustStrip() {
     'Magalu Cloud',
     'Backblaze B2',
     'Cloudflare R2',
-    'AbacatePay',
     'Let’s Encrypt',
   ];
   const row = [...items, ...items];
@@ -752,7 +751,6 @@ function PricingSection({ onSignup }: { onSignup: () => void }) {
             <span className="display-em">{t('pricing.headline_l2')}</span>
           </h2>
           <p className="mt-5 text-zinc-400 text-[15px] leading-relaxed">{t('pricing.subline')}</p>
-          <div className="mt-4 text-[11.5px] font-mono text-zinc-500">{t('pricing.currency_label')}</div>
         </div>
 
         <div className="grid md:grid-cols-2 gap-3 max-w-2xl mx-auto">
@@ -906,6 +904,15 @@ function CtaSection({ onEnter, onSignup }: { onEnter: () => void; onSignup: () =
   );
 }
 
+/** Logo da landing → volta pro topo (home), sem reload e limpando o hash. */
+function goLandingHome(e: MouseEvent) {
+  e.preventDefault();
+  if (location.hash || location.pathname !== '/') {
+    history.replaceState(null, '', '/');
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 function Footer() {
   const { t } = useTranslation('landing');
   const cols = t('footer.cols', { returnObjects: true }) as Array<{ h: string; items: string[] }>;
@@ -913,7 +920,9 @@ function Footer() {
     <footer className="border-t hairline">
       <div className="max-w-6xl mx-auto px-6 py-12 grid grid-cols-2 md:grid-cols-5 gap-8">
         <div className="col-span-2">
-          <Wordmark size="lg" />
+          <a href="/" onClick={goLandingHome} className="inline-flex hover:opacity-80">
+            <Wordmark size="lg" />
+          </a>
           <p className="mt-3 text-[13px] text-zinc-500 max-w-xs">{t('footer.tagline')}</p>
           <div className="mt-4 text-[11px] font-mono text-zinc-600">
             {t('footer.version_label', { version: __APP_VERSION__ })}
@@ -949,7 +958,9 @@ function LandingNav({ theme, setTheme, onEnter, onSignup }: { theme: Theme; setT
   return (
     <header className="sticky top-0 z-30 backdrop-blur-md bg-[#09090b]/70 border-b hairline">
       <div className="max-w-6xl mx-auto px-6 h-16 flex items-center gap-5">
-        <Wordmark size="lg" />
+        <a href="/" onClick={goLandingHome} className="inline-flex shrink-0 hover:opacity-80">
+          <Wordmark size="lg" />
+        </a>
         <nav className="hidden md:flex items-center gap-4 text-[12.5px] text-zinc-400 ml-3">
           <a href="#features" className="hover:text-zinc-100">{t('nav.features')}</a>
           <a href="#como-funciona" className="hover:text-zinc-100">{t('nav.how')}</a>

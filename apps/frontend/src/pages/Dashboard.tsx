@@ -44,6 +44,7 @@ import { HelpScreen } from '@/features/help/HelpScreen';
 import { TicketsScreen } from '@/features/help/tickets/TicketsScreen';
 import { TicketDetailScreen } from '@/features/help/tickets/TicketDetailScreen';
 import { AdminTicketsScreen } from '@/features/admin/AdminTicketsScreen';
+import { RoadmapScreen } from '@/features/roadmap/RoadmapScreen';
 import { WhatsNewScreen } from '@/features/changelog/WhatsNewScreen';
 import {
   AISettingsScreen,
@@ -86,6 +87,7 @@ export type DashboardSection =
   | 'billing'
   | 'invoices'
   | 'changelog'
+  | 'roadmap'
   | 'admin-ai'
   | 'admin-users'
   | 'admin-plans'
@@ -138,6 +140,7 @@ function Sidebar({
   hardeningCount,
   monitoringAlertsCount,
   changelogUnseen,
+  roadmapPendingCount,
   mobileOpen,
   onMobileClose,
 }: {
@@ -155,6 +158,8 @@ function Sidebar({
   monitoringAlertsCount: number;
   /** Há versão nova de Novidades ainda não vista (badge na sidebar). */
   changelogUnseen: boolean;
+  /** Sugestões de roadmap aguardando moderação (badge só pra admin). */
+  roadmapPendingCount: number;
   /**
    * Estado do drawer mobile (≤ md). No desktop a sidebar sempre aparece;
    * no mobile fica escondida por default e abre via hamburger no TopBar.
@@ -210,6 +215,7 @@ function Sidebar({
       badge: changelogUnseen ? 'warn' : undefined,
     },
     { id: 'help', label: t('nav.help'), icon: <I.Sparkles size={15} /> },
+    { id: 'roadmap', label: t('nav.roadmap'), icon: <I.Map size={15} />, count: roadmapPendingCount || undefined },
     // ── Administration (admin-only) ───────────────────────────────
     { id: 'home', label: t('nav.admin'), icon: <I.Shield size={15} />, header: true, roles: ['admin'] },
     { id: 'admin-overview', label: t('nav.admin_overview'), icon: <I.Dashboard size={15} />, indent: 1, roles: ['admin'] },
@@ -840,6 +846,20 @@ export function Dashboard({
   const changelogUnseen =
     changelogLatest != null && changelogLatest !== prefs.changelogLastSeenVersion;
 
+  // Sugestões de roadmap aguardando moderação — badge na sidebar só pro admin.
+  // O endpoint é admin-gated; pra não-admin nem chamamos (count fica 0).
+  const [roadmapPendingCount, setRoadmapPendingCount] = useState(0);
+  useEffect(() => {
+    if (authUser?.role !== 'admin') {
+      setRoadmapPendingCount(0);
+      return;
+    }
+    void api
+      .listRoadmapPending()
+      .then((rows) => setRoadmapPendingCount(rows.length))
+      .catch(() => undefined);
+  }, [authUser?.role]);
+
   return (
     <div className="h-screen flex surface-2">
       <Sidebar
@@ -857,6 +877,7 @@ export function Dashboard({
         hardeningCount={hardeningCount}
         monitoringAlertsCount={monitoringAlertsCount}
         changelogUnseen={changelogUnseen}
+        roadmapPendingCount={roadmapPendingCount}
         mobileOpen={mobileNavOpen}
         onMobileClose={() => setMobileNavOpen(false)}
       />
@@ -960,6 +981,7 @@ export function Dashboard({
             <TicketDetailScreen ticketId={route.ticketId} />
           )}
           {section === 'admin-tickets' && <AdminTicketsScreen />}
+          {section === 'roadmap' && <RoadmapScreen />}
           {section === 'settings' && (
             <SettingsScreen prefs={prefs} setPref={setPref} resetPrefs={resetPrefs} />
           )}

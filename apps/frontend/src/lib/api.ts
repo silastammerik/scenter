@@ -94,6 +94,10 @@ import type {
   AdminTicketsResponse,
   AdminTicketDTO,
   AdminTicketUpdateInput,
+  RoadmapItemDTO,
+  CreateRoadmapItemInput,
+  AdminRoadmapUpdateInput,
+  RoadmapCapabilitiesDTO,
 } from '@repo/types';
 import { clearAuth, getStoredToken } from '@/lib/auth';
 import i18n from '@/i18n';
@@ -1091,6 +1095,35 @@ export const api = {
     }),
   adminTicketAttachmentUrl: (id: string, attachmentId: string, opts: { inline?: boolean } = {}) =>
     `${BASE}/api/admin/tickets/${id}/attachments/${attachmentId}${opts.inline ? '?disposition=inline' : ''}`,
+
+  // ── Roadmap público (usuário) ───────────────────────────────────────
+  listRoadmap: () => request<RoadmapItemDTO[]>('/api/roadmap'),
+  getRoadmapCapabilities: () => request<RoadmapCapabilitiesDTO>('/api/roadmap/capabilities'),
+  /** Gera uma descrição a partir do título via IA (409 se toggle off / IA off). */
+  describeRoadmap: (title: string, locale: string) =>
+    request<{ description: string }>('/api/roadmap/describe', {
+      method: 'POST',
+      body: JSON.stringify({ title, locale }),
+    }),
+  createRoadmapItem: (input: CreateRoadmapItemInput) =>
+    request<RoadmapItemDTO>('/api/roadmap', { method: 'POST', body: JSON.stringify(input) }),
+  voteRoadmapItem: (id: string) =>
+    request<RoadmapItemDTO>(`/api/roadmap/${id}/vote`, { method: 'POST' }),
+  unvoteRoadmapItem: (id: string) =>
+    request<RoadmapItemDTO>(`/api/roadmap/${id}/vote`, { method: 'DELETE' }),
+
+  // ── Roadmap público (admin/moderação) ───────────────────────────────
+  listRoadmapPending: () => request<RoadmapItemDTO[]>('/api/roadmap/pending'),
+  updateRoadmapItem: (id: string, input: AdminRoadmapUpdateInput) =>
+    request<RoadmapItemDTO>(`/api/roadmap/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
+  /** (Re)gera as traduções por IA. Lança 409 se a IA não estiver configurada. */
+  translateRoadmapItem: (id: string) =>
+    request<RoadmapItemDTO>(`/api/roadmap/${id}/translate`, { method: 'POST' }),
+  deleteRoadmapItem: (id: string) =>
+    request<void>(`/api/roadmap/${id}`, { method: 'DELETE' }),
 };
 
 export type AIChatStreamEvent =

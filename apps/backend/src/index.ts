@@ -25,6 +25,7 @@ import billingRouter from '@/routes/billing';
 import billingWebhookRouter from '@/routes/billing-webhook';
 import ticketsRouter from '@/routes/tickets';
 import adminTicketsRouter from '@/routes/adminTickets';
+import roadmapRouter from '@/routes/roadmap';
 import v1Router from '@/routes/v1';
 import apiKeysRouter from '@/routes/apiKeys';
 import {
@@ -157,6 +158,10 @@ app.use('/api/backups', requireAuth, backupsRouter);
 app.use('/api/billing', billingRouter);
 // Tickets de suporte (usuário) — todos os endpoints exigem login.
 app.use('/api/tickets', requireAuth, ticketsRouter);
+// Roadmap público — board global votável. Todos os endpoints exigem login;
+// os de admin (moderação, mover coluna, excluir) são gateados por
+// requireRole('admin') dentro do próprio router.
+app.use('/api/roadmap', requireAuth, roadmapRouter);
 // SSE: auth lives inside the handler via ?token (EventSource can't set headers)
 app.use('/api/events', eventsRouter);
 

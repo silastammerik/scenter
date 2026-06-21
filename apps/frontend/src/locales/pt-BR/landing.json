@@ -52,7 +52,7 @@
     "activity_items": [
       ["agora", "ok", "Alerta resolvido · Load alto em srv-prod-02"],
       ["3m", "info", "Probe HTTP 200 · checkout.cliente.com.br · 142ms"],
-      ["11m", "warn", "CVE-2024-9264 detectada (KEV) · em 3 servers"],
+      ["11m", "warn", "CVE-2024-9264 detectada (KEV) · em 3 servidores"],
       ["27m", "crit", "Disco crítico · srv-prod-14 · /var 92%"],
       ["41m", "ok", "Cert SSL renovado · 87 dias até expirar"],
       ["1h", "warn", "RAM 91% · srv-prod-09 · acima do limite (90%)"],
@@ -178,7 +178,6 @@
     "headline_l1": "Comece grátis.",
     "headline_l2": "Pague quando precisar de mais.",
     "subline": "Comece no Free e faça upgrade quando precisar de mais. Sem cartão pra criar conta.",
-    "currency_label": "BRL · pagamento via AbacatePay (cartão ou PIX)",
     "plans": [
       {
         "code": "free",
@@ -229,7 +228,7 @@
       { "k": "Frontend", "v": "React 19 + Vite + Tailwind 4 · SSR off, app shell minimal" },
       { "k": "Real-time", "v": "Server-Sent Events · eventos chegam sem polling" },
       { "k": "i18n", "v": "pt-BR · en · es-419 · detecção automática" },
-      { "k": "Gateway", "v": "Adapter pattern · AbacatePay hoje, troca em 1 PR" }
+      { "k": "Gateway", "v": "Adapter pattern · troca em 1 PR" }
     ]
   },
   "cta": {

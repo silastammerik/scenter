@@ -178,7 +178,6 @@
     "headline_l1": "Start free.",
     "headline_l2": "Pay when you need more.",
     "subline": "Start on Free and upgrade when you need more. No card required to sign up.",
-    "currency_label": "BRL · payment via AbacatePay (card or PIX)",
     "plans": [
       {
         "code": "free",
@@ -229,7 +228,7 @@
       { "k": "Frontend", "v": "React 19 + Vite + Tailwind 4 · SSR off, minimal app shell" },
       { "k": "Real-time", "v": "Server-Sent Events · events arrive without polling" },
       { "k": "i18n", "v": "pt-BR · en · es-419 · auto-detection" },
-      { "k": "Gateway", "v": "Adapter pattern · AbacatePay today, swap in 1 PR" }
+      { "k": "Gateway", "v": "Adapter pattern · swap in 1 PR" }
     ]
   },
   "cta": {

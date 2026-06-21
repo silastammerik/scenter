@@ -26,6 +26,8 @@ const DEFAULT_BASE_URL: Record<AIProvider, string> = {
   openai: 'https://api.openai.com/v1',
   anthropic: 'https://api.anthropic.com/v1',
   vllm: 'http://localhost:8000/v1',
+  // Google's OpenAI-compatible surface — same /chat/completions + /models shape.
+  gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
 };
 
 const DEFAULT_MODEL: Record<AIProvider, string> = {
@@ -34,7 +36,15 @@ const DEFAULT_MODEL: Record<AIProvider, string> = {
   anthropic: 'claude-haiku-4-5',
   // vLLM serves whatever model was started with --model; no universal default.
   vllm: '',
+  gemini: 'gemini-2.0-flash',
 };
+
+// Gemini's /models endpoint returns ids prefixed with "models/" (e.g.
+// "models/gemini-2.0-flash"), but /chat/completions wants the bare name.
+// Normalize both ways so a dropdown-selected id works in chat unchanged.
+function stripGeminiPrefix(model: string): string {
+  return model.replace(/^models\//, '');
+}
 
 const TIMEOUT_MS = 30_000;
 
@@ -156,6 +166,21 @@ async function chatVLLM(cfg: AIConfig, messages: AIChatMessage[], maxTokens: num
   return { reply, model };
 }
 
+// Gemini via the OpenAI-compatible endpoint — Bearer auth, same chat shape as
+// OpenAI. Key is required; model id is normalized to drop any "models/" prefix.
+async function chatGemini(cfg: AIConfig, messages: AIChatMessage[], maxTokens: number): Promise<AIChatResult> {
+  if (!cfg.apiKey) throw new Error('apiKey ausente');
+  const base = (cfg.baseUrl ?? DEFAULT_BASE_URL.gemini).replace(/\/$/, '');
+  const model = stripGeminiPrefix(cfg.model ?? DEFAULT_MODEL.gemini);
+  const resp = (await postJSON(
+    `${base}/chat/completions`,
+    { model, messages, max_tokens: maxTokens },
+    { Authorization: `Bearer ${cfg.apiKey}` },
+  )) as { choices?: Array<{ message?: { content?: string } }> };
+  const reply = resp?.choices?.[0]?.message?.content?.trim() ?? '';
+  return { reply, model };
+}
+
 /**
  * Multi-turn chat. `messages` is the full conversation history with alternating
  * user/assistant roles. `maxTokens` caps the reply length.
@@ -174,6 +199,8 @@ export async function aiChatMessages(
       return chatAnthropic(cfg, messages, maxTokens);
     case 'vllm':
       return chatVLLM(cfg, messages, maxTokens);
+    case 'gemini':
+      return chatGemini(cfg, messages, maxTokens);
   }
 }
 
@@ -329,6 +356,28 @@ async function streamVLLM(
   return { model };
 }
 
+async function streamGemini(
+  cfg: AIConfig,
+  messages: AIChatMessage[],
+  onChunk: StreamChunkHandler,
+  maxTokens: number,
+  signal?: AbortSignal,
+): Promise<{ model: string }> {
+  if (!cfg.apiKey) throw new Error('apiKey ausente');
+  const base = (cfg.baseUrl ?? DEFAULT_BASE_URL.gemini).replace(/\/$/, '');
+  const model = stripGeminiPrefix(cfg.model ?? DEFAULT_MODEL.gemini);
+  await streamOpenAICompat(
+    `${base}/chat/completions`,
+    { ...cfg, model },
+    messages,
+    onChunk,
+    maxTokens,
+    { Authorization: `Bearer ${cfg.apiKey}` },
+    signal,
+  );
+  return { model };
+}
+
 async function streamAnthropic(
   cfg: AIConfig,
   messages: AIChatMessage[],
@@ -377,6 +426,8 @@ export async function aiChatStream(
       return streamAnthropic(cfg, messages, onChunk, maxTokens, signal);
     case 'vllm':
       return streamVLLM(cfg, messages, onChunk, maxTokens, signal);
+    case 'gemini':
+      return streamGemini(cfg, messages, onChunk, maxTokens, signal);
   }
 }
 
@@ -387,6 +438,7 @@ export async function aiChatStream(
  * Ollama:   GET /api/tags          → models já baixados
  * OpenAI:   GET /v1/models         → todos os modelos da org
  * vLLM:     GET /v1/models         → o(s) modelo(s) servido(s)
+ * Gemini:   GET /openai/models     → modelos da conta (ids com prefixo models/)
  * Anthropic: hard-coded snapshot   → Anthropic não publica /models público
  */
 export async function listModels(cfg: AIConfig): Promise<string[]> {
@@ -411,6 +463,18 @@ export async function listModels(cfg: AIConfig): Promise<string[]> {
         data?: Array<{ id?: string }>;
       };
       const names = (r.data ?? []).map((m) => m.id ?? '').filter((n): n is string => !!n);
+      return names.sort();
+    }
+    case 'gemini': {
+      const base = (cfg.baseUrl ?? DEFAULT_BASE_URL.gemini).replace(/\/$/, '');
+      const headers: Record<string, string> = {};
+      if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
+      const r = (await getJSON(`${base}/models`, headers)) as {
+        data?: Array<{ id?: string }>;
+      };
+      const names = (r.data ?? [])
+        .map((m) => stripGeminiPrefix(m.id ?? ''))
+        .filter((n): n is string => !!n);
       return names.sort();
     }
     case 'anthropic': {
