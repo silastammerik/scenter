@@ -9,9 +9,52 @@
 # Debian, Ubuntu, Alma, Rocky, Arch, etc.
 set -uo pipefail
 
-AGENT_VERSION="0.11.0"
+AGENT_VERSION="0.12.0"
 TOKEN_FILE=/etc/scenter/agent.token
 BASE_FILE=/etc/scenter/base
+
+# ─── Uninstall ─────────────────────────────────────────────────────────────
+# Remove o agent por completo. Tratado ANTES do guard do token pra funcionar
+# mesmo num install parcial (sem token/base) ou numa 2ª execução. Remove só o
+# que o installer criou — pacotes de sistema (curl/cron/needrestart) ficam.
+do_uninstall() {
+  if [ "$(id -u)" -ne 0 ]; then
+    echo "[sCenter] --uninstall precisa rodar como root (sudo)" >&2
+    exit 1
+  fi
+  echo "[sCenter] removendo o agent…"
+
+  # Units systemd — para, desabilita, remove os arquivos e limpa estado de falha.
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl disable --now scenter-tick.timer     2>/dev/null || true
+    systemctl disable --now scenter-worker.service 2>/dev/null || true
+    systemctl stop          scenter-tick.service   2>/dev/null || true
+    rm -f /etc/systemd/system/scenter-tick.service \
+          /etc/systemd/system/scenter-tick.timer \
+          /etc/systemd/system/scenter-worker.service
+    systemctl daemon-reload 2>/dev/null || true
+    systemctl reset-failed  scenter-tick.service scenter-tick.timer scenter-worker.service 2>/dev/null || true
+  fi
+
+  # Linha de cron (fallback em hosts sem systemd).
+  if command -v crontab >/dev/null 2>&1; then
+    ( crontab -u root -l 2>/dev/null | grep -v 'scenter/agent.sh' || true ) | crontab -u root - 2>/dev/null || true
+  fi
+
+  # Binário, config e estado.
+  rm -rf /opt/scenter /etc/scenter /var/lib/scenter
+  # Logs/lock/pid que o agent grava fora dos dirs acima — remoção completa.
+  rm -f /var/log/scenter-agent-update.log /var/log/scenter-cpanel-upgrade.log \
+        /run/scenter-agent-update.lock /var/run/scenter-cpanel-upgrade.pid
+
+  echo "[sCenter] agent removido. O servidor sai do painel quando o heartbeat expirar."
+  exit 0
+}
+
+# Roda cedo — não exige token/base (funciona em install parcial/repetido).
+case "${1:-}" in
+  --uninstall|uninstall) do_uninstall ;;
+esac
 
 if [ ! -r "$TOKEN_FILE" ]; then
   echo "[sCenter] $TOKEN_FILE não encontrado. Reinstale o agent." >&2
@@ -2497,5 +2540,5 @@ case "${1:-tick}" in
     post_heartbeat
     ;;
   worker) worker_loop ;;
-  *)      echo "uso: $0 {tick|worker}" >&2; exit 2 ;;
+  *)      echo "uso: $0 {tick|worker|--uninstall}" >&2; exit 2 ;;
 esac
