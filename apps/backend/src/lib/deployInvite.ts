@@ -94,7 +94,10 @@ function addDays(d: Date, days: number): Date {
  * Quando o PRÓXIMO convite deve sair, dada a cadência. Null = não há mais
  * convite a enviar (teto atingido ou agenda esgotada sem repetição).
  *
- *   • Primeiros `scheduleDays.length` convites: em createdAt + scheduleDays[n].
+ *   • Primeiros `scheduleDays.length` convites: em createdAt + scheduleDays[n],
+ *     mas nunca antes de lastSentAt + (scheduleDays[n] − scheduleDays[n−1]).
+ *     Sem esse piso, uma conta antiga (backlog) com a agenda toda vencida
+ *     receberia os convites 1, 2 e 3 em ticks consecutivos.
  *   • Depois: a cada `repeatDays` dias a partir do último envio (0 = para).
  *   • `maxCount` 0 = ilimitado.
  */
@@ -109,7 +112,13 @@ export function nextInviteDueAt(opts: {
   const { createdAt, count, lastSentAt, scheduleDays, repeatDays, maxCount } = opts;
   if (maxCount > 0 && count >= maxCount) return null;
   if (count < scheduleDays.length) {
-    return addDays(createdAt, scheduleDays[count] ?? 0);
+    const fromSignup = addDays(createdAt, scheduleDays[count] ?? 0);
+    if (count > 0 && lastSentAt) {
+      const gap = Math.max(1, (scheduleDays[count] ?? 0) - (scheduleDays[count - 1] ?? 0));
+      const fromLast = addDays(lastSentAt, gap);
+      return fromLast > fromSignup ? fromLast : fromSignup;
+    }
+    return fromSignup;
   }
   if (repeatDays <= 0) return null;
   return addDays(lastSentAt ?? createdAt, repeatDays);
