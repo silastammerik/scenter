@@ -417,6 +417,14 @@ export interface SystemSettingsDTO {
   defaultPingCronExpr: string;
   /** Liga o botão "Gerar descrição com IA" no formulário de sugestão do roadmap. */
   roadmapAiDescribe: boolean;
+  /** CRM — kill-switch do convite recorrente de deploy. */
+  deployInviteEnabled: boolean;
+  /** JSON de offsets em dias desde o signup pros primeiros convites (ex.: "[1,3,7]"). */
+  deployInviteScheduleDays: string;
+  /** Depois da agenda inicial, repete a cada N dias (0 = não repete). */
+  deployInviteRepeatDays: number;
+  /** Teto total de convites por workspace (0 = ilimitado). */
+  deployInviteMaxCount: number;
   updatedAt: string;
   updatedBy: string | null;
 }
@@ -429,6 +437,10 @@ export interface SystemSettingsUpdateInput {
   brandThemeDefault?: 'dark' | 'light';
   defaultPingCronExpr?: string;
   roadmapAiDescribe?: boolean;
+  deployInviteEnabled?: boolean;
+  deployInviteScheduleDays?: string;
+  deployInviteRepeatDays?: number;
+  deployInviteMaxCount?: number;
 }
 
 /**

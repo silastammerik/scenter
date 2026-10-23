@@ -26,6 +26,9 @@ import { SecurityOverviewPanel } from '@/features/home/SecurityOverviewPanel';
 import { RecentActivityFeed } from '@/features/home/RecentActivityFeed';
 import type { DashboardSection } from '@/pages/Dashboard';
 
+/** Dispensa do banner de convite de deploy — leve, por navegador. */
+const DEPLOY_INVITE_DISMISS_KEY = 'scenter.deployInviteBannerDismissed';
+
 export function HomeScreen({
   servers,
   onOpenServer,
@@ -57,6 +60,27 @@ export function HomeScreen({
     return latest == null || ts > latest ? ts : latest;
   }, null);
   const ageLabel = formatAge(lastCheckedMs, now);
+
+  // Convite de deploy (CRM): enquanto nenhum servidor tem agente instalado,
+  // um banner na Home reforça o convite — dispensável (localStorage) e
+  // independente do opt-out de e-mail.
+  const hasDeploy = servers.some((s) => s.agent.installed);
+  const [inviteDismissed, setInviteDismissed] = useState(() => {
+    try {
+      return localStorage.getItem(DEPLOY_INVITE_DISMISS_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const showDeployInvite = !hasDeploy && !inviteDismissed;
+  const dismissDeployInvite = () => {
+    setInviteDismissed(true);
+    try {
+      localStorage.setItem(DEPLOY_INVITE_DISMISS_KEY, '1');
+    } catch {
+      /* storage indisponível — tudo bem, só não persiste a dispensa */
+    }
+  };
 
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -129,6 +153,36 @@ export function HomeScreen({
           </Btn>
         </div>
       </div>
+
+      {showDeployInvite && (
+        <div className="col-span-12">
+          <div className="relative flex items-start gap-3 rounded-lg border border-[color:var(--accent)]/30 bg-[color:var(--accent)]/[.06] px-4 py-3.5">
+            <div className="mt-0.5 shrink-0 text-[color:var(--accent)]">
+              <I.Server size={16} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-[13.5px] font-medium text-zinc-100">
+                {t('home.deploy_invite.title')}
+              </div>
+              <p className="mt-0.5 text-[12.5px] text-zinc-400">{t('home.deploy_invite.body')}</p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <Btn variant="primary" size="sm" onClick={() => onSection('add')}>
+                <I.Plus size={12} /> {t('home.deploy_invite.cta')}
+              </Btn>
+              <button
+                type="button"
+                onClick={dismissDeployInvite}
+                aria-label={t('home.deploy_invite.dismiss')}
+                title={t('home.deploy_invite.dismiss')}
+                className="rounded p-1 text-zinc-500 hover:text-zinc-300"
+              >
+                <I.X size={14} />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="col-span-12 grid grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard

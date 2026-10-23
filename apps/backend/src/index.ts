@@ -17,6 +17,7 @@ import alertsRouter from '@/routes/alerts';
 import alertRulesRouter from '@/routes/alertRules';
 import serverAlertRulesRouter from '@/routes/serverAlertRules';
 import installRouter from '@/routes/install';
+import deployInviteRouter from '@/routes/deployInvite';
 import activitiesRouter from '@/routes/activities';
 import monitoringRouter from '@/routes/monitoring';
 import backupsRouter from '@/routes/backups';
@@ -46,6 +47,7 @@ import { startPurgeLoop } from '@/jobs/purgeActivities';
 import { startScheduledShellLoop } from '@/jobs/scheduledShell';
 import { startAgentOfflineSweepLoop } from '@/jobs/agentOfflineSweep';
 import { startCveAutoApplyEngineLoop } from '@/jobs/cveAutoApplyEngine';
+import { startDeployInviteSweepLoop } from '@/jobs/deployInviteSweep';
 import { errorHandler } from '@/middlewares/errorHandler';
 import { requireAuth } from '@/middlewares/requireAuth';
 
@@ -128,6 +130,9 @@ app.use('/api/auth', authRouter);
 // todas as sub-rotas específicas (alert-rules etc.).
 app.use('/api/servers/:id/alert-rules', serverAlertRulesRouter);
 app.use('/api/install', installRouter);
+// Opt-out público do convite de deploy (link do rodapé do e-mail). Sem auth —
+// autentica pelo token assinado na própria query.
+app.use('/api/deploy-invite', deployInviteRouter);
 app.use('/api/search', requireAuth, searchRouter);
 app.use('/api/cve-auto-apply', requireAuth, cveAutoApplyRouter);
 app.use('/api/changelog', requireAuth, changelogRouter);
@@ -208,5 +213,6 @@ app.listen(PORT, async () => {
   startCveSyncLoop();
   startExpireTrialsLoop();
   startPurgeSignupVerificationsLoop();
+  startDeployInviteSweepLoop();
 });
 

@@ -232,6 +232,116 @@ export function smtpTestStrings(locale: EmailLocale): SmtpTestEmailStrings {
   return SMTP_TEST[locale] ?? SMTP_TEST[DEFAULT_EMAIL_LOCALE];
 }
 
+/** Strings do convite de deploy (CRM — workspace sem agente instalado). */
+export interface DeployInviteEmailStrings {
+  subject: string;
+  greeting: (firstName: string) => string;
+  introHtml: string; // pode conter <strong>
+  benefitsIntroHtml: string;
+  benefits: readonly string[]; // bullets de valor
+  installHint: string; // "rode isto no seu servidor:"
+  ctaLabel: string;
+  outro: string; // linha muted de fechamento
+  optOutHtml: (url: string) => string; // rodapé com link de cancelamento
+  tag: string;
+  // Texto puro fallback
+  textIntro: string;
+  textBenefitsIntro: string;
+  textInstall: string;
+  textCta: (url: string) => string;
+  textOutro: string;
+  textOptOut: (url: string) => string;
+  textFooter: string;
+}
+
+const DEPLOY_INVITE: Record<EmailLocale, DeployInviteEmailStrings> = {
+  'pt-BR': {
+    subject: 'Comece a monitorar seu primeiro servidor (grátis)',
+    greeting: (n) => `Olá, ${n} 👋`,
+    introHtml:
+      'Vimos que sua conta no <strong>sCenter</strong> ainda não está monitorando nenhum servidor. Instalar o agente leva ~2 minutos e já funciona no <strong>plano Free</strong> — até 20 servidores, sem cartão de crédito.',
+    benefitsIntroHtml: 'Assim que o agente conectar, você passa a ter:',
+    benefits: [
+      'Monitoramento de CPU, RAM, disco e carga em tempo real',
+      'Alertas automáticos por thresholds que você define',
+      'CVEs cruzadas com os pacotes instalados + hardening de segurança',
+      'Visão consolidada dos seus backups',
+    ],
+    installHint: 'Rode isto no seu servidor Linux (como root):',
+    ctaLabel: 'Abrir o painel →',
+    outro: 'Precisa de ajuda pra instalar? É só responder este e-mail.',
+    optOutHtml: (url) =>
+      `Não quer mais receber estes lembretes? <a href="${url}" style="color:inherit;text-decoration:underline;">Cancelar convites</a>.`,
+    tag: 'convite',
+    textIntro:
+      'Vimos que sua conta no sCenter ainda não está monitorando nenhum servidor. Instalar o agente leva ~2 minutos e já funciona no plano Free — até 20 servidores, sem cartão.',
+    textBenefitsIntro: 'Assim que o agente conectar, você tem:',
+    textInstall: 'Rode isto no seu servidor Linux (como root):',
+    textCta: (url) => `Abra o painel: ${url}`,
+    textOutro: 'Precisa de ajuda pra instalar? É só responder este e-mail.',
+    textOptOut: (url) => `Não quer mais estes lembretes? Cancele aqui: ${url}`,
+    textFooter: 'sCenter · scenter.cloud',
+  },
+  en: {
+    subject: 'Start monitoring your first server (free)',
+    greeting: (n) => `Hi, ${n} 👋`,
+    introHtml:
+      "We noticed your <strong>sCenter</strong> account isn't monitoring any server yet. Installing the agent takes ~2 minutes and works on the <strong>Free plan</strong> — up to 20 servers, no credit card.",
+    benefitsIntroHtml: 'As soon as the agent connects, you get:',
+    benefits: [
+      'Real-time CPU, RAM, disk and load monitoring',
+      'Automatic alerts on thresholds you define',
+      'CVEs matched against installed packages + security hardening',
+      'A consolidated view of your backups',
+    ],
+    installHint: 'Run this on your Linux server (as root):',
+    ctaLabel: 'Open the dashboard →',
+    outro: 'Need a hand installing? Just reply to this email.',
+    optOutHtml: (url) =>
+      `Don't want these reminders anymore? <a href="${url}" style="color:inherit;text-decoration:underline;">Unsubscribe</a>.`,
+    tag: 'invite',
+    textIntro:
+      "We noticed your sCenter account isn't monitoring any server yet. Installing the agent takes ~2 minutes and works on the Free plan — up to 20 servers, no credit card.",
+    textBenefitsIntro: 'As soon as the agent connects, you get:',
+    textInstall: 'Run this on your Linux server (as root):',
+    textCta: (url) => `Open the dashboard: ${url}`,
+    textOutro: 'Need a hand installing? Just reply to this email.',
+    textOptOut: (url) => `Don't want these reminders? Unsubscribe here: ${url}`,
+    textFooter: 'sCenter · scenter.cloud',
+  },
+  es: {
+    subject: 'Empezá a monitorear tu primer servidor (gratis)',
+    greeting: (n) => `Hola, ${n} 👋`,
+    introHtml:
+      'Vimos que tu cuenta en <strong>sCenter</strong> todavía no está monitoreando ningún servidor. Instalar el agente lleva ~2 minutos y ya funciona en el <strong>plan Free</strong> — hasta 20 servidores, sin tarjeta de crédito.',
+    benefitsIntroHtml: 'Apenas el agente se conecte, vas a tener:',
+    benefits: [
+      'Monitoreo de CPU, RAM, disco y carga en tiempo real',
+      'Alertas automáticas por thresholds que vos definís',
+      'CVEs cruzadas con los paquetes instalados + hardening de seguridad',
+      'Vista consolidada de tus backups',
+    ],
+    installHint: 'Ejecutá esto en tu servidor Linux (como root):',
+    ctaLabel: 'Abrir el panel →',
+    outro: '¿Necesitás ayuda para instalar? Respondé este email.',
+    optOutHtml: (url) =>
+      `¿No querés más estos recordatorios? <a href="${url}" style="color:inherit;text-decoration:underline;">Cancelar</a>.`,
+    tag: 'invitación',
+    textIntro:
+      'Vimos que tu cuenta en sCenter todavía no está monitoreando ningún servidor. Instalar el agente lleva ~2 minutos y ya funciona en el plan Free — hasta 20 servidores, sin tarjeta.',
+    textBenefitsIntro: 'Apenas el agente se conecte, vas a tener:',
+    textInstall: 'Ejecutá esto en tu servidor Linux (como root):',
+    textCta: (url) => `Abrí el panel: ${url}`,
+    textOutro: '¿Necesitás ayuda para instalar? Respondé este email.',
+    textOptOut: (url) => `¿No querés más estos recordatorios? Cancelá acá: ${url}`,
+    textFooter: 'sCenter · scenter.cloud',
+  },
+};
+
+export function deployInviteStrings(locale: EmailLocale): DeployInviteEmailStrings {
+  return DEPLOY_INVITE[locale] ?? DEPLOY_INVITE[DEFAULT_EMAIL_LOCALE];
+}
+
 /** Carrega `UserPreferences` parsing o JSON do banco — null-safe. */
 export function parseUserPreferences(json: string | null | undefined): UserPreferences | null {
   if (!json) return null;

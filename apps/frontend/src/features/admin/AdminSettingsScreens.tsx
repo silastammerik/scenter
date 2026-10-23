@@ -115,6 +115,12 @@ export function SystemSettingsScreen() {
   const [pingCron, setPingCron] = useState('');
   const [aiDescribe, setAiDescribe] = useState(false);
   const [savingAi, setSavingAi] = useState(false);
+  const [inviteEnabled, setInviteEnabled] = useState(false);
+  const [inviteSchedule, setInviteSchedule] = useState('');
+  const [inviteRepeat, setInviteRepeat] = useState('');
+  const [inviteMax, setInviteMax] = useState('');
+  const [savingInvite, setSavingInvite] = useState(false);
+  const [inviteHint, setInviteHint] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [purging, setPurging] = useState(false);
@@ -140,6 +146,10 @@ export function SystemSettingsScreen() {
       setMaxRows(String(s.activityRetentionMaxRows));
       setPingCron(s.defaultPingCronExpr);
       setAiDescribe(s.roadmapAiDescribe);
+      setInviteEnabled(s.deployInviteEnabled);
+      setInviteSchedule(s.deployInviteScheduleDays);
+      setInviteRepeat(String(s.deployInviteRepeatDays));
+      setInviteMax(String(s.deployInviteMaxCount));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -195,6 +205,59 @@ export function SystemSettingsScreen() {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setSavingAi(false);
+    }
+  };
+
+  // Kill-switch do convite de deploy — salva na hora, igual ao do roadmap.
+  const toggleInviteEnabled = async (checked: boolean) => {
+    setInviteEnabled(checked);
+    setSavingInvite(true);
+    setError(null);
+    try {
+      const s = await api.updateSystemSettings({ deployInviteEnabled: checked });
+      setSettings(s);
+    } catch (err) {
+      setInviteEnabled(!checked); // rollback se falhar
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingInvite(false);
+    }
+  };
+
+  const saveInvite = async () => {
+    setSavingInvite(true);
+    setError(null);
+    setInviteHint(null);
+    try {
+      const scheduleStr = inviteSchedule.trim();
+      try {
+        const arr = JSON.parse(scheduleStr);
+        if (!Array.isArray(arr) || arr.some((n) => typeof n !== 'number' || !Number.isFinite(n) || n < 0)) {
+          throw new Error();
+        }
+      } catch {
+        throw new Error('agenda inválida — use um array JSON de dias, ex.: [1,3,7]');
+      }
+      const repeat = Number.parseInt(inviteRepeat, 10);
+      const max = Number.parseInt(inviteMax, 10);
+      if (!Number.isFinite(repeat) || !Number.isFinite(max)) {
+        throw new Error('intervalo e teto precisam ser números inteiros');
+      }
+      const s = await api.updateSystemSettings({
+        deployInviteScheduleDays: scheduleStr,
+        deployInviteRepeatDays: repeat,
+        deployInviteMaxCount: max,
+      });
+      setSettings(s);
+      setInviteSchedule(s.deployInviteScheduleDays);
+      setInviteRepeat(String(s.deployInviteRepeatDays));
+      setInviteMax(String(s.deployInviteMaxCount));
+      setInviteHint('configuração salva');
+      setTimeout(() => setInviteHint(null), 2000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSavingInvite(false);
     }
   };
 
@@ -418,6 +481,85 @@ export function SystemSettingsScreen() {
           </span>
           {savingAi && <span className="text-[11px] text-zinc-500 font-mono">salvando…</span>}
         </label>
+      </Card>
+
+      <Card className="p-5 space-y-4">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="text-[15px] font-medium">Convite de deploy (CRM)</h2>
+            <p className="text-[12.5px] text-zinc-500 mt-1 leading-relaxed">
+              Enquanto um workspace não tiver nenhum servidor com o agente conectado, o sCenter
+              convida o dono por e-mail a instalar o agente (grátis). Para sozinho quando o agente
+              conecta ou quando o dono cancela pelo link do rodapé. Exige SMTP ativo em{' '}
+              <span className="font-mono text-zinc-300">Admin → SMTP</span>. A chave liga/desliga é
+              salva na hora.
+            </p>
+          </div>
+          <label className="flex items-center gap-2 cursor-pointer shrink-0">
+            <input
+              type="checkbox"
+              checked={inviteEnabled}
+              onChange={(e) => void toggleInviteEnabled(e.target.checked)}
+              disabled={savingInvite}
+              className="h-4 w-4 accent-[color:var(--accent)]"
+            />
+            <span className="text-[12.5px] text-zinc-300">{inviteEnabled ? 'Ligado' : 'Desligado'}</span>
+          </label>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
+              Agenda inicial (dias)
+            </div>
+            <input
+              type="text"
+              value={inviteSchedule}
+              onChange={(e) => setInviteSchedule(e.target.value)}
+              placeholder="[1,3,7]"
+              className="w-full h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] font-mono text-zinc-100 ring-accent"
+            />
+            <p className="text-[11px] text-zinc-500 mt-1">offsets em dias desde o cadastro</p>
+          </div>
+          <div>
+            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
+              Depois, repetir a cada
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={0}
+                max={3650}
+                value={inviteRepeat}
+                onChange={(e) => setInviteRepeat(e.target.value)}
+                className="w-24 h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] font-mono text-zinc-100 ring-accent tabnum"
+              />
+              <span className="text-[12.5px] text-zinc-400">dias</span>
+            </div>
+            <p className="text-[11px] text-zinc-500 mt-1">0 = não repetir</p>
+          </div>
+          <div>
+            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
+              Teto de convites
+            </div>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={inviteMax}
+              onChange={(e) => setInviteMax(e.target.value)}
+              className="w-24 h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] font-mono text-zinc-100 ring-accent tabnum"
+            />
+            <p className="text-[11px] text-zinc-500 mt-1">0 = ilimitado</p>
+          </div>
+        </div>
+
+        <div className="flex justify-end items-center gap-3 pt-3 border-t hairline">
+          {inviteHint && <span className="text-[12px] text-emerald-300 font-mono">✓ {inviteHint}</span>}
+          <Btn variant="primary" size="md" onClick={() => void saveInvite()} disabled={savingInvite}>
+            {savingInvite ? 'Salvando…' : 'Salvar'}
+          </Btn>
+        </div>
       </Card>
     </div>
   );
