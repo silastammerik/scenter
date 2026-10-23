@@ -8,8 +8,10 @@
 #     → mostra URL/code pra você confirmar no browser
 set -euo pipefail
 
-TOKEN="__SCENTER_TOKEN__"
-BASE_URL="__SCENTER_BASE__"
+# Aspas simples: os valores são substituídos pelo backend, então nada aqui
+# pode ser interpretado pelo shell.
+TOKEN='__SCENTER_TOKEN__'
+BASE_URL='__SCENTER_BASE__'
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "[sCenter] precisa rodar como root (sudo)" >&2
@@ -22,6 +24,16 @@ if [ "$TOKEN" = "__SCENTER_""TOKEN__" ]; then
   echo "[sCenter] script foi baixado errado (placeholder não-substituído)." >&2
   exit 1
 fi
+
+# Tudo que o agent baixa e executa como root sai de BASE_URL. Só HTTPS
+# (http apenas pra localhost, em dev).
+case "$BASE_URL" in
+  https://* | http://localhost | http://localhost:* | http://127.0.0.1 | http://127.0.0.1:*) ;;
+  *)
+    echo "[sCenter] URL do servidor inválida: $BASE_URL" >&2
+    exit 1
+    ;;
+esac
 
 # ─── Device-code flow (tokenless) ────────────────────────────────────
 # Se não vier token na URL, requisita um device-code e espera o user

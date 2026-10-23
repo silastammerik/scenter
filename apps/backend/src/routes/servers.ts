@@ -78,7 +78,6 @@ const AGENT_ONLINE_THRESHOLD_MS = 3 * 60_000;
 const SUPPORTED_TOOLS: AgentToolName[] = [
   'ping',
   'list_processes',
-  'tail_log',
   'plesk_login',
   'package_updates_refresh',
   'package_apply_updates',

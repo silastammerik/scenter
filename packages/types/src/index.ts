@@ -1290,7 +1290,6 @@ export interface AgentInfoDTO {
 export type AgentToolName =
   | 'ping'
   | 'list_processes'
-  | 'tail_log'
   | 'plesk_login'
   | 'package_updates_refresh'
   | 'package_apply_updates'

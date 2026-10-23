@@ -9,7 +9,7 @@
 # Debian, Ubuntu, Alma, Rocky, Arch, etc.
 set -uo pipefail
 
-AGENT_VERSION="0.12.0"
+AGENT_VERSION="0.12.1"
 TOKEN_FILE=/etc/scenter/agent.token
 BASE_FILE=/etc/scenter/base
 
@@ -1683,18 +1683,6 @@ run_tool() {
       ;;
     list_processes)
       probe_processes_json
-      ;;
-    tail_log)
-      # Read "path" from params (very limited: must exist and be readable, max 200 lines)
-      local path
-      path=$(printf '%s' "$params" | sed -n 's/.*"path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
-      if [ -z "$path" ] || [ ! -r "$path" ]; then
-        printf '{"error":"path inválido ou ilegível"}'
-        return
-      fi
-      local content
-      content=$(tail -n 200 "$path" 2>/dev/null | head -c 64000)
-      printf '{"path":%s,"lines":%s}' "$(jstr "$path")" "$(jstr "$content")"
       ;;
     package_updates_refresh)
       local mgr

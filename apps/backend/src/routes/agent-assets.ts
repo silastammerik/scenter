@@ -30,10 +30,17 @@ function readAsset(name: string): string {
   return readFileSync(findAsset(name), 'utf8');
 }
 
+// A base que o install.sh grava em /etc/scenter/base (e de onde o agent
+// baixa tudo que roda como root) vem SEMPRE do host que o próprio curl
+// acessou — nunca de query string. Um `?base=` aceito aqui virava injeção
+// de shell (aspa no valor) ou apontava o agent pra servidor de terceiro,
+// com um link do domínio oficial. A regex barra qualquer coisa fora de
+// esquema://host[:porta].
+const BASE_URL_RE = /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/;
+
 router.get('/install.sh', (req: Request, res: Response, next: NextFunction) => {
   try {
     const tokenRaw = (req.query.token ?? '').toString();
-    const base = (req.query.base ?? '').toString();
     // Tokenless install (vindo da landing): script entra no fluxo de
     // device-code. Token vira string vazia — o install.sh detecta isso
     // e chama POST /api/agent/device-code.
@@ -44,7 +51,10 @@ router.get('/install.sh', (req: Request, res: Response, next: NextFunction) => {
       }
       token = tokenRaw;
     }
-    const baseUrl = base || `${req.protocol}://${req.get('host')}`;
+    const baseUrl = `${req.protocol}://${req.get('host')}`;
+    if (!BASE_URL_RE.test(baseUrl)) {
+      throw new ValidationError('host inválido');
+    }
     let body = readAsset('install.sh');
     body = body
       .replaceAll('__SCENTER_TOKEN__', token)
