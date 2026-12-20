@@ -1,0 +1,156 @@
+# sCenter — instalação SELF-HOSTED (open source)
+#
+# Tudo em container: Postgres + Redis + backend + frontend. Dados em
+# volumes nomeados (pgdata, redisdata, backend-data).
+#
+# ── Subir ─────────────────────────────────────────────────────────────
+#   1. cp .env.example .env      # edite DOMAIN e POSTGRES_PASSWORD
+#   2. docker compose -f docker-compose.selfhosted.yml up -d --build
+#   3. Aponte seu domínio (com HTTPS) pra este servidor — Caddy,
+#      Traefik, nginx ou LB de nuvem que mande X-Forwarded-Proto: https
+#
+# ── Atualizar ─────────────────────────────────────────────────────────
+#   git pull
+#   docker compose -f docker-compose.selfhosted.yml up -d --build
+#   (o schema do banco é re-aplicado no boot pelo serviço db-init;
+#    prisma db push é idempotente)
+#
+# ── Notas ─────────────────────────────────────────────────────────────
+#   • Backend SEM porta exposta no host — só o frontend (:80) recebe
+#     tráfego; /api, /agent e /admin/queues são proxados pelo nginx
+#     do container frontend (nginx.selfhosted.conf).
+#   • JWT_SECRET vazio = o backend gera um forte no 1º boot e persiste
+#     em /app/data/.jwt_secret (sobrevive a restart). Já configurado =
+#     usa o seu.
+#   • ADMIN_EMAIL/ADMIN_PASSWORD criam o admin inicial (1º boot, tabela
+#     de users vazia). Senha: mínimo 12 caracteres c/ maiúscula, número
+#     e especial (boot falha se fraca).
+#   • Billing (AbacatePay) é exclusivo do sCenter.cloud — no self-hosted
+#     fica desligado naturalmente (nada configurado na tela admin).
+#
+# Variante interna da VM (Postgres/Redis no host + Cloudflare Tunnel):
+# docker-compose.yml — não usar pra self-host.
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: scenter
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      POSTGRES_DB: scenter
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U scenter -d scenter']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # One-shot: aplica o schema no banco no boot. A imagem de runtime não
+  # carrega o CLI do Prisma (é devDependency), então usamos o estágio
+  # `builder` do MESMO Dockerfile. O schema é declarativo (db push, sem
+  # migration files) — idempotente; é assim que o self-host migra após
+  # `git pull`.
+  db-init:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+      target: builder
+    command: ['sh', '-c', 'cd apps/backend && pnpm exec prisma db push --skip-generate']
+    environment:
+      DATABASE_URL: postgresql://scenter:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@db:5432/scenter
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: 'no'
+
+  backend:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      PORT: '3010'
+      DATABASE_URL: postgresql://scenter:${POSTGRES_PASSWORD}@db:5432/scenter
+      REDIS_URL: redis://redis:6379
+      # Vazio → o command abaixo gera e persiste um secret forte.
+      JWT_SECRET: ${JWT_SECRET:-}
+      CORS_ORIGIN: https://${DOMAIN:?defina DOMAIN no .env}
+      PUBLIC_APP_URL: https://${DOMAIN}
+      PUBLIC_API_URL: https://${DOMAIN}
+      # FRONTEND_ORIGIN fica no default (http://frontend) — o SSR do hero
+      # busca o template do container frontend pela rede interna.
+      COOKIE_SECURE: 'true'
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      ADMIN_NAME: ${ADMIN_NAME:-Admin}
+      NVD_API_KEY: ${NVD_API_KEY:-}
+      CVE_NOW_API_KEY: ${CVE_NOW_API_KEY:-}
+    volumes:
+      - backend-data:/app/data
+    # JWT_SECRET vazio: gera no 1º boot e persiste no volume de dados
+    # (mesmo secret em todo restart — tokens não invalidam).
+    command:
+      - sh
+      - -c
+      - |
+        if [ -z "$$JWT_SECRET" ]; then
+          if [ -f /app/data/.jwt_secret ]; then
+            JWT_SECRET=$$(cat /app/data/.jwt_secret)
+          else
+            JWT_SECRET=$$(openssl rand -hex 32)
+            printf '%s' "$$JWT_SECRET" > /app/data/.jwt_secret
+            chmod 600 /app/data/.jwt_secret
+            echo "[boot] JWT_SECRET gerado e persistido em /app/data/.jwt_secret"
+          fi
+          export JWT_SECRET
+        fi
+        exec node --insecure-http-parser dist/index.js
+    depends_on:
+      db-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost:3010/api/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: apps/frontend/Dockerfile
+      args:
+        # Vazio = app e API no MESMO domínio (nginx faz o proxy de /api
+        # e /agent pro backend). Preencha só se a API for em outro domínio.
+        VITE_API_URL: ${VITE_API_URL:-}
+        VITE_APP_URL: ''
+        NGINX_CONF: apps/frontend/nginx.selfhosted.conf
+    restart: unless-stopped
+    ports:
+      - '${HTTP_PORT:-80}:80'
+    depends_on:
+      - backend
+    healthcheck:
+      test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://127.0.0.1/healthz']
+      interval: 30s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  pgdata:
+  redisdata:
+  backend-data:

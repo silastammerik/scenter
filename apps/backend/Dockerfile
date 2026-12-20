@@ -61,6 +61,11 @@ WORKDIR /app
 # Não-root — boa prática em VM, obrigatório em k8s restricted.
 RUN addgroup -g 1001 -S scenter && adduser -u 1001 -S scenter -G scenter
 
+# /app/data: diretório de estado local (ex.: secret do JWT gerado no
+# 1º boot do self-hosted). Criado no build e chown pro user: quando o
+# compose monta um volume aqui, o usuário não-root precisa gravar.
+RUN mkdir -p /app/data && chown scenter:scenter /app/data
+
 # Copia o output do deploy + dist compilado + prisma schema.
 COPY --from=builder --chown=scenter:scenter /deploy ./
 COPY --from=builder --chown=scenter:scenter /repo/apps/backend/dist ./dist

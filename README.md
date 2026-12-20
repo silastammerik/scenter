@@ -161,6 +161,25 @@ Container `scenter-backend` em `:3010`, `scenter-frontend` (nginx) em `:8080`.
 Postgres e Redis ficam **no host** (não em container), acessados via
 `host.docker.internal`.
 
+## Self-hosted (open source)
+
+Pra rodar a sua própria instância — tudo em container (Postgres, Redis,
+backend e frontend), num domínio só:
+
+```bash
+git clone https://github.com/silastammerik/scenter
+cd scenter
+cp .env.example .env   # edite DOMAIN e POSTGRES_PASSWORD
+docker compose -f docker-compose.selfhosted.yml up -d --build
+```
+
+Depois é só apontar seu domínio (com HTTPS, em um reverse proxy que
+mande `X-Forwarded-Proto: https` — Caddy, Traefik, nginx ou LB de
+nuvem) pra porta exposta. O painel, a API e a instalação do agent
+ficam no mesmo domínio; o admin inicial vem de `ADMIN_EMAIL`/
+`ADMIN_PASSWORD` no `.env`. Atualizar: `git pull` + `up -d --build`
+(o schema do banco é re-aplicado sozinho no boot).
+
 ## Instalação do agent
 
 No servidor Linux que você quer monitorar:

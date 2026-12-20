@@ -11,6 +11,11 @@
 # tem URL fixa por ambiente, então build-time basta.
 
 ARG VITE_API_URL=https://api.scenter.cloud
+ARG VITE_APP_URL=https://app.scenter.cloud
+# Config de nginx a copiar p/ runtime. Default = a da VM (host.docker.internal).
+# Self-hosted passa apps/frontend/nginx.selfhosted.conf (proxy de /api,
+# /agent e /admin/queues pro serviço `backend` da rede do compose).
+ARG NGINX_CONF=apps/frontend/nginx.conf
 
 # ── Stage 1: builder ─────────────────────────────────────────────────
 FROM node:22-alpine AS builder
@@ -30,9 +35,13 @@ RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
 COPY packages/types ./packages/types
 COPY apps/frontend ./apps/frontend
 
-# Vite injeta `import.meta.env.VITE_API_URL` no bundle no build.
+# Vite injeta `import.meta.env.VITE_*` no bundle no build.
+# Self-hosted (domínio único) passa os dois VAZIOS: o front usa a
+# origem atual e o nginx faz o proxy de /api + /agent pro backend.
 ARG VITE_API_URL
+ARG VITE_APP_URL
 ENV VITE_API_URL=${VITE_API_URL}
+ENV VITE_APP_URL=${VITE_APP_URL}
 
 RUN cd apps/frontend && pnpm build
 
@@ -41,8 +50,10 @@ FROM nginx:1.27-alpine AS runtime
 
 # Default config do nginx serve /usr/share/nginx/html — sobrescreve com
 # nossa config que faz SPA fallback (qualquer rota desconhecida → index.html)
-# e ativa gzip pros assets.
-COPY apps/frontend/nginx.conf /etc/nginx/conf.d/default.conf
+# e ativa gzip pros assets. `NGINX_CONF` seleciona a variante (VM vs
+# self-hosted — ver ARG no topo).
+ARG NGINX_CONF
+COPY ${NGINX_CONF} /etc/nginx/conf.d/default.conf
 COPY --from=builder /repo/apps/frontend/dist /usr/share/nginx/html
 
 EXPOSE 80
