@@ -1209,11 +1209,19 @@ check_for_update() {
   exec 9>"$UPDATE_LOCK" 2>/dev/null || return 0
   flock -n 9 || return 0
 
-  local remote
-  remote=$(curl -fsS --max-time 5 \
+  # /version devolve {"version":"x.y.z","sha256":"<hash do agent.sh>"}.
+  # O sha256 é o hash ESPERADO do script: depois do download, confere o
+  # arquivo baixado contra ele e aborta o update se não bater (a
+  # integridade por cima do HTTPS — um download adulterado nunca vira
+  # o binário em produção).
+  local version_resp
+  version_resp=$(curl -fsS --max-time 5 \
     -H "X-Scenter-Agent: $TOKEN" \
-    "$BASE/agent/version" 2>/dev/null | \
-    awk -F'"' '/version/{print $4; exit}')
+    "$BASE/agent/version" 2>/dev/null)
+
+  local remote remote_sha
+  remote=$(printf '%s' "$version_resp" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+  remote_sha=$(printf '%s' "$version_resp" | sed -n 's/.*"sha256"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
 
   if [ -z "$remote" ] || [ "$remote" = "$AGENT_VERSION" ]; then
     return 0
@@ -1229,6 +1237,23 @@ check_for_update() {
     rm -f "$tmp"
     return 0
   fi
+
+  # Integridade PRIMEIRA: hash do arquivo baixado vs. hash esperado que o
+  # /version enviou. Servidor sem o campo (backend antigo) = aborta —
+  # melhor ficar sem a atualização do que executar script não verificado.
+  if [ -z "$remote_sha" ]; then
+    log_update "ERRO: servidor não enviou sha256 do script (backend desatualizado?) — abortando update"
+    rm -f "$tmp"
+    return 0
+  fi
+  local actual_sha
+  actual_sha=$(sha256sum "$tmp" 2>/dev/null | awk '{print $1}')
+  if [ -z "$actual_sha" ] || [ "$actual_sha" != "$(printf '%s' "$remote_sha" | tr '[:upper:]' '[:lower:]')" ]; then
+    log_update "ERRO: sha256 do script baixado não confere com o do servidor — abortando update"
+    rm -f "$tmp"
+    return 0
+  fi
+  log_update "integridade verificada (sha256)"
 
   # Sanity check: tem que ter shebang e a constante AGENT_VERSION na cara.
   if ! head -1 "$tmp" | grep -q '^#!/usr/bin/env bash'; then

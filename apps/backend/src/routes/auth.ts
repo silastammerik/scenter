@@ -4,6 +4,7 @@ import type { AuthResponse, UserDTO, UserPreferences, UserRole } from '@repo/typ
 import { prisma } from '@/lib/prisma';
 import {
   hashPassword,
+  isAdminPasswordStrong,
   newJti,
   remainingSecondsFromExp,
   signAccessToken,
@@ -795,6 +796,17 @@ export async function bootstrapAdmin(): Promise<void> {
   }
   const count = await prisma.user.count();
   if (count > 0) return; // already bootstrapped
+
+  // Defense in depth: o boot já falha antes (index.ts) quando o admin
+  // inicial seria criado com senha fraca. Se alguém chamar bootstrap
+  // diretamente (script/teste), não criamos admin fraco — só logamos.
+  if (!isAdminPasswordStrong(password)) {
+    console.error(
+      '[auth] ADMIN_PASSWORD fraco no 1º boot — admin NÃO criado. ' +
+        'Use 12+ caracteres com maiúscula, número e especial.',
+    );
+    return;
+  }
 
   const passwordHash = await hashPassword(password);
   await prisma.user.create({

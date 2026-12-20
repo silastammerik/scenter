@@ -177,8 +177,26 @@ chmod 600 "$TOKEN_DIR/agent.token"
 echo "$BASE_URL" > "$TOKEN_DIR/base"
 chmod 644 "$TOKEN_DIR/base"
 
-# Fetch agent.sh from the same backend that issued the install URL
-curl -fsSL --retry 3 "${BASE_URL}/agent/agent.sh" -o "$INSTALL_DIR/agent.sh"
+# Fetch agent.sh from the same backend that issued the install URL.
+# O backend envia o hash esperado do script no header X-Scenter-SHA256;
+# confere ANTES de executar (o script roda como root na máquina do
+# cliente — integridade por cima do HTTPS). Servidor sem o header
+# (backend antigo) = instala com aviso, sem verificação.
+AGENT_HEADERS_TMP="$INSTALL_DIR/.agent.headers"
+curl -fsSL --retry 3 -D "$AGENT_HEADERS_TMP" "${BASE_URL}/agent/agent.sh" -o "$INSTALL_DIR/agent.sh"
+# tail -1: com -L o curl empilha o header de cada hop; o do último (200 final) é o válido.
+EXPECTED_SHA256=$(grep -i '^x-scenter-sha256:' "$AGENT_HEADERS_TMP" 2>/dev/null | tail -1 | tr -d '\r' | awk '{print $2}' | tr '[:upper:]' '[:lower:]')
+rm -f "$AGENT_HEADERS_TMP"
+if [ -n "$EXPECTED_SHA256" ]; then
+  ACTUAL_SHA256=$(sha256sum "$INSTALL_DIR/agent.sh" 2>/dev/null | awk '{print $1}')
+  if [ -z "$ACTUAL_SHA256" ] || [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+    echo "[sCenter] ERRO: hash do agent.sh não confere com o enviado pelo servidor — abortando instalação." >&2
+    exit 1
+  fi
+  echo "[sCenter] ✓ integridade do agent.sh verificada (sha256)"
+else
+  echo "[sCenter] aviso: servidor não enviou hash do script (backend antigo?) — instalando sem verificação"
+fi
 chmod 755 "$INSTALL_DIR/agent.sh"
 
 # systemd-based hosts: install a oneshot tick + a long-poll worker. Fallback

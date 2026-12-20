@@ -2,6 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { existsSync, readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { ValidationError } from '@/lib/errors';
 
 const router = Router();
@@ -28,6 +29,20 @@ function readAsset(name: string): string {
   // Resolved synchronously at request time so dev edits are picked up without
   // a backend restart. Files are tiny (KB-range), no cost.
   return readFileSync(findAsset(name), 'utf8');
+}
+
+/**
+ * SHA256 do asset, pra verificação de integridade no lado do agente.
+ * O agente roda como ROOT na máquina do cliente: um download adulterado
+ * (middlebox maliciosa, backend comprometido parcialmente) viraria
+ * código arbitrário em produção. HTTPS protege o caminho, o hash é a
+ * defesa em profundidade — o agente compara e aborta se não bater.
+ *
+ *   • GET /agent/agent.sh   → header `X-Scenter-SHA256` (instalação)
+ *   • GET /agent/version    → campo `sha256` no JSON (auto-update)
+ */
+function sha256Hex(name: string): string {
+  return createHash('sha256').update(readAsset(name), 'utf8').digest('hex');
 }
 
 // A base que o install.sh grava em /etc/scenter/base (e de onde o agent
@@ -68,8 +83,12 @@ router.get('/install.sh', (req: Request, res: Response, next: NextFunction) => {
 
 router.get('/agent.sh', (_req, res, next) => {
   try {
+    const body = readAsset('agent.sh');
     res.setHeader('Content-Type', 'text/x-shellscript; charset=utf-8');
-    res.send(readAsset('agent.sh'));
+    // Hash esperado do script — o install.sh captura o header e confere
+    // o sha256 do arquivo baixado antes de executar.
+    res.setHeader('X-Scenter-SHA256', sha256Hex('agent.sh'));
+    res.send(body);
   } catch (err) {
     next(err);
   }
@@ -91,7 +110,13 @@ function readAgentVersion(): string {
 
 router.get('/version', (_req, res, next) => {
   try {
-    res.json({ version: readAgentVersion() });
+    // `sha256` = hash esperado do agent.sh atual. O auto-update do agente
+    // baixa o script e confere contra ele ANTES de sobrescrever a versão
+    // em produção (integridade — aborta o update se não bater).
+    res.json({
+      version: readAgentVersion(),
+      sha256: sha256Hex('agent.sh'),
+    });
   } catch (err) {
     next(err);
   }
