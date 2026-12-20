@@ -120,21 +120,32 @@ export interface ApiKeyDTO {
 const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 
 /**
- * Builds the public URL the user should curl on their server. Resolution
- * order:
+ * Base URL where /agent/install.sh lives. Resolution order:
  *   1) VITE_API_URL (production builds bake this in)
  *   2) If we're on any *.scenter.cloud (or the apex) host, force the install
  *      URL to api.scenter.cloud — that subdomain is where /agent lives
  *      regardless of which front host (app., or apex) the user came from
- *   3) Fallback: current origin (works in local dev via Vite proxy /agent)
+ *   3) Fallback: current origin (local dev via Vite proxy /agent, and
+ *      self-hosted — where the reverse proxy serves /agent on the same
+ *      domain, so the origin IS the API).
  */
-export function agentInstallCommand(agentToken: string): string {
+function resolveAgentBase(): string {
   let base = BASE;
   if (!base && typeof location !== 'undefined') {
     const onScenterCloud = /^(?:[a-z0-9-]+\.)?scenter\.cloud$/i.test(location.hostname);
     base = onScenterCloud ? 'https://api.scenter.cloud' : location.origin;
   }
-  return `curl -fsSL "${base}/agent/install.sh?token=${agentToken}" | sudo bash`;
+  return base;
+}
+
+/** Builds the public URL the user should curl on their server (token flow). */
+export function agentInstallCommand(agentToken: string): string {
+  return `curl -fsSL "${resolveAgentBase()}/agent/install.sh?token=${agentToken}" | sudo bash`;
+}
+
+/** Install command for the landing hero (no token — device-code flow). */
+export function heroInstallCommand(): string {
+  return `curl -fsSL ${resolveAgentBase()}/agent/install.sh | sudo bash`;
 }
 
 // Listeners get notified on 401 so the AuthProvider can react (clear state +

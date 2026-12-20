@@ -15,7 +15,7 @@ import {
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { PanelBrandLogo } from '@/components/PanelBrandLogo';
 import { useSeoHead, jsonLd } from '@/lib/seo';
-import { api } from '@/lib/api';
+import { api, heroInstallCommand } from '@/lib/api';
 
 /**
  * Converte `{"hero.headline_l1": "Foo", "seo.title": "Bar"}` em
@@ -858,7 +858,9 @@ function StackSection() {
 
 function CtaSection({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void }) {
   const { t } = useTranslation('landing');
-  const installCmd = 'curl -fsSL https://api.scenter.cloud/agent/install.sh | sudo bash';
+  // Resolve pro domínio atual: em *.scenter.cloud → api.scenter.cloud;
+  // self-hosted (mesma origem) → a própria URL onde a landing está.
+  const installCmd = heroInstallCommand();
   return (
     <section className="border-t hairline">
       <div className="max-w-6xl mx-auto px-6 py-28 relative overflow-hidden">
@@ -983,7 +985,9 @@ function LandingNav({ theme, setTheme, onEnter, onSignup }: { theme: Theme; setT
   );
 }
 
-export const HERO_INSTALL_CMD = 'curl -fsSL https://api.scenter.cloud/agent/install.sh | sudo bash';
+// Comando da hero — resolve o domínio em runtime (mesma regra do
+// agentInstallCommand: SaaS → api.scenter.cloud; self-hosted → origem atual).
+export const HERO_INSTALL_CMD = heroInstallCommand();
 
 // ── HERO ATIVO: Variante B (compact, mockup peekando) ────────────────
 //
