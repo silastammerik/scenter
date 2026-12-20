@@ -754,7 +754,7 @@ model Cve {
 model CveIngestLog {
   id             Int       @id @default(autoincrement())
   /**
-   * "nvd" | "cisa-kev" — qual feed.
+   * "nvd" | "cisa-kev" | "cve-now" — qual feed.
    */
   source         String
   startedAt      DateTime  @default(now())

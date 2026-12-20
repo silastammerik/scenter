@@ -1916,7 +1916,7 @@ export interface AdminFinanceDashboard {
 }
 
 export interface CveIngestLogDTO {
-  source: 'nvd' | 'cisa-kev' | string;
+  source: 'nvd' | 'cisa-kev' | 'cve-now' | string;
   startedAt: string;
   finishedAt: string | null;
   ok: boolean;
