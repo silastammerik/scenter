@@ -12,6 +12,10 @@
 
 ARG VITE_API_URL=https://api.scenter.cloud
 ARG VITE_APP_URL=https://app.scenter.cloud
+# Build self-hosted (open source): esconde telas comerciais (billing,
+# invoices, pricing da landing, admin de planos/billing/financeiro).
+# O docker-compose.selfhosted.yml passa `VITE_SELF_HOSTED=true`.
+ARG VITE_SELF_HOSTED=false
 # Config de nginx a copiar p/ runtime. Default = a da VM (host.docker.internal).
 # Self-hosted passa apps/frontend/nginx.selfhosted.conf (proxy de /api,
 # /agent e /admin/queues pro serviço `backend` da rede do compose).
@@ -40,8 +44,10 @@ COPY apps/frontend ./apps/frontend
 # origem atual e o nginx faz o proxy de /api + /agent pro backend.
 ARG VITE_API_URL
 ARG VITE_APP_URL
+ARG VITE_SELF_HOSTED
 ENV VITE_API_URL=${VITE_API_URL}
 ENV VITE_APP_URL=${VITE_APP_URL}
+ENV VITE_SELF_HOSTED=${VITE_SELF_HOSTED}
 
 RUN cd apps/frontend && pnpm build
 

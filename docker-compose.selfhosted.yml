@@ -25,8 +25,10 @@
 #   • ADMIN_EMAIL/ADMIN_PASSWORD criam o admin inicial (1º boot, tabela
 #     de users vazia). Senha: mínimo 12 caracteres c/ maiúscula, número
 #     e especial (boot falha se fraca).
-#   • Billing (AbacatePay) é exclusivo do sCenter.cloud — no self-hosted
-#     fica desligado naturalmente (nada configurado na tela admin).
+#   • Sem paywall: SELF_HOSTED=true (backend) libera todas as features
+#     e VITE_SELF_HOSTED=true (frontend) remove as telas de billing,
+#     invoices, pricing e o admin de planos/financeiro do build.
+#     Billing AbacatePay segue existindo só no SaaS (scenter.cloud).
 #
 # Variante interna da VM (Postgres/Redis no host + Cloudflare Tunnel):
 # docker-compose.yml — não usar pra self-host.
@@ -99,6 +101,9 @@ services:
       ADMIN_NAME: ${ADMIN_NAME:-Admin}
       NVD_API_KEY: ${NVD_API_KEY:-}
       CVE_NOW_API_KEY: ${CVE_NOW_API_KEY:-}
+      # Libera todas as features sem paywall (entitlements = wildcard +
+      # sem limite de servers). O SaaS roda SEM esta variável.
+      SELF_HOSTED: 'true'
     volumes:
       - backend-data:/app/data
     # JWT_SECRET vazio: gera no 1º boot e persiste no volume de dados
@@ -138,6 +143,9 @@ services:
         # e /agent pro backend). Preencha só se a API for em outro domínio.
         VITE_API_URL: ${VITE_API_URL:-}
         VITE_APP_URL: ''
+        # Esconde telas comerciais (billing, invoices, pricing da
+        # landing, admin de planos/billing/financeiro) no build.
+        VITE_SELF_HOSTED: 'true'
         NGINX_CONF: apps/frontend/nginx.selfhosted.conf
     restart: unless-stopped
     ports:

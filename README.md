@@ -180,6 +180,9 @@ ficam no mesmo domínio; o admin inicial vem de `ADMIN_EMAIL`/
 `ADMIN_PASSWORD` no `.env`. Atualizar: `git pull` + `up -d --build`
 (o schema do banco é re-aplicado sozinho no boot).
 
+Sem paywall: todas as features ficam liberadas e não existe tela de
+billing, invoices ou upgrade — isso é exclusivo do SaaS.
+
 ## Instalação do agent
 
 No servidor Linux que você quer monitorar:

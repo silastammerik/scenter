@@ -16,6 +16,7 @@ import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { PanelBrandLogo } from '@/components/PanelBrandLogo';
 import { useSeoHead, jsonLd } from '@/lib/seo';
 import { api, heroInstallCommand } from '@/lib/api';
+import { IS_SELF_HOSTED } from '@/lib/selfHosted';
 
 /**
  * Converte `{"hero.headline_l1": "Foo", "seo.title": "Bar"}` em
@@ -967,7 +968,8 @@ function LandingNav({ theme, setTheme, onEnter, onSignup }: { theme: Theme; setT
           <a href="#features" className="hover:text-zinc-100">{t('nav.features')}</a>
           <a href="#como-funciona" className="hover:text-zinc-100">{t('nav.how')}</a>
           <a href="#security" className="hover:text-zinc-100">{t('nav.security')}</a>
-          <a href="#precos" className="hover:text-zinc-100">{t('nav.pricing')}</a>
+          {/* Self-hosted: sem seção de preços. */}
+          {!IS_SELF_HOSTED && <a href="#precos" className="hover:text-zinc-100">{t('nav.pricing')}</a>}
           <a href="#" className="hover:text-zinc-100">{t('nav.docs')}</a>
         </nav>
         <div className="ml-auto flex items-center gap-2">
@@ -1017,7 +1019,7 @@ function Hero({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void
       {/* Topo: texto compacto + CTAs. Padding reduzido pro mockup peekar. */}
       <div className="relative max-w-6xl mx-auto px-6 pt-16 pb-6 text-center">
         <a
-          href="#precos"
+          href={IS_SELF_HOSTED ? '#features' : '#precos'}
           className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border hairline text-[12px] text-zinc-400 hover:text-zinc-200 mb-6 bg-white/[.02]"
         >
           <Badge tone="accent">{t('hero.badge_new')}</Badge>
@@ -1122,7 +1124,7 @@ export function HeroLegacyA({ onEnter, onSignup }: { onEnter: () => void; onSign
 
       <div className="relative max-w-6xl mx-auto px-6 pt-20 pb-12 text-center">
         <a
-          href="#precos"
+          href={IS_SELF_HOSTED ? '#features' : '#precos'}
           className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border hairline text-[12px] text-zinc-400 hover:text-zinc-200 mb-8 bg-white/[.02]"
         >
           <Badge tone="accent">{t('hero.badge_new')}</Badge>
@@ -1277,7 +1279,8 @@ export function Landing({
       <SecuritySection />
       <FeaturesSection />
       <ShowcaseSection />
-      <PricingSection onSignup={onSignup} />
+      {/* Self-hosted (open source): sem seção de preços/paywall. */}
+      {!IS_SELF_HOSTED && <PricingSection onSignup={onSignup} />}
       <StackSection />
       <CtaSection onEnter={onEnter} onSignup={onSignup} />
       </main>

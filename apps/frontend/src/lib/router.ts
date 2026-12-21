@@ -19,6 +19,16 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { applyHreflangTags, buildLocalePath, detectInitialLocale, localeFromPath, type Locale } from '@/lib/locale';
+import { IS_SELF_HOSTED } from '@/lib/selfHosted';
+
+/** Seções comerciais — inexistentes no build self-hosted (sem paywall). */
+const COMMERCE_SECTIONS: ReadonlySet<string> = new Set([
+  'billing',
+  'invoices',
+  'admin-plans',
+  'admin-billing',
+  'admin-finance',
+]);
 
 export type Route =
   | { section: 'home' }
@@ -187,7 +197,12 @@ export function parsePath(pathname: string): Route {
   }
 
   const sec = SIMPLE_PATHS[clean];
-  if (sec) return { section: sec } as Route;
+  if (sec) {
+    // Self-hosted: rotas comerciais não existem nesse build — cai em home
+    // (mesmo comportamento de path desconhecido).
+    if (IS_SELF_HOSTED && COMMERCE_SECTIONS.has(sec)) return { section: 'home' };
+    return { section: sec } as Route;
+  }
   return { section: 'home' };
 }
 

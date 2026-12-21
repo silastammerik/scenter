@@ -65,6 +65,19 @@ import { CveSettingsScreen } from '@/components/CveSettingsScreen';
 import { VulnerabilitiesScreen } from '@/components/VulnerabilitiesScreen';
 import { useEntitlements } from '@/lib/EntitlementsContext';
 import { PlanRibbon } from '@/components/FeatureGate';
+import { IS_SELF_HOSTED } from '@/lib/selfHosted';
+
+/**
+ * Seções comerciais do SaaS — removidas da sidebar no build self-hosted
+ * (sem paywall: o backend libera tudo e não existe tela de cobrança).
+ */
+const SELF_HOSTED_HIDDEN_SECTIONS: ReadonlySet<string> = new Set([
+  'billing',
+  'invoices',
+  'admin-plans',
+  'admin-billing',
+  'admin-finance',
+]);
 
 export type DashboardSection =
   | 'home'
@@ -197,7 +210,7 @@ function Sidebar({
         : planPct >= 80
           ? 'bg-amber-400'
           : 'bg-emerald-400';
-  const items: SidebarItem[] = [
+  const allItems: SidebarItem[] = [
     { id: 'home', label: t('nav.home'), icon: <I.Dashboard size={15} /> },
     { id: 'servers', label: t('nav.servers'), icon: <I.Server size={15} />, count: serversCount },
     { id: 'backups', label: t('nav.backups'), icon: <I.CloudUp size={15} />, badge: 'ok', feature: 'backups.read', hideWhenLocked: true },
@@ -235,6 +248,10 @@ function Sidebar({
     { id: 'admin-cve', label: t('nav.admin_cve'), icon: <I.Shield size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-system', label: t('nav.admin_system'), icon: <I.Settings size={15} />, indent: 1, roles: ['admin'] },
   ];
+  // Self-hosted: remove as seções comerciais (sem paywall nesse build).
+  const items = IS_SELF_HOSTED
+    ? allItems.filter((it) => !SELF_HOSTED_HIDDEN_SECTIONS.has(it.id))
+    : allItems;
   // Largura: mobile sempre 240px (drawer); desktop colapsa entre 56/212.
   const desktopW = collapsed ? 'md:w-14' : 'md:w-[212px]';
   // Mobile: drawer fixo `inset-y-0 left-0` que entra com translate-x.
@@ -383,7 +400,8 @@ function Sidebar({
         <div className="p-3 border-t hairline">
           <button
             type="button"
-            onClick={() => setSection('billing')}
+            // Self-hosted não tem tela de billing — card é informativo.
+            onClick={IS_SELF_HOSTED ? undefined : () => setSection('billing')}
             className="w-full text-left rounded-md border hairline p-3 bg-white/[.02] hover:bg-white/[.04] transition-colors"
             title={t('sidebar.plan_label', { plan: planName })}
           >
@@ -994,8 +1012,10 @@ export function Dashboard({
               }}
             />
           )}
-          {section === 'billing' && <BillingScreen />}
-          {section === 'invoices' && <InvoicesScreen />}
+          {/* Self-hosted: telas comerciais desligadas no build (backend
+              libera tudo; ver SELF_HOSTED_HIDDEN_SECTIONS). */}
+          {section === 'billing' && !IS_SELF_HOSTED && <BillingScreen />}
+          {section === 'invoices' && !IS_SELF_HOSTED && <InvoicesScreen />}
           {section === 'changelog' && (
             <WhatsNewScreen
               lastSeenVersion={prefs.changelogLastSeenVersion}
@@ -1014,9 +1034,9 @@ export function Dashboard({
           {section === 'admin-cve' && <CveSettingsScreen />}
           {section === 'admin-overview' && <AdminOverviewScreen />}
           {section === 'admin-users' && <AdminUsersScreen />}
-          {section === 'admin-plans' && <AdminPlansScreen />}
-          {section === 'admin-billing' && <AdminBillingSettingsScreen />}
-          {section === 'admin-finance' && <AdminFinanceScreen />}
+          {section === 'admin-plans' && !IS_SELF_HOSTED && <AdminPlansScreen />}
+          {section === 'admin-billing' && !IS_SELF_HOSTED && <AdminBillingSettingsScreen />}
+          {section === 'admin-finance' && !IS_SELF_HOSTED && <AdminFinanceScreen />}
           {section === 'vulnerabilities' && (
             <VulnerabilitiesScreen
               onOpenServer={(publicId) =>
