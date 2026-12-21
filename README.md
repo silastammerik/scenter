@@ -30,6 +30,38 @@ correspondente é detectado automaticamente e adiciona inventário de contas,
 login com 1 clique, status de backups por conta e checks específicos do
 painel — mas **o produto não depende disso**: roda em qualquer distro Linux.
 
+## Como funciona
+
+Um agent em bash roda em cada servidor Linux e manda pro painel, a cada 60s,
+o que está acontecendo lá. O painel cruza esses dados com os feeds de
+vulnerabilidade (NVD + CISA KEV) e te mostra o que precisa de atenção:
+
+```mermaid
+flowchart LR
+    A["Agent bash<br/>(no servidor)"] -->|"metrics + inventário<br/>via HTTPS, a cada 60s"| B["sCenter<br/>(no seu domínio)"]
+    C["NVD + CISA KEV"] -->|"sync contínuo"| B
+    B --> D["Painel web: frota, CVEs,<br/>hardening, backups, terminal"]
+```
+
+Na prática, o que o projeto faz por você:
+
+- **Frota em 1 tela** — CPU, RAM, disco, rede e load em tempo real, com
+  histórico de 90 dias por servidor
+- **CVEs do seu inventário, não do feed genérico** — só aparece
+  vulnerabilidade que afeta kernel, pacote ou painel que você realmente tem
+  rodando; as do CISA KEV (em exploração ativa) ganham prioridade
+- **Alerta antes do incidente** — 13 regras com thresholds editáveis por
+  workspace e por servidor, notificação no browser e digest diário
+- **Hardening** — ~30 checks por servidor (SSH, SSL, sysctl, fail2ban) com
+  correção aplicável pela UI
+- **Backups** — visão consolidada de todos os servidores, com alerta se o
+  backup falhar por 24h
+- **Ação remota auditada** — terminal no navegador, jobs agendados pela UI,
+  login 1-clique em WHM/Plesk
+- **Painéis de hospedagem** (opcional, autodetectado) — cPanel/WHM, Plesk
+  Obsidian e DirectAdmin: inventário de contas, status de backup por conta e
+  checks específicos
+
 ## Começando — self-hosted
 
 Tudo roda em container (Postgres, Redis, backend e frontend) e fica em
