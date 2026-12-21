@@ -1700,7 +1700,7 @@ model TicketAttachment {
  * Roadmap público votável. Diferente de quase todo o resto, NÃO é
  * multi-tenant: o board é único e compartilhado por todos os usuários
  * logados (de qualquer workspace) — é o roadmap do PRODUTO. Cada usuário
- * sugere e vota; o admin (Silas) cura a fila e move os cards entre colunas.
+ * sugere e vota; o admin cura a fila e move os cards entre colunas.
  *
  * Ciclo de status:
  *   pending     → sugerido por um usuário, aguardando moderação (não aparece
