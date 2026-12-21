@@ -9,7 +9,7 @@
 [![status](https://img.shields.io/badge/status-MVP-blue)](https://github.com/silastammerik/scenter)
 [![node](https://img.shields.io/badge/node-22.x-success)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-10.x-orange)](https://pnpm.io)
-[![license](https://img.shields.io/badge/license-BUSL%201.1-orange)](#licença)
+[![license](https://img.shields.io/badge/license-MIT-green)](#licença)
 
 **Self-hosted (open source)** ou **[SaaS em scenter.cloud](https://scenter.cloud)**.
 
@@ -193,7 +193,7 @@ scenter/
 ├── docker-compose.yml               # variante SaaS/VM
 ├── docker-compose.selfhosted.yml    # self-hosted (open source)
 ├── DOCKER.md            # operação em containers
-├── LICENSE              # BUSL-1.1
+├── LICENSE              # MIT
 ├── turbo.json
 └── package.json
 ```
@@ -282,18 +282,17 @@ pnpm --filter @scenter/frontend exec tsc --noEmit  # type-check só do front
 
 ## Licença
 
-[sCenter](LICENSE) é distribuído sob a **Business Source License 1.1 (BUSL-1.1)** — source-available:
+[MIT](LICENSE) — open source de verdade:
 
-- **Você pode**: usar, modificar, redistribuir e rodar em produção em
-  infraestrutura própria (gratuitamente).
-- **Você não pode**: oferecer o sCenter (ou sua funcionalidade core) a
-  terceiros como serviço hospedado/gestão/assinatura (SaaS) sem licença
-  comercial.
-- **Após 2030-12-20** (Change Date), esta versão passa a ser licenciada
-  sob **AGPL-3.0** automaticamente.
+- **Você pode**: usar, modificar, redistribuir e rodar em produção, inclusive
+  comercialmente, sem pedir permissão.
+- **Única condição**: manter o aviso de copyright e o texto da licença nas
+  cópias.
+- **Sem garantia**: o software é fornecido "como está".
 
-O SaaS comercial segue em [scenter.cloud](https://scenter.cloud). Licenças
-comerciais (ex.: operar SaaS) — fale com o autor.
+Contribuições são bem-vindas: abra uma issue ou um pull request. Quem prefere
+não operar a própria instalação pode usar o SaaS em
+[scenter.cloud](https://scenter.cloud).
 
 ---
 

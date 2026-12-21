@@ -2,6 +2,7 @@
   "name": "@scenter/backend",
   "version": "1.2.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "node --insecure-http-parser --env-file=.env --import tsx/esm --watch src/index.ts",
