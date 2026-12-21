@@ -919,6 +919,9 @@ function goLandingHome(e: MouseEvent) {
 function Footer() {
   const { t } = useTranslation('landing');
   const cols = t('footer.cols', { returnObjects: true }) as Array<{ h: string; items: string[] }>;
+  // Self-hosted: não existe seção de preços nesse build — remove o item do
+  // footer (a topbar já filtra; o footer vem do JSON dos locales).
+  const hiddenItem = IS_SELF_HOSTED ? t('nav.pricing') : null;
   return (
     <footer className="border-t hairline">
       <div className="max-w-6xl mx-auto px-6 py-12 grid grid-cols-2 md:grid-cols-5 gap-8">
@@ -935,13 +938,15 @@ function Footer() {
           <div key={c.h}>
             <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-3">{c.h}</div>
             <ul className="space-y-2 text-[13px] text-zinc-300">
-              {c.items.map((i) => (
-                <li key={i}>
-                  <a className="hover:text-[color:var(--accent)]" href="#">
-                    {i}
-                  </a>
-                </li>
-              ))}
+              {c.items
+                .filter((i) => i !== hiddenItem)
+                .map((i) => (
+                  <li key={i}>
+                    <a className="hover:text-[color:var(--accent)]" href="#">
+                      {i}
+                    </a>
+                  </li>
+                ))}
             </ul>
           </div>
         ))}
