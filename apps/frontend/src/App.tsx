@@ -33,7 +33,7 @@ type View = 'landing' | 'dashboard';
 
 // URL do app (dashboard + login + signup). Default canônico aponta pra
 // app.scenter.cloud — se o VITE_APP_URL estiver setado em dev/staging,
-// honra ele. Marketing hosts (scenter.cloud, example etc.) sempre
+// honra ele. Marketing hosts (scenter.cloud etc.) sempre
 // mandam o user pra essa URL ao clicar em Entrar/Criar conta.
 const APP_URL = (import.meta.env.VITE_APP_URL ?? 'https://app.scenter.cloud').replace(/\/$/, '');
 
@@ -52,7 +52,7 @@ function defaultView(): View {
   if (isAppHost()) return 'dashboard';
   // Pathname diferente de "/" = link permanente pra dentro do dashboard
   // (ex.: /servers/42). Faz o link direto funcionar mesmo em hosts que
-  // não são app.scenter.cloud (dev local, scenter.example.com, etc.).
+  // não são app.scenter.cloud (dev local, domínio próprio, etc.).
   if (location.pathname && location.pathname !== '/') return 'dashboard';
   if (location.hash === '#dashboard') return 'dashboard';
   return 'landing';

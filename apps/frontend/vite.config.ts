@@ -27,7 +27,6 @@ export default defineConfig({
     allowedHosts: [
       'scenter.cloud',
       'app.scenter.cloud',
-      'scenter.example.com',
       'localhost',
     ],
     proxy: {

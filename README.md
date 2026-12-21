@@ -296,4 +296,4 @@ não operar a própria instalação pode usar o SaaS em
 
 ---
 
-**Contato:** contato@example.com · [scenter.cloud](https://scenter.cloud)
+**Contato:** [issues no GitHub](https://github.com/silastammerik/scenter/issues) · [scenter.cloud](https://scenter.cloud)
