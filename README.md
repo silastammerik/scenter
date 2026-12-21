@@ -10,6 +10,7 @@
 [![node](https://img.shields.io/badge/node-22.x-success)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-10.x-orange)](https://pnpm.io)
 [![license](https://img.shields.io/badge/license-MIT-green)](#licença)
+[![X](https://img.shields.io/badge/X-%40silastisilva-000000?logo=x&logoColor=white)](https://x.com/silastisilva)
 
 **Self-hosted (open source)** ou **[SaaS em scenter.cloud](https://scenter.cloud)**.
 
@@ -296,4 +297,4 @@ não operar a própria instalação pode usar o SaaS em
 
 ---
 
-**Contato:** [silas@tammerik.com](mailto:silas@tammerik.com) · [issues no GitHub](https://github.com/silastammerik/scenter/issues) · [scenter.cloud](https://scenter.cloud)
+**Contato:** [silas@tammerik.com](mailto:silas@tammerik.com) · [@silastisilva no X](https://x.com/silastisilva) · [issues no GitHub](https://github.com/silastammerik/scenter/issues) · [scenter.cloud](https://scenter.cloud)
