@@ -9,7 +9,7 @@
 [![status](https://img.shields.io/badge/status-MVP-blue)](https://github.com/silastammerik/scenter)
 [![node](https://img.shields.io/badge/node-22.x-success)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-10.x-orange)](https://pnpm.io)
-[![license](https://img.shields.io/badge/license-proprietary-red)](#licença)
+[![license](https://img.shields.io/badge/license-BUSL%201.1-orange)](#licença)
 
 Site: **[scenter.cloud](https://scenter.cloud)**
 
@@ -232,8 +232,18 @@ pnpm --filter @repo/frontend exec tsc --noEmit     # type-check só do front
 
 ## Licença
 
-Proprietário © Silas Tammerik / sCenter. Todos os direitos reservados.
-Este repositório é privado — uso interno apenas.
+[sCenter](LICENSE) é distribuído sob a **Business Source License 1.1 (BUSL-1.1)** — source-available:
+
+- **Você pode**: usar, modificar, redistribuir e rodar em produção em
+  infraestrutura própria (gratuitamente).
+- **Você não pode**: oferecer o sCenter (ou sua funcionalidade core) a
+  terceiros como serviço hospedado/gestão/assinatura (SaaS) sem licença
+  comercial.
+- **Após 2030-12-20** (Change Date), esta versão passa a ser licenciada
+  sob **AGPL-3.0** automaticamente.
+
+O SaaS comercial segue em [scenter.cloud](https://scenter.cloud). Licenças
+comerciais (ex.: operar SaaS) — fale com o autor.
 
 ---
 
