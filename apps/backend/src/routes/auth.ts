@@ -808,9 +808,49 @@ export async function bootstrapAdmin(): Promise<void> {
     return;
   }
 
+  const freePlan = await prisma.plan.findUnique({ where: { code: 'free' } });
+  if (!freePlan) {
+    // Catálogo de planos não inicializado (1º boot: o boot roda
+    // ensureBillingCatalog antes do bootstrap — se falhou, retry no
+    // próximo boot). Não criar admin sem subscription: /me/entitlements
+    // e o admin de billing esperam o registro.
+    console.error(
+      '[auth] bootstrap pulado: catálogo de planos ainda não inicializado',
+    );
+    return;
+  }
+
   const passwordHash = await hashPassword(password);
-  await prisma.user.create({
-    data: { email, passwordHash, name, role: 'admin' },
+  // Workspace próprio + subscription, no MESMO padrão do signup
+  // (Workspace + User + WorkspaceSubscription em 1 transação). Em banco
+  // novo não existe workspace id=1 (default do workspaceId do User) —
+  // criar o admin sem workspace dava P2003 na FK User_workspaceId_fkey.
+  await prisma.$transaction(async (tx) => {
+    const workspace = await tx.workspace.create({
+      data: {
+        name: 'sCenter',
+        slug: await uniqueSlug(slugify('scenter')),
+        plan: 'free',
+        serverLimit: freePlan.maxServers,
+      },
+    });
+    await tx.user.create({
+      data: {
+        workspaceId: workspace.id,
+        email,
+        passwordHash,
+        name,
+        role: 'admin',
+      },
+    });
+    await tx.workspaceSubscription.create({
+      data: {
+        workspaceId: workspace.id,
+        planId: freePlan.id,
+        status: 'active',
+        lifetime: false,
+      },
+    });
   });
   console.log(`✓ admin inicial criado · ${email}`);
 }

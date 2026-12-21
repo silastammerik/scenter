@@ -220,14 +220,16 @@ app.use(errorHandler);
 
 app.listen(PORT, async () => {
   console.log(`✓ sCenter backend listening on http://localhost:${PORT}`);
-  await bootstrapAdmin();
   // Garante que o catálogo de planos/addons existe + DDBR está como
   // founder. Idempotente — pode rodar a cada boot sem efeito colateral.
+  // ANTES do bootstrapAdmin: em banco novo, o bootstrap precisa do plano
+  // 'free' existir pra criar a subscription do admin.
   try {
     await ensureBillingCatalog();
   } catch (err) {
     console.warn('[boot] ensureBillingCatalog falhou:', err);
   }
+  await bootstrapAdmin();
   await startCollectionWorker();
   await startProxyProbeWorker();
   startPurgeLoop();
