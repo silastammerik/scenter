@@ -16,7 +16,7 @@
  * Frequência configurável via env `CVE_SYNC_INTERVAL_MS` (default 1h).
  */
 
-import { syncCisaKev, syncNvd } from '@/lib/cveFeeds';
+import { syncCisaKev, syncCveNow, syncNvd } from '@/lib/cveFeeds';
 import { syncDebian, syncRedHat, syncUbuntu } from '@/lib/distroAdvisories';
 import { getCveSettings } from '@/lib/cveSettings';
 import { matchAllServers } from '@/lib/securityMatcher';
@@ -53,6 +53,11 @@ async function tick() {
       await syncCisaKev();
     } catch (err) {
       console.warn('[cveSync] CISA KEV falhou:', err instanceof Error ? err.message : err);
+    }
+    try {
+      await syncCveNow();
+    } catch (err) {
+      console.warn('[cveSync] cve.now falhou:', err instanceof Error ? err.message : err);
     }
     // Distro advisories — cada source independente, falha não bloqueia
     // as outras (mesmo padrão do NVD/KEV).

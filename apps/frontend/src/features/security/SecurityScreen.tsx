@@ -22,7 +22,7 @@ import { SecurityCountCard } from '@/features/server-detail/tabs/ServerSecurityT
 import { formatAge, useNowTick } from '@/hooks/useServers';
 import { api } from '@/lib/api';
 import { useEntitlements } from '@/lib/EntitlementsContext';
-import { FeatureLocked } from '@/components/FeatureGate';
+import { SecurityTeaser } from '@/features/security/SecurityTeaser';
 
 type ServerSecurityState = {
   loading: boolean;
@@ -183,9 +183,10 @@ export function SecurityScreen({
       });
   }, [servers, byServer]);
 
-  // Sem a feature no plano → estado de upgrade (sem disparar os fetches).
+  // Sem a feature no plano → teaser de upgrade com a contagem de
+  // vulnerabilidades (sem disparar os fetches gated por servidor).
   if (!entLoading && !has('security.read')) {
-    return <FeatureLocked feature="security.read" />;
+    return <SecurityTeaser />;
   }
 
   return (

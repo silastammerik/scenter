@@ -111,6 +111,36 @@ export function AdminUsersScreen() {
     [planOptions, reload, t],
   );
 
+  const handleCancelPlan = useCallback(
+    async (u: AdminUserDTO, mode: 'immediate' | 'period_end') => {
+      const confirmed = window.confirm(
+        mode === 'immediate'
+          ? t('actions.cancel_immediate_confirm', { name: u.name })
+          : t('actions.cancel_period_end_confirm', { name: u.name }),
+      );
+      if (!confirmed) return;
+      setPlanSavingId(u.id);
+      setError(null);
+      try {
+        const r = await api.adminCancelUserPlan(u.id, mode);
+        await reload();
+        const msg =
+          r.mode === 'period_end' && r.effectiveUntil
+            ? t('actions.cancel_done_period_end', {
+                date: new Date(r.effectiveUntil).toLocaleDateString(),
+                count: r.voidedInvoices,
+              })
+            : t('actions.cancel_done_immediate', { count: r.voidedInvoices });
+        window.alert(msg);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
+      } finally {
+        setPlanSavingId(null);
+      }
+    },
+    [reload, t],
+  );
+
   const handleRoleToggle = useCallback(
     async (u: AdminUserDTO) => {
       if (auth.user?.id === u.id) return;
@@ -321,6 +351,29 @@ export function AdminUsersScreen() {
                     {planSavingId === u.id && (
                       <span className="ml-2 text-[10.5px] text-zinc-500 font-mono">{t('saving')}</span>
                     )}
+                    {(u.subscription?.planCode ?? u.workspace.planCode) !== 'free' &&
+                      !u.subscription?.lifetime && (
+                        <div className="mt-1 flex gap-1.5">
+                          <button
+                            type="button"
+                            disabled={planSavingId === u.id}
+                            onClick={() => void handleCancelPlan(u, 'immediate')}
+                            title={t('actions.cancel_immediate_title')}
+                            className="text-[10.5px] px-1.5 py-0.5 rounded border border-rose-500/40 text-rose-300 hover:bg-rose-500/10 disabled:opacity-40 font-mono"
+                          >
+                            {t('actions.cancel_now')}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={planSavingId === u.id}
+                            onClick={() => void handleCancelPlan(u, 'period_end')}
+                            title={t('actions.cancel_period_end_title')}
+                            className="text-[10.5px] px-1.5 py-0.5 rounded border hairline text-zinc-300 hover:bg-white/[.04] disabled:opacity-40 font-mono"
+                          >
+                            {t('actions.cancel_period_end')}
+                          </button>
+                        </div>
+                      )}
                   </td>
                   <td className="px-3 py-2 text-[11.5px]">
                     <span

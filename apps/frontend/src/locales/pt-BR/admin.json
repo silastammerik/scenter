@@ -68,7 +68,15 @@
       "delete_account_confirm": "Desativar a conta de {{name}} ({{email}})? O workspace e os dados são marcados como excluídos (reversível) e o acesso é bloqueado.",
       "already_deleted": "Workspace já está excluído",
       "plan_change_title": "Trocar o plano deste workspace (sem cobrança)",
-      "plan_change_confirm": "Mudar o plano de {{name}} para {{plan}}? Aplica imediatamente, sem cobrança."
+      "plan_change_confirm": "Mudar o plano de {{name}} para {{plan}}? Aplica imediatamente, sem cobrança.",
+      "cancel_now": "Cancelar agora",
+      "cancel_period_end": "Fim do período",
+      "cancel_immediate_title": "Cancelar e voltar pro Free imediatamente (anula faturas em aberto)",
+      "cancel_period_end_title": "Cancelar no fim do período já pago (anula faturas em aberto)",
+      "cancel_immediate_confirm": "Cancelar a assinatura de {{name}} AGORA? Volta pro Free e anula as faturas em aberto.",
+      "cancel_period_end_confirm": "Cancelar a assinatura de {{name}} no fim do período pago? Mantém o acesso até vencer e anula faturas em aberto.",
+      "cancel_done_immediate": "Assinatura cancelada. Voltou pro Free. {{count}} fatura(s) anulada(s).",
+      "cancel_done_period_end": "Cancelamento agendado: acesso até {{date}}, depois vira Free. {{count}} fatura(s) anulada(s)."
     },
     "saving": "salvando…",
     "saved": "atualizado",
@@ -118,7 +126,9 @@
       "save": "Salvar",
       "cancel": "Cancelar",
       "saving": "salvando…"
-    }
+    },
+    "price_usd": "Preço (USD)",
+    "price_usd_help": "Cobrado via Stripe. Vazio = sem opção em USD."
   },
   "billing": {
     "title": "Gateway de pagamento",
@@ -193,6 +203,12 @@
       "field_workspace": "Workspace",
       "field_request_body": "Request",
       "field_response_body": "Response"
-    }
+    },
+    "stripe_secret_key_label": "Secret key (sk_...)",
+    "stripe_publishable_key_label": "Publishable key (pk_...)",
+    "stripe_publishable_key_hint": "Chave pública do Stripe — pode ser exposta no front.",
+    "stripe_webhook_secret_label": "Webhook signing secret (whsec_...)",
+    "stripe_webhook_secret_hint": "Preenchido automaticamente ao registrar o webhook (botão abaixo).",
+    "trial_section_title": "Trial Pro (pós-signup)"
   }
 }

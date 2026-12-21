@@ -20,7 +20,7 @@
     "headline_l2_prefix": "control",
     "headline_l2_suffix": "de tus servidores.",
     "subline": "Una CVE crítica salió hace 4 horas. El disco llegó al 95% a las 3 de la mañana. El backup de ayer ni siquiera corrió. Las herramientas genéricas no cruzan la vulnerabilidad con tu inventario, los logs están en 8 lugares, y cuando llega la alerta el exploit ya está corriendo. sCenter da vuelta a eso: monitorea, cruza con NVD + CISA KEV y te avisa — antes de que el incidente se vuelva un problema.",
-    "modules_label": "módulos opcionales",
+    "modules_label": "módulos · próximamente",
     "cta_create": "Crear cuenta — es gratis",
     "cta_signin": "Entrar",
     "shortcut_hint": "agent listo en 30 segundos por curl",
@@ -52,7 +52,7 @@
     "activity_items": [
       ["ahora", "ok", "Alerta resuelta · Load alto en srv-prod-02"],
       ["3m", "info", "Probe HTTP 200 · checkout.cliente.com · 142ms"],
-      ["11m", "warn", "CVE-2024-9264 detectada (KEV) · en 3 servers"],
+      ["11m", "warn", "CVE-2024-9264 detectada (KEV) · en 3 servidores"],
       ["27m", "crit", "Disco crítico · srv-prod-14 · /var 92%"],
       ["41m", "ok", "Cert SSL renovado · 87 días hasta expirar"],
       ["1h", "warn", "RAM 91% · srv-prod-09 · sobre el límite (90%)"],
@@ -178,7 +178,6 @@
     "headline_l1": "Empezá gratis.",
     "headline_l2": "Pagá cuando necesites más.",
     "subline": "Empezá en Free y hacé upgrade cuando necesites más. Sin tarjeta para crear cuenta.",
-    "currency_label": "BRL · pago por AbacatePay (tarjeta o PIX)",
     "plans": [
       {
         "code": "free",
@@ -187,9 +186,10 @@
         "price_label": "Gratis para siempre",
         "highlight": "Para arrancar",
         "features": [
-          "Hasta 3 servidores",
+          "Hasta 20 servidores",
           "Monitoreo (CPU, RAM, disco)",
           "Alertas y thresholds básicos",
+          "Aviso de vulnerabilidades detectadas",
           "Agent + heartbeat 60s"
         ],
         "cta": "Crear cuenta gratis"
@@ -202,31 +202,18 @@
         "highlight": "Operación completa",
         "badge": "Más popular",
         "features": [
-          "Hasta 20 servidores",
+          "Hasta 50 servidores",
           "Todo del Free, más:",
+          "Monitor de CVEs (NVD + KEV) con detalle",
+          "Hardening audit + fixes",
           "Alertas configurables (workspace + per-server)",
           "Notificaciones en el navegador",
-          "Monitor de CVEs (NVD + KEV)",
-          "Hardening audit + fixes",
           "Comandos shell agendados",
           "Probes HTTP/TCP/DNS/SSL expiry",
-          "Backups consolidados"
+          "Backups consolidados",
+          "¿Más de 50 servidores? Hablá con nosotros"
         ],
         "cta": "Suscribir Pro"
-      },
-      {
-        "code": "business",
-        "name": "Business",
-        "price_cents": 19990,
-        "price_label": "/mes",
-        "highlight": "Para operar a escala",
-        "features": [
-          "Servidores ilimitados",
-          "Todo del Pro",
-          "Ideal para agencias y equipos de infra",
-          "¿Más volumen? Hablá con nosotros"
-        ],
-        "cta": "Suscribir Business"
       }
     ]
   },
@@ -241,7 +228,7 @@
       { "k": "Frontend", "v": "React 19 + Vite + Tailwind 4 · SSR off, app shell mínima" },
       { "k": "Real-time", "v": "Server-Sent Events · eventos sin polling" },
       { "k": "i18n", "v": "pt-BR · en · es-419 · auto-detección" },
-      { "k": "Gateway", "v": "Adapter pattern · AbacatePay hoy, cambio en 1 PR" }
+      { "k": "Gateway", "v": "Adapter pattern · cambio en 1 PR" }
     ]
   },
   "cta": {

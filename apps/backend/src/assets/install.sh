@@ -8,8 +8,10 @@
 #     → mostra URL/code pra você confirmar no browser
 set -euo pipefail
 
-TOKEN="__SCENTER_TOKEN__"
-BASE_URL="__SCENTER_BASE__"
+# Aspas simples: os valores são substituídos pelo backend, então nada aqui
+# pode ser interpretado pelo shell.
+TOKEN='__SCENTER_TOKEN__'
+BASE_URL='__SCENTER_BASE__'
 
 if [ "$(id -u)" -ne 0 ]; then
   echo "[sCenter] precisa rodar como root (sudo)" >&2
@@ -22,6 +24,16 @@ if [ "$TOKEN" = "__SCENTER_""TOKEN__" ]; then
   echo "[sCenter] script foi baixado errado (placeholder não-substituído)." >&2
   exit 1
 fi
+
+# Tudo que o agent baixa e executa como root sai de BASE_URL. Só HTTPS
+# (http apenas pra localhost, em dev).
+case "$BASE_URL" in
+  https://* | http://localhost | http://localhost:* | http://127.0.0.1 | http://127.0.0.1:*) ;;
+  *)
+    echo "[sCenter] URL do servidor inválida: $BASE_URL" >&2
+    exit 1
+    ;;
+esac
 
 # ─── Device-code flow (tokenless) ────────────────────────────────────
 # Se não vier token na URL, requisita um device-code e espera o user
@@ -165,8 +177,26 @@ chmod 600 "$TOKEN_DIR/agent.token"
 echo "$BASE_URL" > "$TOKEN_DIR/base"
 chmod 644 "$TOKEN_DIR/base"
 
-# Fetch agent.sh from the same backend that issued the install URL
-curl -fsSL --retry 3 "${BASE_URL}/agent/agent.sh" -o "$INSTALL_DIR/agent.sh"
+# Fetch agent.sh from the same backend that issued the install URL.
+# O backend envia o hash esperado do script no header X-Scenter-SHA256;
+# confere ANTES de executar (o script roda como root na máquina do
+# cliente — integridade por cima do HTTPS). Servidor sem o header
+# (backend antigo) = instala com aviso, sem verificação.
+AGENT_HEADERS_TMP="$INSTALL_DIR/.agent.headers"
+curl -fsSL --retry 3 -D "$AGENT_HEADERS_TMP" "${BASE_URL}/agent/agent.sh" -o "$INSTALL_DIR/agent.sh"
+# tail -1: com -L o curl empilha o header de cada hop; o do último (200 final) é o válido.
+EXPECTED_SHA256=$(grep -i '^x-scenter-sha256:' "$AGENT_HEADERS_TMP" 2>/dev/null | tail -1 | tr -d '\r' | awk '{print $2}' | tr '[:upper:]' '[:lower:]')
+rm -f "$AGENT_HEADERS_TMP"
+if [ -n "$EXPECTED_SHA256" ]; then
+  ACTUAL_SHA256=$(sha256sum "$INSTALL_DIR/agent.sh" 2>/dev/null | awk '{print $1}')
+  if [ -z "$ACTUAL_SHA256" ] || [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+    echo "[sCenter] ERRO: hash do agent.sh não confere com o enviado pelo servidor — abortando instalação." >&2
+    exit 1
+  fi
+  echo "[sCenter] ✓ integridade do agent.sh verificada (sha256)"
+else
+  echo "[sCenter] aviso: servidor não enviou hash do script (backend antigo?) — instalando sem verificação"
+fi
 chmod 755 "$INSTALL_DIR/agent.sh"
 
 # systemd-based hosts: install a oneshot tick + a long-poll worker. Fallback

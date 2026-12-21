@@ -9,9 +9,52 @@
 # Debian, Ubuntu, Alma, Rocky, Arch, etc.
 set -uo pipefail
 
-AGENT_VERSION="0.10.0"
+AGENT_VERSION="0.12.1"
 TOKEN_FILE=/etc/scenter/agent.token
 BASE_FILE=/etc/scenter/base
+
+# ─── Uninstall ─────────────────────────────────────────────────────────────
+# Remove o agent por completo. Tratado ANTES do guard do token pra funcionar
+# mesmo num install parcial (sem token/base) ou numa 2ª execução. Remove só o
+# que o installer criou — pacotes de sistema (curl/cron/needrestart) ficam.
+do_uninstall() {
+  if [ "$(id -u)" -ne 0 ]; then
+    echo "[sCenter] --uninstall precisa rodar como root (sudo)" >&2
+    exit 1
+  fi
+  echo "[sCenter] removendo o agent…"
+
+  # Units systemd — para, desabilita, remove os arquivos e limpa estado de falha.
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl disable --now scenter-tick.timer     2>/dev/null || true
+    systemctl disable --now scenter-worker.service 2>/dev/null || true
+    systemctl stop          scenter-tick.service   2>/dev/null || true
+    rm -f /etc/systemd/system/scenter-tick.service \
+          /etc/systemd/system/scenter-tick.timer \
+          /etc/systemd/system/scenter-worker.service
+    systemctl daemon-reload 2>/dev/null || true
+    systemctl reset-failed  scenter-tick.service scenter-tick.timer scenter-worker.service 2>/dev/null || true
+  fi
+
+  # Linha de cron (fallback em hosts sem systemd).
+  if command -v crontab >/dev/null 2>&1; then
+    ( crontab -u root -l 2>/dev/null | grep -v 'scenter/agent.sh' || true ) | crontab -u root - 2>/dev/null || true
+  fi
+
+  # Binário, config e estado.
+  rm -rf /opt/scenter /etc/scenter /var/lib/scenter
+  # Logs/lock/pid que o agent grava fora dos dirs acima — remoção completa.
+  rm -f /var/log/scenter-agent-update.log /var/log/scenter-cpanel-upgrade.log \
+        /run/scenter-agent-update.lock /var/run/scenter-cpanel-upgrade.pid
+
+  echo "[sCenter] agent removido. O servidor sai do painel quando o heartbeat expirar."
+  exit 0
+}
+
+# Roda cedo — não exige token/base (funciona em install parcial/repetido).
+case "${1:-}" in
+  --uninstall|uninstall) do_uninstall ;;
+esac
 
 if [ ! -r "$TOKEN_FILE" ]; then
   echo "[sCenter] $TOKEN_FILE não encontrado. Reinstale o agent." >&2
@@ -65,6 +108,37 @@ probe_primary_ip() {
     ip=$(hostname -I 2>/dev/null | awk '{print $1}')
     [ -n "$ip" ] && { printf '%s' "$ip"; return; }
   fi
+}
+
+# IP PÚBLICO (v4 + v6) — o primary_ip costuma ser privado (NAT). Perguntamos pro
+# próprio backend do sCenter qual IP ele enxerga, forçando -4 e -6 separadamente
+# (o Cloudflare repassa o CF-Connecting-IP). Cacheado ~6h (IP público muda raro)
+# pra não fazer curl extra todo heartbeat. Saída: "v4|v6" (campos podem ser "").
+PUBIP_STATE_FILE=/var/lib/scenter/pubip_ts
+PUBIP_CACHE_FILE=/var/lib/scenter/pubip_cache
+PUBIP_INTERVAL=21600 # 6h
+
+probe_public_ips() {
+  mkdir -p /var/lib/scenter 2>/dev/null || true
+  local now last
+  now=$(date +%s)
+  last=0
+  [ -r "$PUBIP_STATE_FILE" ] && last=$(cat "$PUBIP_STATE_FILE" 2>/dev/null || echo 0)
+  case "$last" in ''|*[!0-9]*) last=0 ;; esac
+  [ "$last" -gt "$now" ] && last=0 # relógio futuro → invalida
+  if [ "$((now - last))" -lt "$PUBIP_INTERVAL" ] && [ -r "$PUBIP_CACHE_FILE" ]; then
+    cat "$PUBIP_CACHE_FILE" 2>/dev/null
+    return
+  fi
+  local v4 v6
+  v4=$(curl -4 -fsS --max-time 6 "$BASE/api/agent/echo-ip" 2>/dev/null | tr -d '\r\n ' | head -c 45)
+  v6=$(curl -6 -fsS --max-time 6 "$BASE/api/agent/echo-ip" 2>/dev/null | tr -d '\r\n ' | head -c 45)
+  # Validação leve de formato (evita gravar lixo/HTML de erro).
+  case "$v4" in *.*.*.*) ;; *) v4="" ;; esac
+  case "$v6" in *:*:*) ;; *) v6="" ;; esac
+  printf '%s|%s' "$v4" "$v6" > "$PUBIP_CACHE_FILE" 2>/dev/null || true
+  echo "$now" > "$PUBIP_STATE_FILE" 2>/dev/null || true
+  printf '%s|%s' "$v4" "$v6"
 }
 
 probe_uptime() {
@@ -1135,11 +1209,19 @@ check_for_update() {
   exec 9>"$UPDATE_LOCK" 2>/dev/null || return 0
   flock -n 9 || return 0
 
-  local remote
-  remote=$(curl -fsS --max-time 5 \
+  # /version devolve {"version":"x.y.z","sha256":"<hash do agent.sh>"}.
+  # O sha256 é o hash ESPERADO do script: depois do download, confere o
+  # arquivo baixado contra ele e aborta o update se não bater (a
+  # integridade por cima do HTTPS — um download adulterado nunca vira
+  # o binário em produção).
+  local version_resp
+  version_resp=$(curl -fsS --max-time 5 \
     -H "X-Scenter-Agent: $TOKEN" \
-    "$BASE/agent/version" 2>/dev/null | \
-    awk -F'"' '/version/{print $4; exit}')
+    "$BASE/agent/version" 2>/dev/null)
+
+  local remote remote_sha
+  remote=$(printf '%s' "$version_resp" | sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+  remote_sha=$(printf '%s' "$version_resp" | sed -n 's/.*"sha256"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
 
   if [ -z "$remote" ] || [ "$remote" = "$AGENT_VERSION" ]; then
     return 0
@@ -1155,6 +1237,23 @@ check_for_update() {
     rm -f "$tmp"
     return 0
   fi
+
+  # Integridade PRIMEIRA: hash do arquivo baixado vs. hash esperado que o
+  # /version enviou. Servidor sem o campo (backend antigo) = aborta —
+  # melhor ficar sem a atualização do que executar script não verificado.
+  if [ -z "$remote_sha" ]; then
+    log_update "ERRO: servidor não enviou sha256 do script (backend desatualizado?) — abortando update"
+    rm -f "$tmp"
+    return 0
+  fi
+  local actual_sha
+  actual_sha=$(sha256sum "$tmp" 2>/dev/null | awk '{print $1}')
+  if [ -z "$actual_sha" ] || [ "$actual_sha" != "$(printf '%s' "$remote_sha" | tr '[:upper:]' '[:lower:]')" ]; then
+    log_update "ERRO: sha256 do script baixado não confere com o do servidor — abortando update"
+    rm -f "$tmp"
+    return 0
+  fi
+  log_update "integridade verificada (sha256)"
 
   # Sanity check: tem que ter shebang e a constante AGENT_VERSION na cara.
   if ! head -1 "$tmp" | grep -q '^#!/usr/bin/env bash'; then
@@ -1494,6 +1593,10 @@ build_heartbeat() {
   reboot_required=$(probe_reboot_required)
   reboot_pkgs_json=$(probe_reboot_required_pkgs_json)
   primary_ip=$(probe_primary_ip)
+  local public_ips public_ip4 public_ip6
+  public_ips=$(probe_public_ips)
+  public_ip4=${public_ips%%|*}
+  public_ip6=${public_ips##*|}
   cpanel_backups_json=$(probe_cpanel_backups_json)
   jetbackup_json=$(probe_jetbackup_json)
 
@@ -1544,6 +1647,8 @@ build_heartbeat() {
   "rebootRequired": ${reboot_required},
   "rebootRequiredPkgs": ${reboot_pkgs_json},
   "primaryIp": $(jstr "${primary_ip:-}"),
+  "publicIp4": $(jstr "${public_ip4:-}"),
+  "publicIp6": $(jstr "${public_ip6:-}"),
   "cpanelBackups": ${cpanel_backups_json},
   "jetBackup": ${jetbackup_json}
 }
@@ -1603,18 +1708,6 @@ run_tool() {
       ;;
     list_processes)
       probe_processes_json
-      ;;
-    tail_log)
-      # Read "path" from params (very limited: must exist and be readable, max 200 lines)
-      local path
-      path=$(printf '%s' "$params" | sed -n 's/.*"path"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
-      if [ -z "$path" ] || [ ! -r "$path" ]; then
-        printf '{"error":"path inválido ou ilegível"}'
-        return
-      fi
-      local content
-      content=$(tail -n 200 "$path" 2>/dev/null | head -c 64000)
-      printf '{"path":%s,"lines":%s}' "$(jstr "$path")" "$(jstr "$content")"
       ;;
     package_updates_refresh)
       local mgr
@@ -2460,5 +2553,5 @@ case "${1:-tick}" in
     post_heartbeat
     ;;
   worker) worker_loop ;;
-  *)      echo "uso: $0 {tick|worker}" >&2; exit 2 ;;
+  *)      echo "uso: $0 {tick|worker|--uninstall}" >&2; exit 2 ;;
 esac

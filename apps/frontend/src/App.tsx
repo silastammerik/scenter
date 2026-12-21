@@ -205,7 +205,7 @@ function Shell() {
       );
     }
     if (!user && authMode === 'signup') {
-      return <Signup onGoToLogin={() => setAuthMode('login')} />;
+      return <Signup onGoToLogin={() => setAuthMode('login')} onHome={goLanding} theme={theme} setTheme={setTheme} />;
     }
     if (!user && authMode === 'login') {
       // Mostra InstallApprove com prompt de login (cards com botões pra login/signup).
@@ -214,6 +214,9 @@ function Shell() {
           code={code}
           onLogin={() => setAuthMode('login')}
           onSignup={() => setAuthMode('signup')}
+          onHome={goLanding}
+          theme={theme}
+          setTheme={setTheme}
         />
       );
     }
@@ -223,6 +226,9 @@ function Shell() {
         code={code}
         onLogin={() => undefined}
         onSignup={() => undefined}
+        onHome={goLanding}
+        theme={theme}
+        setTheme={setTheme}
       />
     );
   }
@@ -249,9 +255,9 @@ function Shell() {
   }
   if (!user) {
     if (authMode === 'signup') {
-      return <Signup onGoToLogin={() => setAuthMode('login')} />;
+      return <Signup onGoToLogin={() => setAuthMode('login')} onHome={goLanding} theme={theme} setTheme={setTheme} />;
     }
-    return <Login onGoToSignup={() => setAuthMode('signup')} />;
+    return <Login onGoToSignup={() => setAuthMode('signup')} onHome={goLanding} theme={theme} setTheme={setTheme} />;
   }
 
   return (

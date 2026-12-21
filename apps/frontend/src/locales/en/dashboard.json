@@ -64,9 +64,13 @@
     "alerts": "Alerts",
     "settings": "Settings",
     "billing": "Plan & billing",
+    "invoices": "Invoices",
     "help": "Help",
+    "roadmap": "Roadmap",
+    "tickets": "My tickets",
     "admin": "Administration",
     "admin_ai": "Artificial Intelligence",
+    "admin_tickets": "Support",
     "admin_brand": "Appearance",
     "admin_landing": "Landing",
     "admin_smtp": "SMTP",
@@ -78,7 +82,9 @@
     "admin_users": "Users",
     "admin_plans": "Plans",
     "admin_billing": "Payment gateway",
-    "changelog": "Changelog"
+    "admin_finance": "Finance",
+    "changelog": "Changelog",
+    "admin_overview": "Overview"
   },
   "sidebar": {
     "home_aria": "Home",
@@ -198,7 +204,7 @@
       "title": "Servers",
       "see_all": "See all",
       "empty_title": "No servers registered yet.",
-      "empty_body": "Add your first cPanel/WHM and see the data flowing in here.",
+      "empty_body": "Add your first server and see the data flowing in here.",
       "add_button": "Add server",
       "table_server": "Server",
       "table_os_panel": "OS / Panel",
@@ -236,7 +242,7 @@
     "add": "Add",
     "empty_state_prefix": "No servers registered · use",
     "empty_state_action": "Add",
-    "empty_state_suffix": "to connect a cPanel/WHM.",
+    "empty_state_suffix": "to connect a server.",
     "empty_filter": "No servers match the current filter.",
     "table": {
       "server": "Server",

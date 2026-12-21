@@ -1,0 +1,76 @@
+{
+  "title": "Roadmap",
+  "subtitle": "Vota por lo que te importa o sugiere una nueva función. Priorizo el desarrollo según lo que más pide la comunidad.",
+  "suggest_btn": "Sugerir función",
+  "loading": "Cargando…",
+  "empty": "Aún no hay elementos en el roadmap. ¡Sé el primero en sugerir una función!",
+  "col_empty": "Nada por aquí todavía.",
+  "votes_one": "{{count}} voto",
+  "votes_other": "{{count}} votos",
+  "vote_aria": "Votar por este elemento",
+  "unvote_aria": "Quitar mi voto",
+  "suggested_by": "por {{name}}",
+  "pending_badge": "A la espera de aprobación",
+  "col": {
+    "analyzing": "En análisis",
+    "planned": "Planificado",
+    "in_progress": "En desarrollo",
+    "done": "Completado"
+  },
+  "status": {
+    "pending": "En moderación",
+    "analyzing": "En análisis",
+    "planned": "Planificado",
+    "in_progress": "En desarrollo",
+    "done": "Completado",
+    "declined": "Rechazado"
+  },
+  "form": {
+    "title": "Sugerir una función",
+    "field_title": "Título",
+    "field_title_ph": "Ej: Alertas por Telegram",
+    "field_description": "Descripción (opcional)",
+    "field_description_ph": "Cuéntanos qué necesitas y por qué…",
+    "cancel": "Cancelar",
+    "submit": "Enviar sugerencia",
+    "submitting": "Enviando…",
+    "created": "¡Enviada! Ya aparece para ti como 'a la espera de aprobación' y se hace pública cuando se apruebe."
+  },
+  "translate": {
+    "btn": "Traducir con IA",
+    "running": "Traduciendo…",
+    "done": "Traducciones generadas.",
+    "hint": "Traduce el texto guardado a los 3 idiomas. Guarda antes si lo editaste.",
+    "unavailable": "IA no configurada. Activa un proveedor en Admin → IA para traducir."
+  },
+  "describe": {
+    "btn": "Generar con IA",
+    "running": "Generando…",
+    "need_title": "Escribe un título primero",
+    "unavailable": "Generación con IA no disponible (desactivada o IA no configurada)."
+  },
+  "moderation": {
+    "title": "Moderación",
+    "badge_one": "{{count}} sugerencia en espera",
+    "badge_other": "{{count}} sugerencias en espera",
+    "desc": "Sugerencias a la espera de tu aprobación. Aprobar la mueve a \"En análisis\"; rechazar la quita del tablero.",
+    "approve": "Aprobar",
+    "decline": "Rechazar",
+    "approved": "Sugerencia aprobada.",
+    "declined": "Sugerencia rechazada."
+  },
+  "admin": {
+    "move_label": "Mover a",
+    "edit": "Editar",
+    "delete": "Eliminar",
+    "delete_confirm": "¿Eliminar este elemento del roadmap? También se quitarán sus votos.",
+    "deleted": "Elemento eliminado.",
+    "edit_title": "Editar elemento",
+    "field_admin_note": "Nota oficial (se muestra en la tarjeta)",
+    "field_admin_note_ph": "Ej: Previsto para el próximo trimestre.",
+    "field_status": "Columna",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "updated": "Elemento actualizado."
+  }
+}

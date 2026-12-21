@@ -203,9 +203,13 @@ export interface ServerSnapshotDTO {
   rebootRequired: boolean | null;
   /** Lista de pacotes que pediram o reboot — vazia quando não precisa. */
   rebootRequiredPkgs: string[];
-  /** IP primário do servidor (saída pra internet). Vem do agent. null em
-   *  servidores sem agent ainda. */
+  /** IP primário do servidor (interface local). Vem do agent — costuma ser
+   *  privado (NAT). Use publicIp4/publicIp6 pro IP público. null sem agent. */
   primaryIp: string | null;
+  /** IP público IPv4 (detectado pelo agent via echo no backend). null se n/d. */
+  publicIp4: string | null;
+  /** IP público IPv6 (detectado pelo agent). null se o host não tem v6. */
+  publicIp6: string | null;
 
   /**
    * Contagem do último audit de segurança — derivada do `securityJson`.
@@ -251,7 +255,7 @@ export interface ServerDTO {
 
 // ── Administration: AI settings ───────────────────────────────────
 
-export type AIProvider = 'ollama' | 'openai' | 'anthropic' | 'vllm';
+export type AIProvider = 'ollama' | 'openai' | 'anthropic' | 'vllm' | 'gemini';
 
 export interface AIListModelsInput {
   provider?: AIProvider;
@@ -411,6 +415,8 @@ export interface SystemSettingsDTO {
   brandThemeDefault: 'dark' | 'light';
   /** Cron 5-field UTC pro probe HTTP default criado em cada servidor. */
   defaultPingCronExpr: string;
+  /** Liga o botão "Gerar descrição com IA" no formulário de sugestão do roadmap. */
+  roadmapAiDescribe: boolean;
   updatedAt: string;
   updatedBy: string | null;
 }
@@ -422,6 +428,7 @@ export interface SystemSettingsUpdateInput {
   brandFont?: string;
   brandThemeDefault?: 'dark' | 'light';
   defaultPingCronExpr?: string;
+  roadmapAiDescribe?: boolean;
 }
 
 /**
@@ -699,6 +706,10 @@ export interface ObjectStorageSettingsDTO {
   /** True se uma secret está gravada — valor real nunca volta. */
   hasSecret: boolean;
   defaultBucket: string | null;
+  /** Bucket dos anexos de chamados (fallback → defaultBucket). */
+  ticketsBucket: string | null;
+  /** Bucket dos backups de servidores (fallback → defaultBucket). */
+  backupsBucket: string | null;
   pathStyle: boolean;
   active: boolean;
   updatedAt: string;
@@ -712,6 +723,8 @@ export interface ObjectStorageSettingsUpdateInput {
   /** Empty string = limpar; omitido = mantém atual; outro = grava. */
   secretKey?: string | null;
   defaultBucket?: string | null;
+  ticketsBucket?: string | null;
+  backupsBucket?: string | null;
   pathStyle?: boolean;
   active?: boolean;
 }
@@ -986,8 +999,11 @@ export interface AgentHeartbeat {
   rebootRequired?: boolean;
   /** Pacotes que pediram o reboot (Ubuntu: /var/run/reboot-required.pkgs). */
   rebootRequiredPkgs?: string[];
-  /** IP "primário" usado pra sair pra internet (`ip route get 1.1.1.1`). */
+  /** IP "primário" da interface local (`ip route get 1.1.1.1`) — pode ser privado. */
   primaryIp?: string | null;
+  /** IP público v4/v6 detectado via echo no backend (curl -4/-6). */
+  publicIp4?: string | null;
+  publicIp6?: string | null;
 }
 
 // ── Package updates ───────────────────────────────────────────────────────
@@ -1274,7 +1290,6 @@ export interface AgentInfoDTO {
 export type AgentToolName =
   | 'ping'
   | 'list_processes'
-  | 'tail_log'
   | 'plesk_login'
   | 'package_updates_refresh'
   | 'package_apply_updates'
@@ -1400,7 +1415,10 @@ export interface PlanDTO {
   name: string;
   maxServers: number | null;
   features: string[];
+  /** Preço mensal em BRL (centavos) — cobrado via AbacatePay. */
   monthlyPriceCents: number;
+  /** Preço mensal em USD (centavos) — cobrado via Stripe; null se não configurado. */
+  usdPriceCents: number | null;
   publiclyListed: boolean;
 }
 
@@ -1448,6 +1466,8 @@ export interface BillingMeResponse {
     available: boolean;
     days: number;
   };
+  /** Moeda de cobrança resolvida (país via IP + override + gateway ativo). */
+  currency: 'BRL' | 'USD';
 }
 
 export interface StartTrialResponse {
@@ -1625,7 +1645,10 @@ export interface AdminPlanDTO {
   name: string;
   maxServers: number | null;
   features: string[];
+  /** Preço mensal em BRL (centavos) — AbacatePay. */
   monthlyPriceCents: number;
+  /** Preço mensal em USD (centavos) — Stripe; null se não configurado. */
+  usdPriceCents: number | null;
   publiclyListed: boolean;
   active: boolean;
   createdAt: string;
@@ -1650,6 +1673,8 @@ export interface AdminPlanCreateInput {
   maxServers: number | null;
   features: string[];
   monthlyPriceCents: number;
+  /** Preço USD (centavos) — cria PlanPrice USD pro Stripe. 0/omitido = sem USD. */
+  usdPriceCents?: number;
   publiclyListed?: boolean;
   active?: boolean;
 }
@@ -1659,39 +1684,75 @@ export interface AdminPlanUpdateInput {
   maxServers?: number | null;
   features?: string[];
   monthlyPriceCents?: number;
+  /** Preço USD (centavos). 0 = remove o preço USD. */
+  usdPriceCents?: number;
   publiclyListed?: boolean;
   active?: boolean;
   abacateProductId?: string | null;
 }
 
+// ─── Admin: cancelar assinatura ──────────────────────────────────────
+export interface AdminCancelPlanInput {
+  /** immediate = volta pro Free agora; period_end = até o fim do período pago. */
+  mode: 'immediate' | 'period_end';
+}
+
+export interface AdminCancelPlanResponse {
+  ok: true;
+  mode: 'immediate' | 'period_end';
+  /** Quantas faturas em aberto foram anuladas. */
+  voidedInvoices: number;
+  /** ISO do fim do período (só no modo period_end); null no immediate. */
+  effectiveUntil: string | null;
+}
+
 // ─── Billing settings (admin) ────────────────────────────────────────
+export type BillingProvider = 'abacatepay' | 'stripe';
+
 /**
- * Configuração do gateway AbacatePay. Singleton — só o admin (dono do
- * sCenter) edita. `apiKey` e `webhookSecret` chegam mascarados pra UI
- * (`***`); o backend rejeita PUT que tente sobrescrever com `***`.
+ * Configuração de UM gateway de pagamento. `apiKey`/`publishableKey`/
+ * `webhookSecret` chegam mascarados pra UI (`***`); o backend rejeita PUT
+ * que tente sobrescrever com `***`.
  */
 export interface BillingSettingsDTO {
-  provider: 'abacatepay';
+  provider: BillingProvider;
   apiKey: string | null; // mascarado quando vem do GET
   apiKeySet: boolean;
+  /** Stripe: chave publicável (pk_...). null/ausente no AbacatePay. */
+  publishableKey: string | null;
+  publishableKeySet: boolean;
   webhookSecret: string | null; // mascarado quando vem do GET
   webhookSecretSet: boolean;
   webhookId: string | null;
   environment: 'dev' | 'live';
   active: boolean;
-  webhookEndpointUrl: string; // URL pública pra registrar no dashboard do AbacatePay
-  trialEnabled: boolean; // oferta de trial Pro pós-signup ligada/desligada
-  trialDays: number; // duração do trial em dias
+  webhookEndpointUrl: string; // URL pública pra registrar no dashboard do gateway
   updatedAt: string | null;
   updatedBy: string | null;
 }
 
+/**
+ * Resposta de `GET /api/admin/billing-settings` — todos os gateways +
+ * configs globais de trial.
+ */
+export interface BillingSettingsResponse {
+  gateways: BillingSettingsDTO[];
+  trialEnabled: boolean; // oferta de trial Pro pós-signup ligada/desligada
+  trialDays: number; // duração do trial em dias
+}
+
 export interface BillingSettingsUpdateInput {
+  provider: BillingProvider;
   apiKey?: string | null;
+  publishableKey?: string | null;
   webhookSecret?: string | null;
   webhookId?: string | null;
   environment?: 'dev' | 'live';
   active?: boolean;
+}
+
+/** PUT `/api/admin/billing-settings/trial` — configs globais de trial. */
+export interface BillingTrialUpdateInput {
   trialEnabled?: boolean;
   trialDays?: number;
 }
@@ -1714,6 +1775,8 @@ export interface CheckoutSubscriptionInput {
   methods?: ('PIX' | 'CARD')[];
   /** URL absoluta pra onde redirecionar após sucesso. */
   returnUrl?: string;
+  /** Moeda do checkout. BRL → AbacatePay; USD → Stripe. Default BRL. */
+  currency?: 'BRL' | 'USD';
 }
 
 // ─── Billing events log (admin) ──────────────────────────────────────
@@ -1775,8 +1838,85 @@ export type BillingEventDetail =
       responseBody: unknown;
     };
 
+// ── Invoices / Faturas ──────────────────────────────────────────────
+export type InvoiceStatus = 'draft' | 'open' | 'paid' | 'void' | 'uncollectible';
+
+/** Fatura no histórico do usuário (ou no admin, com workspace/usuário). */
+export interface InvoiceDTO {
+  publicId: string;
+  /** Número humano de 8 dígitos (fallback p/ publicId em faturas antigas sem número). */
+  number: string;
+  status: InvoiceStatus;
+  amountCents: number;
+  currency: string;
+  description: string | null;
+  periodStart: string;
+  periodEnd: string;
+  dueDate: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  planName: string | null;
+  /** Só presente nas respostas admin. */
+  workspaceName?: string | null;
+  workspaceId?: number;
+  userEmail?: string | null;
+}
+
+export interface InvoiceListResponse {
+  invoices: InvoiceDTO[];
+  total: number;
+}
+
+/** Filtro/paginação da listagem admin de faturas. */
+export interface AdminInvoicesQuery {
+  status?: InvoiceStatus;
+  workspaceId?: number;
+  limit?: number;
+  offset?: number;
+}
+
+/** Dashboard financeiro do admin (`/api/admin/billing/dashboard`). */
+/** Estatísticas globais do sistema (admin overview). Tudo agregado, read-only. */
+export interface AdminStatsDTO {
+  users: { total: number; admins: number; new7d: number };
+  workspaces: { total: number };
+  servers: { total: number; online: number; offline: number; new7d: number };
+  /** Distribuição por plano (workspaces + servidores). */
+  byPlan: { code: string; name: string; workspaces: number; servers: number }[];
+  /** Clientes (dono do workspace) ordenados por nº de servidores (top N). */
+  topCustomers: { name: string; email: string; plan: string; servers: number }[];
+  security: { cveOpen: number; cveCritical: number; cveKev: number };
+  alerts: { open: number; critical: number };
+  collection: { heartbeat24h: number; lastCollectedAt: string | null };
+  activity: { last24h: number };
+  subscriptions: { active: number; trialing: number };
+  /** Momento da consulta (ISO). */
+  generatedAt: string;
+}
+
+export interface AdminFinanceDashboard {
+  /** Receita recorrente mensal estimada (soma dos planos das subs ativas). */
+  mrrCents: number;
+  /** Soma de todas as faturas pagas (lifetime). */
+  totalRevenueCents: number;
+  /** Receita de faturas pagas no mês corrente. */
+  monthRevenueCents: number;
+  subscriptions: {
+    active: number;
+    trialing: number;
+    pastDue: number;
+    canceled: number;
+  };
+  /** Contagem de workspaces por código de plano (ativos). */
+  planBreakdown: { code: string; name: string; count: number; mrrCents: number }[];
+  /** Série de receita paga por mês (YYYY-MM), últimos 12 meses. */
+  revenueByMonth: { month: string; cents: number }[];
+  /** Faturas pagas mais recentes. */
+  recentInvoices: InvoiceDTO[];
+}
+
 export interface CveIngestLogDTO {
-  source: 'nvd' | 'cisa-kev' | string;
+  source: 'nvd' | 'cisa-kev' | 'cve-now' | string;
   startedAt: string;
   finishedAt: string | null;
   ok: boolean;
@@ -1839,4 +1979,175 @@ export interface SecurityFindingsSummary {
     low: number;
     unknown: number;
   };
+}
+
+// ─── Suporte / Tickets ───────────────────────────────────────────────
+
+export type TicketStatus = 'open' | 'pending' | 'answered' | 'resolved' | 'closed';
+export type TicketPriority = 'low' | 'normal' | 'high' | 'urgent';
+export type TicketCategory = 'technical' | 'billing' | 'question' | 'other';
+
+export interface TicketAttachmentDTO {
+  /** publicId do anexo — usado pra montar a URL de download. */
+  id: string;
+  filename: string;
+  contentType: string;
+  size: number;
+  createdAt: string;
+}
+
+export interface TicketMessageDTO {
+  /** publicId da mensagem. */
+  id: string;
+  authorRole: 'user' | 'staff';
+  /** Nome de quem escreveu — null se o autor foi deletado. */
+  authorName: string | null;
+  body: string;
+  /** Nota interna do staff. No lado do usuário esse campo nunca vem true. */
+  isInternal: boolean;
+  createdAt: string;
+  attachments: TicketAttachmentDTO[];
+}
+
+export interface TicketDTO {
+  /** publicId do ticket (usado em URLs e chamadas). */
+  id: string;
+  /** Número humano de 8 dígitos pro cliente referenciar. */
+  number: string | null;
+  subject: string;
+  category: TicketCategory;
+  priority: TicketPriority;
+  status: TicketStatus;
+  /** publicId do servidor vinculado (opcional). */
+  serverId: string | null;
+  serverLabel: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastReplyAt: string;
+  messageCount: number;
+  /** Presente só na resposta de detalhe (GET /:id). */
+  messages?: TicketMessageDTO[];
+}
+
+export interface CreateTicketInput {
+  subject: string;
+  body: string;
+  category?: TicketCategory;
+  priority?: TicketPriority;
+  /** publicId do servidor relacionado (opcional). */
+  serverId?: string | null;
+}
+
+export interface ReplyTicketInput {
+  body: string;
+  /** Só o staff/admin pode marcar uma resposta como nota interna. */
+  isInternal?: boolean;
+}
+
+/** Patch de status/prioridade — só admin. */
+export interface AdminTicketUpdateInput {
+  status?: TicketStatus;
+  priority?: TicketPriority;
+}
+
+/** Ticket enriquecido com dados do cliente — visão do admin. */
+export interface AdminTicketDTO extends TicketDTO {
+  creatorName: string;
+  creatorEmail: string;
+  workspaceId: number;
+  workspaceName: string | null;
+}
+
+export interface AdminTicketsQuery {
+  status?: TicketStatus | 'all';
+  priority?: TicketPriority;
+  limit?: number;
+}
+
+export interface TicketStatusCounts {
+  open: number;
+  pending: number;
+  answered: number;
+  resolved: number;
+  closed: number;
+  all: number;
+}
+
+export interface AdminTicketsResponse {
+  tickets: AdminTicketDTO[];
+  counts: TicketStatusCounts;
+}
+
+// ─── Roadmap público ─────────────────────────────────────────────────
+
+/**
+ * Estágios de um item do roadmap. `pending`/`declined` não aparecem no board
+ * público — `pending` espera moderação do admin; `declined` foi recusado.
+ */
+export type RoadmapStatus =
+  | 'pending'
+  | 'analyzing'
+  | 'planned'
+  | 'in_progress'
+  | 'done'
+  | 'declined';
+
+/** Colunas visíveis no board público, na ordem em que aparecem. */
+export const ROADMAP_BOARD_STATUSES: RoadmapStatus[] = [
+  'analyzing',
+  'planned',
+  'in_progress',
+  'done',
+];
+
+/** Título/descrição de um item num idioma específico (gerado por IA). */
+export interface RoadmapTranslation {
+  title: string;
+  description: string | null;
+}
+
+export interface RoadmapItemDTO {
+  /** publicId do item (usado em URLs e chamadas). */
+  id: string;
+  /** Texto original (idioma do autor) — usado como fallback de exibição. */
+  title: string;
+  description: string | null;
+  status: RoadmapStatus;
+  /** Total de votos no item. */
+  voteCount: number;
+  /** Se o usuário autenticado já votou neste item. */
+  votedByMe: boolean;
+  /** Nota/resposta oficial do admin exibida no card. */
+  adminNote: string | null;
+  /** Primeiro nome de quem sugeriu — só vem em contexto admin (moderação). */
+  authorName: string | null;
+  /** Idioma em que o autor escreveu (pt-BR|en|es). */
+  sourceLocale: string | null;
+  /** Traduções por idioma. O front resolve `translations[locale] ?? original`. */
+  translations: Record<string, RoadmapTranslation>;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateRoadmapItemInput {
+  title: string;
+  description?: string;
+  /** Idioma da interface de quem está sugerindo (vira `sourceLocale`). */
+  sourceLocale?: string;
+}
+
+/** O que a IA habilita no roadmap — o front decide quais botões mostrar. */
+export interface RoadmapCapabilitiesDTO {
+  /** Botão "Gerar descrição com IA" (toggle do admin + IA ativa). */
+  aiDescribe: boolean;
+  /** Botão "Traduzir com IA" do admin (IA ativa). */
+  aiTranslate: boolean;
+}
+
+/** Patch de um item — só admin (aprovar, mover de coluna, editar, nota). */
+export interface AdminRoadmapUpdateInput {
+  title?: string;
+  description?: string | null;
+  status?: RoadmapStatus;
+  adminNote?: string | null;
 }

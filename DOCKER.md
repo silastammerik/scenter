@@ -45,6 +45,20 @@ Postgres/Redis em container (ou managed) entra numa fase futura.
 - `docker compose` (plugin v2)
 - `apps/backend/.env` preenchido (já existe)
 
+> **⚠️ `JWT_SECRET` é obrigatório.** O backend agora **falha no boot** se
+> `JWT_SECRET` estiver vazio (segurança: chave vazia = qualquer um forja
+> login). Se a sua VM ainda roda sem, gere antes de deployar:
+>
+> ```bash
+> # gera e injeta no .env (apenas na 1ª vez)
+> openssl rand -hex 32
+> ```
+>
+> edite `apps/backend/.env` e preencha `JWT_SECRET=<o valor gerado>`.
+> Trocar o secret invalida as sessões ativas (todos logam de novo) — esperado
+> quando ele era vazio. No **self-hosted** (`docker-compose.selfhosted.yml`)
+> isso é automático: o compose gera e persiste o secret no volume de dados.
+
 ## Override de `DATABASE_URL` para container
 
 O `.env` do backend atual aponta pra `localhost:5432` (Postgres no host). Dentro

@@ -1,5 +1,6 @@
 import type {
   ActivityDTO,
+  AdminStatsDTO,
   AIChatInput,
   AIChatReply,
   AlertDTO,
@@ -46,18 +47,25 @@ import type {
   SecurityFindingsSummary,
   AdminUsersQuery,
   AdminUsersResponse,
+  AdminCancelPlanInput,
+  AdminCancelPlanResponse,
   AdminUserUpdateInput,
   AdminPlansResponse,
   AdminPlanDTO,
   AdminPlanCreateInput,
   AdminPlanUpdateInput,
-  BillingSettingsDTO,
+  BillingSettingsResponse,
   BillingSettingsUpdateInput,
+  BillingTrialUpdateInput,
+  BillingProvider,
   BillingEventsResponse,
   BillingEventDetail,
   CheckoutSubscriptionInput,
   CheckoutSubscriptionResponse,
   StartTrialResponse,
+  InvoiceListResponse,
+  AdminFinanceDashboard,
+  AdminInvoicesQuery,
   EmailLogDTO,
   EmailLogsQuery,
   EntitlementsDTO,
@@ -79,6 +87,17 @@ import type {
   SystemSettingsUpdateInput,
   UserDTO,
   UserPreferences,
+  TicketDTO,
+  TicketAttachmentDTO,
+  CreateTicketInput,
+  ReplyTicketInput,
+  AdminTicketsResponse,
+  AdminTicketDTO,
+  AdminTicketUpdateInput,
+  RoadmapItemDTO,
+  CreateRoadmapItemInput,
+  AdminRoadmapUpdateInput,
+  RoadmapCapabilitiesDTO,
 } from '@repo/types';
 import { clearAuth, getStoredToken } from '@/lib/auth';
 import i18n from '@/i18n';
@@ -101,21 +120,32 @@ export interface ApiKeyDTO {
 const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 
 /**
- * Builds the public URL the user should curl on their server. Resolution
- * order:
+ * Base URL where /agent/install.sh lives. Resolution order:
  *   1) VITE_API_URL (production builds bake this in)
  *   2) If we're on any *.scenter.cloud (or the apex) host, force the install
  *      URL to api.scenter.cloud — that subdomain is where /agent lives
  *      regardless of which front host (app., or apex) the user came from
- *   3) Fallback: current origin (works in local dev via Vite proxy /agent)
+ *   3) Fallback: current origin (local dev via Vite proxy /agent, and
+ *      self-hosted — where the reverse proxy serves /agent on the same
+ *      domain, so the origin IS the API).
  */
-export function agentInstallCommand(agentToken: string): string {
+function resolveAgentBase(): string {
   let base = BASE;
   if (!base && typeof location !== 'undefined') {
     const onScenterCloud = /^(?:[a-z0-9-]+\.)?scenter\.cloud$/i.test(location.hostname);
     base = onScenterCloud ? 'https://api.scenter.cloud' : location.origin;
   }
-  return `curl -fsSL "${base}/agent/install.sh?token=${agentToken}" | sudo bash`;
+  return base;
+}
+
+/** Builds the public URL the user should curl on their server (token flow). */
+export function agentInstallCommand(agentToken: string): string {
+  return `curl -fsSL "${resolveAgentBase()}/agent/install.sh?token=${agentToken}" | sudo bash`;
+}
+
+/** Install command for the landing hero (no token — device-code flow). */
+export function heroInstallCommand(): string {
+  return `curl -fsSL ${resolveAgentBase()}/agent/install.sh | sudo bash`;
 }
 
 // Listeners get notified on 401 so the AuthProvider can react (clear state +
@@ -174,6 +204,71 @@ async function doFetch(path: string, init?: RequestInit): Promise<Response> {
       ...(init?.headers ?? {}),
     },
   });
+}
+
+/**
+ * Baixa um arquivo binário (ex.: PDF de fatura) respeitando auth por
+ * cookie/Bearer. Faz 1 retry com refresh em 401. Dispara o download via
+ * <a download> a partir de um object URL temporário.
+ */
+async function downloadFile(path: string, filename: string): Promise<void> {
+  let res = await doFetch(path);
+  if (res.status === 401 && (await tryRefresh())) {
+    res = await doFetch(path);
+  }
+  if (!res.ok) throw new Error(`download falhou (HTTP ${res.status})`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+/**
+ * Faz upload multipart de um arquivo. Diferente de `request`, NÃO seta
+ * Content-Type — o browser injeta o boundary do FormData sozinho. Faz 1
+ * retry com refresh em 401, igual às demais chamadas.
+ */
+async function uploadFile<T>(path: string, file: File, fieldName = 'file'): Promise<T> {
+  const build = () => {
+    const fd = new FormData();
+    fd.append(fieldName, file);
+    const token = getStoredToken();
+    return fetch(`${BASE}${path}`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        'Accept-Language': i18n.language || 'pt-BR',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      body: fd,
+    });
+  };
+  let res = await build();
+  if (res.status === 401 && (await tryRefresh())) {
+    res = await build();
+  }
+  if (!res.ok) {
+    let detail: unknown = null;
+    try {
+      detail = await res.json();
+    } catch {
+      // ignore
+    }
+    const msg =
+      detail && typeof detail === 'object' && 'error' in detail && typeof detail.error === 'string'
+        ? detail.error
+        : `upload falhou (HTTP ${res.status})`;
+    const err = new Error(msg) as Error & { status: number; details: unknown };
+    err.status = res.status;
+    err.details = detail;
+    throw err;
+  }
+  return (await res.json()) as T;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -531,6 +626,12 @@ export const api = {
 
   // Billing
   billingPlans: () => request<PlanDTO[]>('/api/billing/plans'),
+  billingGateways: () => request<{ currencies: ('BRL' | 'USD')[] }>('/api/billing/gateways'),
+  billingSetCurrency: (currency: 'BRL' | 'USD') =>
+    request<{ ok: true; currency: 'BRL' | 'USD' }>('/api/billing/currency', {
+      method: 'POST',
+      body: JSON.stringify({ currency }),
+    }),
   billingAddons: () => request<AddonDTO[]>('/api/billing/addons'),
   billingMe: () => request<BillingMeResponse>('/api/billing/me'),
   billingCheckoutSubscription: (input: CheckoutSubscriptionInput) =>
@@ -542,17 +643,26 @@ export const api = {
     request<{ ok: true }>('/api/billing/checkout/cancel', { method: 'POST' }),
   billingStartTrial: () =>
     request<StartTrialResponse>('/api/billing/trial/start', { method: 'POST' }),
+  billingInvoices: () => request<InvoiceListResponse>('/api/billing/invoices'),
+  billingInvoicePdf: (publicId: string) =>
+    downloadFile(`/api/billing/invoices/${encodeURIComponent(publicId)}/pdf`, `fatura-${publicId}.pdf`),
 
-  // Admin · Billing (AbacatePay)
-  adminGetBilling: () => request<BillingSettingsDTO>('/api/admin/billing-settings'),
+  // Admin · Billing (AbacatePay + Stripe)
+  adminGetBilling: () => request<BillingSettingsResponse>('/api/admin/billing-settings'),
   adminUpdateBilling: (patch: BillingSettingsUpdateInput) =>
-    request<BillingSettingsDTO>('/api/admin/billing-settings', {
+    request<BillingSettingsResponse>('/api/admin/billing-settings', {
       method: 'PUT',
       body: JSON.stringify(patch),
     }),
-  adminRegisterBillingWebhook: () =>
-    request<BillingSettingsDTO>('/api/admin/billing-settings/register-webhook', {
+  adminUpdateBillingTrial: (input: BillingTrialUpdateInput) =>
+    request<BillingSettingsResponse>('/api/admin/billing-settings/trial', {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    }),
+  adminRegisterBillingWebhook: (provider: BillingProvider) =>
+    request<BillingSettingsResponse>('/api/admin/billing-settings/register-webhook', {
       method: 'POST',
+      body: JSON.stringify({ provider }),
     }),
   adminListBillingEvents: (opts: { type?: 'webhook' | 'outgoing'; status?: 'ok' | 'error'; limit?: number } = {}) => {
     const q = new URLSearchParams();
@@ -564,6 +674,24 @@ export const api = {
   },
   adminGetBillingEvent: (publicId: string) =>
     request<BillingEventDetail>(`/api/admin/billing-events/${publicId}`),
+
+  // Admin · Financeiro (dashboard + faturas)
+  adminFinanceDashboard: () =>
+    request<AdminFinanceDashboard>('/api/admin/billing/dashboard'),
+  adminInvoices: (q: AdminInvoicesQuery = {}) => {
+    const p = new URLSearchParams();
+    if (q.status) p.set('status', q.status);
+    if (q.workspaceId != null) p.set('workspaceId', String(q.workspaceId));
+    if (q.limit != null) p.set('limit', String(q.limit));
+    if (q.offset != null) p.set('offset', String(q.offset));
+    const qs = p.toString();
+    return request<InvoiceListResponse>(`/api/admin/billing/invoices${qs ? `?${qs}` : ''}`);
+  },
+  adminInvoicePdf: (publicId: string) =>
+    downloadFile(
+      `/api/admin/billing/invoices/${encodeURIComponent(publicId)}/pdf`,
+      `fatura-${publicId}.pdf`,
+    ),
 
   // Admin · CVE feeds (NVD + CISA KEV)
   adminGetCve: () =>
@@ -617,6 +745,11 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ planCode }),
     }),
+  adminCancelUserPlan: (id: number, mode: AdminCancelPlanInput['mode']) =>
+    request<AdminCancelPlanResponse>(`/api/admin/users/${id}/plan/cancel`, {
+      method: 'POST',
+      body: JSON.stringify({ mode }),
+    }),
 
   // Admin · Plans
   adminListPlans: () => request<AdminPlansResponse>('/api/admin/plans'),
@@ -657,6 +790,7 @@ export const api = {
 
   // Admin: AI
   // Admin: System settings (retenção de atividades, etc)
+  getAdminStats: () => request<AdminStatsDTO>('/api/admin/stats'),
   getSystemSettings: () => request<SystemSettingsDTO>('/api/admin/system'),
   updateSystemSettings: (patch: SystemSettingsUpdateInput) =>
     request<SystemSettingsDTO>('/api/admin/system', {
@@ -720,6 +854,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(input ?? {}),
     }),
+  createObjectStorageBucket: (bucket: string) =>
+    request<{ ok: boolean; created: boolean; error?: string }>(
+      '/api/admin/object-storage/bucket',
+      { method: 'POST', body: JSON.stringify({ bucket }) },
+    ),
 
   // Admin: Proxy outbound (webshare etc.)
   getProxySettings: () => request<ProxySettingsDTO>('/api/admin/proxy'),
@@ -928,6 +1067,74 @@ export const api = {
       }
     }
   },
+
+  // ── Tickets de suporte (usuário) ───────────────────────────────────
+  listTickets: () => request<TicketDTO[]>('/api/tickets'),
+  getTicket: (id: string) => request<TicketDTO>(`/api/tickets/${id}`),
+  createTicket: (input: CreateTicketInput) =>
+    request<TicketDTO>('/api/tickets', { method: 'POST', body: JSON.stringify(input) }),
+  replyTicket: (id: string, input: ReplyTicketInput) =>
+    request<TicketDTO>(`/api/tickets/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  uploadTicketAttachment: (id: string, file: File) =>
+    uploadFile<TicketAttachmentDTO>(`/api/tickets/${id}/attachments`, file),
+  /** URL de um anexo (redirect 302 → URL assinada). `inline` rende preview
+   * no navegador; sem ele, força download. */
+  ticketAttachmentUrl: (id: string, attachmentId: string, opts: { inline?: boolean } = {}) =>
+    `${BASE}/api/tickets/${id}/attachments/${attachmentId}${opts.inline ? '?disposition=inline' : ''}`,
+
+  // ── Tickets de suporte (admin/staff) ───────────────────────────────
+  adminListTickets: (opts: { status?: string; priority?: string } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.status) q.set('status', opts.status);
+    if (opts.priority) q.set('priority', opts.priority);
+    const qs = q.toString();
+    return request<AdminTicketsResponse>(`/api/admin/tickets${qs ? `?${qs}` : ''}`);
+  },
+  adminGetTicket: (id: string) => request<AdminTicketDTO>(`/api/admin/tickets/${id}`),
+  adminReplyTicket: (id: string, input: ReplyTicketInput) =>
+    request<AdminTicketDTO>(`/api/admin/tickets/${id}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(input),
+    }),
+  adminUpdateTicket: (id: string, input: AdminTicketUpdateInput) =>
+    request<AdminTicketDTO>(`/api/admin/tickets/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
+  adminTicketAttachmentUrl: (id: string, attachmentId: string, opts: { inline?: boolean } = {}) =>
+    `${BASE}/api/admin/tickets/${id}/attachments/${attachmentId}${opts.inline ? '?disposition=inline' : ''}`,
+
+  // ── Roadmap público (usuário) ───────────────────────────────────────
+  listRoadmap: () => request<RoadmapItemDTO[]>('/api/roadmap'),
+  getRoadmapCapabilities: () => request<RoadmapCapabilitiesDTO>('/api/roadmap/capabilities'),
+  /** Gera uma descrição a partir do título via IA (409 se toggle off / IA off). */
+  describeRoadmap: (title: string, locale: string) =>
+    request<{ description: string }>('/api/roadmap/describe', {
+      method: 'POST',
+      body: JSON.stringify({ title, locale }),
+    }),
+  createRoadmapItem: (input: CreateRoadmapItemInput) =>
+    request<RoadmapItemDTO>('/api/roadmap', { method: 'POST', body: JSON.stringify(input) }),
+  voteRoadmapItem: (id: string) =>
+    request<RoadmapItemDTO>(`/api/roadmap/${id}/vote`, { method: 'POST' }),
+  unvoteRoadmapItem: (id: string) =>
+    request<RoadmapItemDTO>(`/api/roadmap/${id}/vote`, { method: 'DELETE' }),
+
+  // ── Roadmap público (admin/moderação) ───────────────────────────────
+  listRoadmapPending: () => request<RoadmapItemDTO[]>('/api/roadmap/pending'),
+  updateRoadmapItem: (id: string, input: AdminRoadmapUpdateInput) =>
+    request<RoadmapItemDTO>(`/api/roadmap/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(input),
+    }),
+  /** (Re)gera as traduções por IA. Lança 409 se a IA não estiver configurada. */
+  translateRoadmapItem: (id: string) =>
+    request<RoadmapItemDTO>(`/api/roadmap/${id}/translate`, { method: 'POST' }),
+  deleteRoadmapItem: (id: string) =>
+    request<void>(`/api/roadmap/${id}`, { method: 'DELETE' }),
 };
 
 export type AIChatStreamEvent =

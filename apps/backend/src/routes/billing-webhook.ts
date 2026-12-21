@@ -1,94 +1,44 @@
 /**
- * Webhook receiver do AbacatePay.
+ * Receiver genérico de webhooks de gateways de pagamento.
  *
- * Esta rota NÃO usa `requireAuth` — autenticação é via HMAC do header
- * `x-abacate-signature` (verificado contra `BillingSettings.webhookSecret`).
+ * Esta rota NÃO usa `requireAuth` — a autenticação é responsabilidade de
+ * cada adapter (HMAC/query-secret no AbacatePay; assinatura Stripe). O
+ * receiver só lê o body raw, monta o `WebhookRequest` e delega pro
+ * `handleWebhook` do gateway, repassando status/body de volta.
  *
- * Crítico: o body precisa ser lido como string raw pra computar o HMAC
- * — montamos com `express.raw()` no app.ts antes da JSON middleware.
+ * Crítico: o body precisa chegar como string raw (Buffer) pra cálculo de
+ * assinatura — a rota é montada com `express.raw()` no index.ts antes do
+ * `express.json()` global.
  *
- * Resposta:
- *   • 200 sempre que conseguimos parsear + processar (mesmo eventos
- *     desconhecidos viram 200 com noop) — evita retry agressivo.
- *   • 401 quando a assinatura falha.
- *   • 503 quando o billing está inativo (gateway desligado pelo admin).
+ * Rotas:
+ *   POST /api/billing/webhook         → AbacatePay (retrocompat)
+ *   POST /api/billing/webhook/stripe  → Stripe
  */
 
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import { prisma } from '@/lib/prisma';
-import {
-  getWebhookSecret,
-} from '@/lib/abacatepay/client';
-import {
-  processEvent,
-  recordEvent,
-  verifySignature,
-} from '@/lib/abacatepay/webhook';
-import type { AbacateWebhookEvent } from '@/lib/abacatepay/types';
+import { getGateway } from '@/lib/gateways/registry';
+import type { GatewayProvider, WebhookRequest } from '@/lib/gateways/types';
 
 const router = Router();
 
-router.post('/', async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    // O body vem como Buffer porque a rota é montada com express.raw().
-    const rawBuf = req.body as Buffer | undefined;
-    const rawBody = rawBuf?.toString('utf8') ?? '';
-
-    const secret = await getWebhookSecret();
-    if (!secret) {
-      // Gateway off — devolve 503 pra o AbacatePay tentar de novo depois.
-      res.status(503).json({ error: 'billing inactive' });
-      return;
-    }
-
-    const sigHeader =
-      req.header('x-abacate-signature') ??
-      req.header('x-signature') ??
-      req.header('signature') ??
-      '';
-    if (!verifySignature(rawBody, sigHeader, secret)) {
-      res.status(401).json({ error: 'invalid signature' });
-      return;
-    }
-
-    let ev: AbacateWebhookEvent;
+function makeHandler(provider: GatewayProvider) {
+  return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     try {
-      ev = JSON.parse(rawBody) as AbacateWebhookEvent;
-    } catch {
-      res.status(400).json({ error: 'invalid json' });
-      return;
-    }
-    if (!ev || typeof ev.id !== 'string' || typeof ev.event !== 'string') {
-      res.status(400).json({ error: 'missing id/event' });
-      return;
-    }
-
-    const { isNew, rowId } = await recordEvent(ev, rawBody);
-    if (!isNew) {
-      // Retry — já processamos. Devolve 200 silenciosamente.
-      res.json({ ok: true, idempotent: true });
-      return;
-    }
-
-    try {
-      const msg = await processEvent(ev);
-      await prisma.billingWebhookEvent.update({
-        where: { id: rowId },
-        data: { processedAt: new Date(), error: msg.startsWith('noop') ? msg : null },
-      });
-      res.json({ ok: true, result: msg });
+      const rawBuf = req.body as Buffer | undefined;
+      const wreq: WebhookRequest = {
+        rawBody: rawBuf?.toString('utf8') ?? '',
+        headers: req.headers,
+        query: req.query as Record<string, unknown>,
+      };
+      const result = await getGateway(provider).handleWebhook(wreq);
+      res.status(result.status).json(result.body);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      await prisma.billingWebhookEvent.update({
-        where: { id: rowId },
-        data: { processedAt: new Date(), error: msg },
-      });
-      // Devolve 500 pra o gateway tentar de novo.
-      res.status(500).json({ error: 'processing failed', detail: msg });
+      next(err);
     }
-  } catch (err) {
-    next(err);
-  }
-});
+  };
+}
+
+router.post('/', makeHandler('abacatepay'));
+router.post('/stripe', makeHandler('stripe'));
 
 export default router;

@@ -311,4 +311,41 @@ export const I = {
       }
     />
   ),
+  Map: (p: IconCmpProps) => (
+    <Icon
+      {...p}
+      d={
+        <>
+          <path d="M9 5 4 7v12l5-2 6 2 5-2V5l-5 2-6-2Z" />
+          <path d="M9 5v12" />
+          <path d="M15 7v12" />
+        </>
+      }
+    />
+  ),
+  ChevronU: (p: IconCmpProps) => <Icon {...p} d="m6 15 6-6 6 6" />,
+  Pencil: (p: IconCmpProps) => (
+    <Icon
+      {...p}
+      d={
+        <>
+          <path d="m4 20 1-4L16.5 4.5a2.12 2.12 0 0 1 3 3L8 19l-4 1Z" />
+          <path d="m13.5 6.5 4 4" />
+        </>
+      }
+    />
+  ),
+  Trash: (p: IconCmpProps) => (
+    <Icon
+      {...p}
+      d={
+        <>
+          <path d="M4 7h16" />
+          <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+          <path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13" />
+          <path d="M10 11v6M14 11v6" />
+        </>
+      }
+    />
+  ),
 };

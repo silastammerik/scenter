@@ -348,9 +348,17 @@ export function ServerDetail({
               <span>
                 {t('header.field_hostname')} <span className="text-zinc-200">{snap?.hostname ?? dto.hostname}</span>
               </span>
-              {snap?.primaryIp && (
+              {/* IP público (v4) — cai pro primaryIp (interface local) só até o
+                  agent detectar o público. IPv6 só aparece se o host tiver. */}
+              {(snap?.publicIp4 || snap?.primaryIp) && (
                 <span>
-                  {t('header.field_ip')} <span className="text-zinc-200">{snap.primaryIp}</span>
+                  {t('header.field_ip')}{' '}
+                  <span className="text-zinc-200">{snap?.publicIp4 || snap?.primaryIp}</span>
+                </span>
+              )}
+              {snap?.publicIp6 && (
+                <span>
+                  {t('header.field_ip6')} <span className="text-zinc-200">{snap.publicIp6}</span>
                 </span>
               )}
               {/* WHM endpoint + user só fazem sentido pra cPanel via API externa.
@@ -489,15 +497,17 @@ export function ServerDetail({
             <Btn variant="outline" size="md" onClick={() => setEditOpen(true)}>
               <I.Settings size={12} /> {t('actions.edit')}
             </Btn>
-            <Btn
-              variant="outline"
-              size="md"
-              disabled={proxyProbing}
-              onClick={() => void handleProxyProbe()}
-              title={t('actions.ping_tooltip')}
-            >
-              <I.Activity size={12} /> {proxyProbing ? t('actions.pinging') : t('actions.ping')}
-            </Btn>
+            {has('monitoring.probes') && (
+              <Btn
+                variant="outline"
+                size="md"
+                disabled={proxyProbing}
+                onClick={() => void handleProxyProbe()}
+                title={t('actions.ping_tooltip')}
+              >
+                <I.Activity size={12} /> {proxyProbing ? t('actions.pinging') : t('actions.ping')}
+              </Btn>
+            )}
             <Btn variant="danger" size="md" onClick={() => setDeleteOpen(true)}>
               <I.X size={12} /> {t('actions.delete')}
             </Btn>

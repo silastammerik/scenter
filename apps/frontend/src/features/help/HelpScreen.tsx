@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { I } from '@/components/icons';
 import { Card } from '@/components/ui';
 import { HELP_CATEGORIES, categoryOfSection, type HelpCategory } from '@/lib/helpRoutes';
+import { HelpTicketsPanel } from '@/features/help/tickets/HelpTicketsPanel';
 
 /**
  * Página de ajuda — documenta tudo que o sCenter faz, organizado em
@@ -1478,6 +1479,8 @@ function HelpIndex() {
           )}
         </div>
       ) : (
+        <>
+        <HelpTicketsPanel />
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {HELP_CATEGORIES.map((cat) => (
             <button
@@ -1508,6 +1511,7 @@ function HelpIndex() {
             </button>
           ))}
         </div>
+        </>
       )}
     </div>
   );

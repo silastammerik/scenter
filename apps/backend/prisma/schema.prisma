@@ -85,6 +85,7 @@ model Workspace {
   serverAddons         ServerAddon[]
   securityFindings     SecurityFinding[]
   invoices             Invoice[]
+  tickets              Ticket[]
 }
 
 // ─── Billing / Plans ─────────────────────────────────────────────────
@@ -122,6 +123,9 @@ model Workspace {
 model Invoice {
   id              Int       @id @default(autoincrement())
   publicId        String    @unique @default(cuid())
+  /** Número humano aleatório de 8 dígitos (ex: "48273915") — pra o cliente
+   *  referenciar a fatura. Único. Nullable só por causa do backfill. */
+  number          String?   @unique
   workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   workspaceId     Int
   subscription    WorkspaceSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
@@ -160,28 +164,35 @@ model Invoice {
 }
 
 /**
- * Configuração do gateway de pagamento AbacatePay. Singleton (id=1) por
- * enquanto — multi-gateway pode vir depois (Stripe etc.).
+ * Configuração dos gateways de pagamento. Uma row por gateway:
+ *   • provider="abacatepay" — BRL/PIX (Bearer apiKey + HMAC webhook).
+ *   • provider="stripe"     — USD/cartão internacional (sk_/pk_ + signing secret).
+ *   • provider="_global"    — row reservada que guarda SÓ as configs de
+ *     trial (campos de gateway ficam null nela). Trial é global, não
+ *     pertence a nenhum gateway.
  *
- *   • `apiKey` — Bearer token da conta sCenter no AbacatePay.
- *   • `webhookSecret` — segredo HMAC usado pra verificar callbacks.
+ *   • `apiKey` — secret key do gateway (Bearer/sk_).
+ *   • `publishableKey` — Stripe: chave publicável (pk_...) exposta ao front.
+ *   • `webhookSecret` — segredo de verificação do webhook (HMAC query-secret
+ *     no AbacatePay; signing secret `whsec_` no Stripe).
  *   • `webhookId` — id do webhook registrado via API (pra unregister).
- *   • `environment` — "live" ou "dev"; controla flag `devMode` em chamadas.
- *   • `active` — quando false, checkout devolve 503 e webhook responde
- *     com 200 OK sem efeitos colaterais (modo manutenção).
+ *   • `environment` — "live" ou "dev".
+ *   • `active` — quando false, checkout daquele gateway devolve 503 e o
+ *     webhook responde 503 sem efeitos (modo manutenção).
  */
 model BillingSettings {
-  id             Int      @id @default(1)
-  provider       String   @default("abacatepay")
+  id             Int      @id @default(autoincrement())
+  provider       String   @unique
   apiKey         String?
+  publishableKey String?
   webhookSecret  String?
   webhookId      String?
   environment    String   @default("dev")
   active         Boolean  @default(false)
   /**
-   * Oferta de trial Pro pós-signup. `trialEnabled=false` (default) =
-   * signup vai direto pro Free e o botão "Iniciar trial" não aparece.
-   * Admin liga em /admin → Billing. `trialDays` = duração do trial.
+   * Oferta de trial Pro pós-signup (só na row provider="_global").
+   * `trialEnabled=false` (default) = signup vai direto pro Free e o botão
+   * "Iniciar trial" não aparece. `trialDays` = duração do trial.
    */
   trialEnabled   Boolean  @default(false)
   trialDays      Int      @default(14)
@@ -262,9 +273,9 @@ model Plan {
   publiclyListed    Boolean  @default(true)
   active            Boolean  @default(true)
   /**
-   * ID do produto correspondente no AbacatePay. Quando definido, o
-   * checkout de assinatura usa esse produto direto; quando nulo, o
-   * worker `syncBillingProducts` cria via API e preenche.
+   * ID do produto correspondente no AbacatePay (cache do preço BRL).
+   * Mantido por retrocompat; preços de outras moedas/gateways ficam em
+   * `PlanPrice`.
    */
   abacateProductId  String?
   createdAt         DateTime @default(now())
@@ -273,6 +284,30 @@ model Plan {
   subscriptions        WorkspaceSubscription[] @relation("WorkspaceSubscriptionPlan")
   pendingSubscriptions WorkspaceSubscription[] @relation("WorkspaceSubscriptionPendingPlan")
   invoices             Invoice[]
+  prices               PlanPrice[]
+}
+
+/**
+ * Preço de um plano em uma moeda específica, com a ref do produto/preço
+ * cacheada no gateway correspondente. Permite cobrar BRL via AbacatePay e
+ * USD via Stripe pelo mesmo plano.
+ *
+ *   • (planId, currency) é único — um preço por moeda por plano.
+ *   • `gatewayPriceId` — id do Price (Stripe) / Product (AbacatePay) na API.
+ */
+model PlanPrice {
+  id             Int      @id @default(autoincrement())
+  plan           Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
+  planId         Int
+  currency       String   // "BRL" | "USD"
+  amountCents    Int
+  gatewayProvider String  // "abacatepay" | "stripe"
+  gatewayPriceId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@unique([planId, currency])
+  @@index([gatewayProvider])
 }
 
 /**
@@ -330,13 +365,28 @@ model WorkspaceSubscription {
   pendingPlanId         Int?
   /** ID da subscription que o gateway acabou de criar mas ainda não confirmou. */
   pendingAbacateSubscriptionId String?
+  /** Idem, no Stripe (checkout USD em curso). */
+  pendingStripeSubscriptionId  String?
   invoices              Invoice[]
   /**
    * Lifetime/founder — ignora trial e expiração de período.
    */
   lifetime              Boolean   @default(false)
   /**
-   * Refs do gateway (preenchidos só na Fase 3).
+   * Qual gateway rege a assinatura vigente ("abacatepay" | "stripe").
+   * Setado na ativação; usado pelo cancelamento pra falar com o gateway
+   * certo.
+   */
+  activeProvider        String?
+  /**
+   * Moeda travada de cobrança ("BRL" | "USD"). Definida no checkout
+   * (país via CF-IPCountry ou override manual) e mantida nas renovações
+   * pra não cobrar em moeda diferente da contratada. null = ainda não
+   * escolhida (resolve por país no próximo checkout).
+   */
+  billingCurrency       String?
+  /**
+   * Refs do gateway.
    */
   stripeCustomerId      String?
   stripeSubscriptionId  String?
@@ -704,7 +754,7 @@ model Cve {
 model CveIngestLog {
   id             Int       @id @default(autoincrement())
   /**
-   * "nvd" | "cisa-kev" — qual feed.
+   * "nvd" | "cisa-kev" | "cve-now" — qual feed.
    */
   source         String
   startedAt      DateTime  @default(now())
@@ -763,6 +813,9 @@ model SystemSettings {
    */
   latestCpanelVersionsJson      String?
   latestCpanelVersionsCheckedAt DateTime?
+
+  /** Liga o botão "Gerar descrição com IA" no formulário de sugestão do roadmap. */
+  roadmapAiDescribe Boolean @default(false)
 
   updatedAt DateTime @updatedAt
   updatedBy String?
@@ -841,9 +894,18 @@ model ObjectStorageSettings {
   accessKey     String?
   secretKey     String? // cleartext no banco; nunca exposto via API
   /**
-   * Bucket "default" pra ofertas de storage incluso (opcional).
+   * Bucket "default" — fallback geral usado quando um bucket específico
+   * por finalidade não está definido (ofertas de storage incluso, etc.).
    */
   defaultBucket String?
+  /**
+   * Bucket dos anexos de chamados de suporte. Fallback → defaultBucket.
+   */
+  ticketsBucket String?
+  /**
+   * Bucket dos backups de servidores (uso futuro). Fallback → defaultBucket.
+   */
+  backupsBucket String?
   /**
    * Path-style URLs (bucket no path em vez de subdomain). Magalu = true.
    */
@@ -930,6 +992,10 @@ model User {
   updatedAt       DateTime  @updatedAt
 
   landingOverridesEdited LandingContentOverride[] @relation("LandingContentUpdater")
+  ticketsCreated         Ticket[]                 @relation("TicketCreator")
+  ticketMessages         TicketMessage[]          @relation("TicketMessageAuthor")
+  roadmapItems           RoadmapItem[]            @relation("RoadmapCreator")
+  roadmapVotes           RoadmapVote[]            @relation("RoadmapVoter")
 
   @@index([workspaceId])
 }
@@ -1014,6 +1080,7 @@ model Server {
   backupDestinations   BackupDestination[]
   securityFindings     SecurityFinding[]
   alertRuleOverrides   ServerAlertRuleConfig[]
+  tickets              Ticket[]
 
   // hostname+port é único POR workspace (dois tenants podem ter
   // o mesmo hostname sem conflito).
@@ -1324,6 +1391,9 @@ model Snapshot {
    * (rota default). Vem do agent via `ip route get 1.1.1.1`.
    */
   primaryIp              String?
+  /** IP público detectado (agente pergunta ao backend via curl -4/-6). */
+  publicIp4              String?
+  publicIp6              String?
 
   backupsJson         String?
   certsJson           String?
@@ -1521,4 +1591,166 @@ model LandingContentOverride {
 
   @@unique([locale, key])
   @@index([locale])
+}
+
+// ─── Suporte / Tickets ───────────────────────────────────────────────
+//
+// Chamados abertos pelos usuários na área de Ajuda. Modelo simples de
+// helpdesk: cada Ticket é uma thread de TicketMessage (ida-e-volta entre
+// o usuário e o staff/admin). Anexos (prints, logs) ficam em
+// TicketAttachment, gravados no object storage configurado no admin.
+//
+// `number` = identificador humano de 8 dígitos (mesmo esquema das
+// faturas) pro cliente referenciar o chamado. URLs continuam por publicId.
+
+/**
+ * Um chamado de suporte. Pertence a um workspace e foi aberto por um User.
+ * Pode (opcionalmente) referenciar um Server pra dar contexto técnico.
+ *
+ * status:
+ *   open      → recém-criado, aguardando 1ª resposta do staff
+ *   pending   → staff respondeu, aguardando o usuário
+ *   answered  → usuário respondeu, aguardando o staff de novo
+ *   resolved  → staff marcou como resolvido (usuário ainda pode reabrir)
+ *   closed    → encerrado definitivamente
+ */
+model Ticket {
+  id          Int       @id @default(autoincrement())
+  publicId    String    @unique @default(cuid())
+  /** Número humano único de 8 dígitos (ex: "48273915") pro cliente referenciar. */
+  number      String?   @unique
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId Int
+  /** Quem abriu o chamado. */
+  creator     User      @relation("TicketCreator", fields: [creatorId], references: [id], onDelete: Cascade)
+  creatorId   Int
+  /** Servidor relacionado (opcional) — SetNull pra não perder o ticket se o servidor sumir. */
+  server      Server?   @relation(fields: [serverId], references: [id], onDelete: SetNull)
+  serverId    Int?
+
+  subject     String
+  /** technical | billing | question | other */
+  category    String    @default("question")
+  /** low | normal | high | urgent */
+  priority    String    @default("normal")
+  /** open | pending | answered | resolved | closed */
+  status      String    @default("open")
+
+  /** Carimba a última mensagem (de qualquer lado) — pra ordenar a lista. */
+  lastReplyAt DateTime  @default(now())
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  messages    TicketMessage[]
+  attachments TicketAttachment[]
+
+  @@index([workspaceId, status])
+  @@index([creatorId])
+  @@index([serverId])
+  @@index([status, lastReplyAt])
+}
+
+/**
+ * Uma mensagem dentro da thread de um Ticket. `authorRole` distingue
+ * usuário de staff (admin). `isInternal=true` = nota interna do staff,
+ * NUNCA exposta ao usuário (só aparece na tela de admin).
+ */
+model TicketMessage {
+  id         Int      @id @default(autoincrement())
+  publicId   String   @unique @default(cuid())
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticketId   Int
+  /** Autor — SetNull preserva a mensagem se o usuário for deletado. */
+  author     User?    @relation("TicketMessageAuthor", fields: [authorId], references: [id], onDelete: SetNull)
+  authorId   Int?
+  /** user | staff — fonte de verdade do lado que escreveu (autor pode sumir). */
+  authorRole String   @default("user")
+  body       String
+  /** Nota interna visível só pro staff. */
+  isInternal Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  attachments TicketAttachment[]
+
+  @@index([ticketId, createdAt])
+}
+
+/**
+ * Anexo (print/arquivo) de um ticket. Gravado no object storage S3-compat
+ * configurado no admin. `storageKey` é a chave no bucket; o download é
+ * servido via URL assinada gerada sob demanda (nunca expomos credenciais).
+ */
+model TicketAttachment {
+  id          Int            @id @default(autoincrement())
+  publicId    String         @unique @default(cuid())
+  ticket      Ticket         @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  ticketId    Int
+  message     TicketMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  messageId   Int?
+  storageKey  String
+  filename    String
+  contentType String
+  size        Int
+  createdAt   DateTime       @default(now())
+
+  @@index([ticketId])
+}
+
+/**
+ * Roadmap público votável. Diferente de quase todo o resto, NÃO é
+ * multi-tenant: o board é único e compartilhado por todos os usuários
+ * logados (de qualquer workspace) — é o roadmap do PRODUTO. Cada usuário
+ * sugere e vota; o admin cura a fila e move os cards entre colunas.
+ *
+ * Ciclo de status:
+ *   pending     → sugerido por um usuário, aguardando moderação (não aparece
+ *                 no board público — só na fila do admin)
+ *   analyzing   → aprovado, "Em análise" (1ª coluna pública, votável)
+ *   planned     → "Planejado" (votável)
+ *   in_progress → "Em desenvolvimento" (votável)
+ *   done        → "Concluído" (exibido, mas não recebe voto novo)
+ *   declined    → recusado na moderação (some do board; mantido pra histórico
+ *                 e pra não re-sugerirem o mesmo)
+ */
+model RoadmapItem {
+  id          Int       @id @default(autoincrement())
+  publicId    String    @unique @default(cuid())
+  title       String
+  description String?
+  /** pending | analyzing | planned | in_progress | done | declined */
+  status      String    @default("pending")
+  /** Resposta/nota oficial do admin exibida no card (ex: "previsto pro Q3"). */
+  adminNote   String?
+  /** Idioma em que o autor escreveu (pt-BR|en|es) — fallback de exibição. */
+  sourceLocale String?
+  /** Traduções geradas por IA na aprovação: JSON `{ locale: { title, description } }`. */
+  translationsJson String?
+  /** Quem sugeriu — SetNull preserva o item se o usuário for removido. */
+  creator     User?     @relation("RoadmapCreator", fields: [creatorId], references: [id], onDelete: SetNull)
+  creatorId   Int?
+  /** Carimba quando o item saiu da moderação pela 1ª vez (virou público). */
+  approvedAt  DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  votes       RoadmapVote[]
+
+  @@index([status])
+}
+
+/**
+ * Voto de um usuário num item do roadmap. `@@unique([itemId, userId])`
+ * garante 1 voto por usuário por item (upvote simples, toggle). Cascade nos
+ * dois lados: some o item ou o usuário, somem os votos.
+ */
+model RoadmapVote {
+  id        Int         @id @default(autoincrement())
+  item      RoadmapItem @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  itemId    Int
+  user      User        @relation("RoadmapVoter", fields: [userId], references: [id], onDelete: Cascade)
+  userId    Int
+  createdAt DateTime    @default(now())
+
+  @@unique([itemId, userId])
+  @@index([userId])
 }

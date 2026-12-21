@@ -11,8 +11,17 @@
  * leve, requer credenciais válidas, e devolve dados úteis pra UX (lista
  * de buckets já existentes).
  */
-import { S3Client, ListBucketsCommand } from '@aws-sdk/client-s3';
+import {
+  S3Client,
+  ListBucketsCommand,
+  PutObjectCommand,
+  GetObjectCommand,
+  CreateBucketCommand,
+  type BucketLocationConstraint,
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { prisma } from '@/lib/prisma';
+import { HttpError } from '@/lib/errors';
 import type { ObjectStorageSettingsDTO, ObjectStorageTestResult } from '@repo/types';
 
 export async function getObjectStorageSettings(): Promise<ObjectStorageSettingsDTO> {
@@ -31,6 +40,8 @@ export async function getObjectStorageSettings(): Promise<ObjectStorageSettingsD
       accessKey: created.accessKey,
       hasSecret: !!created.secretKey,
       defaultBucket: created.defaultBucket,
+      ticketsBucket: created.ticketsBucket,
+      backupsBucket: created.backupsBucket,
       pathStyle: created.pathStyle,
       active: created.active,
       updatedAt: created.updatedAt.toISOString(),
@@ -43,11 +54,16 @@ export async function getObjectStorageSettings(): Promise<ObjectStorageSettingsD
     accessKey: row.accessKey,
     hasSecret: !!row.secretKey,
     defaultBucket: row.defaultBucket,
+    ticketsBucket: row.ticketsBucket,
+    backupsBucket: row.backupsBucket,
     pathStyle: row.pathStyle,
     active: row.active,
     updatedAt: row.updatedAt.toISOString(),
   };
 }
+
+/** Finalidade de uso do storage — define qual bucket é escolhido. */
+export type StoragePurpose = 'tickets' | 'backups';
 
 /**
  * Cliente S3 construído a partir da config gravada OU de overrides
@@ -69,6 +85,175 @@ function buildClient(opts: {
     // Timeout razoável — 8s cobre handshake TLS + listBuckets normal.
     requestHandler: undefined,
   });
+}
+
+/**
+ * Erro de configuração — object storage não configurado/ativo. Vira 503
+ * pro caller (feature indisponível enquanto o admin não configura).
+ */
+export class ObjectStorageNotConfiguredError extends HttpError {
+  constructor(message = 'object storage não configurado') {
+    super(503, message);
+  }
+}
+
+/**
+ * Resolve a config gravada num cliente S3 pronto + bucket da finalidade
+ * pedida. Lança `ObjectStorageNotConfiguredError` quando faltam credenciais
+ * ou bucket. Compartilhado por upload e download (URL assinada).
+ *
+ * Bucket por finalidade: `ticketsBucket`/`backupsBucket` quando definidos,
+ * com fallback pro `defaultBucket`.
+ */
+async function resolveClient(
+  purpose: StoragePurpose,
+): Promise<{ client: S3Client; bucket: string; region: string }> {
+  const stored = await prisma.objectStorageSettings.findUnique({ where: { id: 1 } });
+  if (!stored || !stored.active) {
+    throw new ObjectStorageNotConfiguredError('object storage desativado ou ausente');
+  }
+  const endpoint = stored.endpoint ?? '';
+  const accessKey = stored.accessKey ?? '';
+  const secretKey = stored.secretKey ?? '';
+  const region = stored.region ?? 'auto';
+  const purposeBucket = purpose === 'tickets' ? stored.ticketsBucket : stored.backupsBucket;
+  const bucket = (purposeBucket || stored.defaultBucket) ?? '';
+  if (!endpoint || !accessKey || !secretKey) {
+    throw new ObjectStorageNotConfiguredError('endpoint/credenciais ausentes no object storage');
+  }
+  if (!bucket) {
+    const label = purpose === 'tickets' ? 'de anexos de chamados' : 'de backups';
+    throw new ObjectStorageNotConfiguredError(
+      `nenhum bucket ${label} configurado (defina o bucket no admin de Object Storage)`,
+    );
+  }
+  const client = buildClient({ endpoint, region, accessKey, secretKey, pathStyle: stored.pathStyle });
+  return { client, bucket, region };
+}
+
+/** Detecta "bucket já existe / já é seu" — torna a criação idempotente. */
+function isBucketAlreadyExists(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { name?: string; Code?: string };
+  return (
+    e.name === 'BucketAlreadyOwnedByYou' ||
+    e.name === 'BucketAlreadyExists' ||
+    e.Code === 'BucketAlreadyOwnedByYou' ||
+    e.Code === 'BucketAlreadyExists'
+  );
+}
+
+/**
+ * Cria o bucket. `LocationConstraint` só vai quando a região é "real" —
+ * AWS us-east-1 exige OMITIR a constraint; "auto" (R2/Magalu) idem.
+ */
+async function createBucket(client: S3Client, bucket: string, region: string): Promise<void> {
+  const useConstraint = region && region !== 'auto' && region !== 'us-east-1';
+  await client.send(
+    new CreateBucketCommand({
+      Bucket: bucket,
+      ...(useConstraint
+        ? { CreateBucketConfiguration: { LocationConstraint: region as BucketLocationConstraint } }
+        : {}),
+    }),
+  );
+  // eslint-disable-next-line no-console
+  console.log(`[objectStorage] bucket "${bucket}" criado (region=${region})`);
+}
+
+/**
+ * Cria um bucket sob demanda usando as credenciais GRAVADAS (botão do admin).
+ * Idempotente: se o bucket já existe e é seu, retorna ok sem erro. Não exige
+ * que o storage esteja `active` — você pode criar buckets antes de ativar.
+ */
+export async function createBucketInStorage(
+  name: string,
+): Promise<{ ok: boolean; created: boolean; error?: string }> {
+  const bucket = name.trim();
+  if (!bucket) return { ok: false, created: false, error: 'nome do bucket vazio' };
+
+  const stored = await prisma.objectStorageSettings.findUnique({ where: { id: 1 } });
+  const endpoint = stored?.endpoint ?? '';
+  const accessKey = stored?.accessKey ?? '';
+  const secretKey = stored?.secretKey ?? '';
+  if (!endpoint || !accessKey || !secretKey) {
+    return { ok: false, created: false, error: 'endpoint/credenciais ausentes — salve a config antes' };
+  }
+  const region = stored?.region ?? 'auto';
+  const client = buildClient({
+    endpoint,
+    region,
+    accessKey,
+    secretKey,
+    pathStyle: stored?.pathStyle ?? true,
+  });
+  try {
+    await createBucket(client, bucket, region);
+    return { ok: true, created: true };
+  } catch (err) {
+    if (isBucketAlreadyExists(err)) return { ok: true, created: false };
+    return { ok: false, created: false, error: err instanceof Error ? err.message : String(err) };
+  } finally {
+    client.destroy();
+  }
+}
+
+/**
+ * Faz upload de um objeto pro bucket da finalidade. `key` é a chave completa
+ * no bucket (ex: "tickets/<workspaceId>/<uuid>-print.png"). Retorna a key
+ * gravada (igual à passada) pra o caller persistir.
+ */
+export async function uploadObject(opts: {
+  purpose: StoragePurpose;
+  key: string;
+  body: Buffer;
+  contentType: string;
+}): Promise<{ key: string }> {
+  const { client, bucket } = await resolveClient(opts.purpose);
+  try {
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: opts.key,
+        Body: opts.body,
+        ContentType: opts.contentType,
+      }),
+    );
+    return { key: opts.key };
+  } finally {
+    client.destroy();
+  }
+}
+
+/**
+ * Gera uma URL assinada (GET) de curta duração pra baixar um objeto sem
+ * expor credenciais. `expiresSec` default 5 min — suficiente pra o browser
+ * seguir o redirect e baixar.
+ */
+export async function getSignedDownloadUrl(
+  purpose: StoragePurpose,
+  key: string,
+  opts: { expiresSec?: number; filename?: string; inline?: boolean; contentType?: string } = {},
+): Promise<string> {
+  const { client, bucket } = await resolveClient(purpose);
+  try {
+    // `inline` renderiza no navegador (preview de img/PDF); o default força
+    // download (`attachment`). `filename` preserva o nome em ambos os casos.
+    const disposition = opts.inline ? 'inline' : 'attachment';
+    const filenamePart = opts.filename ? `; filename="${opts.filename.replace(/"/g, '')}"` : '';
+    const cmd = new GetObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      ResponseContentDisposition: `${disposition}${filenamePart}`,
+      // No inline, garantir o content-type certo pro browser saber renderizar.
+      ...(opts.inline && opts.contentType ? { ResponseContentType: opts.contentType } : {}),
+    });
+    // Cast: o presigner e o client-s3 podem resolver patches diferentes de
+    // @smithy/types na árvore (skew estrutural só no TS — runtime idêntico).
+    return await getSignedUrl(client as never, cmd, { expiresIn: opts.expiresSec ?? 300 });
+  } finally {
+    client.destroy();
+  }
 }
 
 /**

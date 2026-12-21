@@ -278,6 +278,9 @@ function PlanFormModal({
   const [priceCents, setPriceCents] = useState<string>(
     plan?.monthlyPriceCents == null ? '0' : (plan.monthlyPriceCents / 100).toFixed(2),
   );
+  const [usdPrice, setUsdPrice] = useState<string>(
+    plan?.usdPriceCents == null ? '' : (plan.usdPriceCents / 100).toFixed(2),
+  );
   const [publiclyListed, setPubliclyListed] = useState(plan?.publiclyListed ?? true);
   const [active, setActive] = useState(plan?.active ?? true);
   const initialFeatures = plan?.features ?? [];
@@ -316,6 +319,9 @@ function PlanFormModal({
       const featureList = wildcard ? ['*'] : [...picked];
       const priceFloat = Number.parseFloat(priceCents.replace(',', '.'));
       const priceInt = Number.isFinite(priceFloat) ? Math.round(priceFloat * 100) : 0;
+      // USD vazio = 0 (remove o preço USD); senão converte pra centavos.
+      const usdFloat = Number.parseFloat(usdPrice.replace(',', '.'));
+      const usdInt = usdPrice.trim() === '' ? 0 : Number.isFinite(usdFloat) ? Math.round(usdFloat * 100) : 0;
       const maxInt = maxServers.trim() === '' ? null : Number.parseInt(maxServers, 10);
 
       setSaving(true);
@@ -327,6 +333,7 @@ function PlanFormModal({
             maxServers: maxInt,
             features: featureList,
             monthlyPriceCents: priceInt,
+            usdPriceCents: usdInt,
             publiclyListed,
             active,
           };
@@ -337,6 +344,7 @@ function PlanFormModal({
             maxServers: maxInt,
             features: featureList,
             monthlyPriceCents: priceInt,
+            usdPriceCents: usdInt,
             publiclyListed,
             active,
           };
@@ -432,7 +440,7 @@ function PlanFormModal({
               </div>
               <div>
                 <label className="text-[11.5px] text-zinc-500 font-mono uppercase tracking-wider">
-                  {t('price')}
+                  {t('price')} (BRL)
                 </label>
                 <input
                   type="number"
@@ -443,6 +451,23 @@ function PlanFormModal({
                   className="mt-1 w-full h-9 rounded-md border hairline bg-[#070709] text-zinc-100 px-2.5 text-[12.5px] tabnum outline-none focus:ring-1 focus:ring-amber-500/40"
                 />
                 <p className="text-[10.5px] text-zinc-500 mt-1">{t('price_help')}</p>
+              </div>
+              <div>
+                <label className="text-[11.5px] text-zinc-500 font-mono uppercase tracking-wider">
+                  {t('price_usd', { defaultValue: 'Preço (USD)' })}
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={usdPrice}
+                  onChange={(e) => setUsdPrice(e.target.value)}
+                  placeholder="—"
+                  className="mt-1 w-full h-9 rounded-md border hairline bg-[#070709] text-zinc-100 px-2.5 text-[12.5px] tabnum outline-none focus:ring-1 focus:ring-amber-500/40"
+                />
+                <p className="text-[10.5px] text-zinc-500 mt-1">
+                  {t('price_usd_help', { defaultValue: 'Cobrado via Stripe. Vazio = sem opção em USD.' })}
+                </p>
               </div>
             </div>
 

@@ -13,12 +13,19 @@
 
 import type { LandingLocale } from '@/lib/landingContent';
 
-// Mesma constante do front (apps/frontend/src/pages/Landing.tsx). Estável.
-const HERO_INSTALL_CMD = 'curl -fsSL https://api.scenter.cloud/agent/install.sh | sudo bash';
+// URLs públicas — o self-hosted configura PUBLIC_API_URL/PUBLIC_APP_URL com
+// o domínio do usuário (docker-compose.selfhosted.yml), e o hero pré-pintado
+// aponta pro install/login DA INSTÂNCIA DELE. Sem env (deploy interno da
+// VM), os defaults abaixo mantêm o comportamento do SaaS — idêntico ao que
+// o front resolve em runtime (heroInstallCommand, apps/frontend/src/lib/api.ts).
+const PUBLIC_API_URL = (process.env.PUBLIC_API_URL || 'https://api.scenter.cloud').replace(/\/$/, '');
+const PUBLIC_APP_URL = (process.env.PUBLIC_APP_URL || 'https://app.scenter.cloud').replace(/\/$/, '');
+
+const HERO_INSTALL_CMD = `curl -fsSL ${PUBLIC_API_URL}/agent/install.sh | sudo bash`;
 
 // URLs de CTA no marketing host (iguais às do bloco <noscript>).
-const APP_SIGNUP = 'https://app.scenter.cloud/signup';
-const APP_LOGIN = 'https://app.scenter.cloud/login';
+const APP_SIGNUP = `${PUBLIC_APP_URL}/signup`;
+const APP_LOGIN = `${PUBLIC_APP_URL}/login`;
 
 export interface LandingRenderInput {
   /** index.html cru (com os asset tags hasheados do build atual). */
@@ -124,6 +131,22 @@ export function renderLandingHtml(input: LandingRenderInput): string {
   );
   if (headlineFull) {
     html = html.replace(/<h1>[\s\S]*?<\/h1>/, `<h1>${headlineFull}</h1>`);
+  }
+
+  // 5b. <noscript> + footer — os links funcionais (install.sh, /signup,
+  //     /login) vêm hardcoded no template pro SaaS. No self-hosted, o
+  //     compose seta PUBLIC_*_URL com o domínio do usuário; re-apontamos
+  //     pra instância dele. Sem env (SaaS interno) os defaults batem com o
+  //     hardcode → replaceAll vira no-op, comportamento idêntico.
+  if (PUBLIC_API_URL !== 'https://api.scenter.cloud') {
+    html = html.replaceAll(
+      'https://api.scenter.cloud/agent/install.sh',
+      `${PUBLIC_API_URL}/agent/install.sh`,
+    );
+  }
+  if (PUBLIC_APP_URL !== 'https://app.scenter.cloud') {
+    html = html.replaceAll('https://app.scenter.cloud/signup', `${PUBLIC_APP_URL}/signup`);
+    html = html.replaceAll('https://app.scenter.cloud/login', `${PUBLIC_APP_URL}/login`);
   }
 
   // 3. #ssr-hero antes do #root

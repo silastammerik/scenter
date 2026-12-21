@@ -78,7 +78,6 @@ const AGENT_ONLINE_THRESHOLD_MS = 3 * 60_000;
 const SUPPORTED_TOOLS: AgentToolName[] = [
   'ping',
   'list_processes',
-  'tail_log',
   'plesk_login',
   'package_updates_refresh',
   'package_apply_updates',
@@ -199,6 +198,8 @@ interface DbSnapshot {
   rebootRequired: boolean;
   rebootRequiredPkgsJson: string | null;
   primaryIp: string | null;
+  publicIp4: string | null;
+  publicIp6: string | null;
   securityJson: string | null;
   source: string;
 }
@@ -318,6 +319,8 @@ function toServerDTO(
         ? (parseJson<string[]>(agentSnap.rebootRequiredPkgsJson, []) as string[])
         : [],
       primaryIp: agentSnap?.primaryIp ?? null,
+      publicIp4: agentSnap?.publicIp4 ?? null,
+      publicIp6: agentSnap?.publicIp6 ?? null,
       // OS-side from agent
       ramTotalKB: agentSnap?.ramTotalKB ?? null,
       ramUsedKB: agentSnap?.ramUsedKB ?? null,
@@ -785,23 +788,9 @@ router.post('/:id/regenerate-agent-token', async (req: Request, res: Response, n
 // Queue a tool call for the agent to pick up. Returns the task DTO so the
 // caller can poll /tasks/:id until it's done.
 const taskCreateSchema = z.object({
-  // Espelha SUPPORTED_TOOLS — quando adicionar tool nova, atualizar nos dois lugares.
-  // (TS garante a sincronia via AgentToolName.)
-  tool: z.enum([
-    'ping',
-    'list_processes',
-    'tail_log',
-    'plesk_login',
-    'package_updates_refresh',
-    'package_apply_updates',
-    'package_apply_one',
-    'sec_fix_shadow_perms',
-    'sec_fix_sudoers_perms',
-    'sec_install_fail2ban',
-    'sec_install_unattended_upgrades',
-    'cpanel_upgrade',
-    'run_shell',
-  ]),
+  // Derivado de SUPPORTED_TOOLS pra ser fonte única — adicionar tool lá já
+  // libera a validação aqui (evita o drift que quebrou o `security_refresh`).
+  tool: z.enum(SUPPORTED_TOOLS as [AgentToolName, ...AgentToolName[]]),
   params: z.record(z.unknown()).optional(),
 });
 
@@ -811,9 +800,7 @@ router.post('/:id/tasks', async (req: Request, res: Response, next: NextFunction
     if (!publicId) throw new ValidationError('id inválido');
     const parsed = taskCreateSchema.safeParse(req.body);
     if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
-    if (!SUPPORTED_TOOLS.includes(parsed.data.tool)) {
-      throw new ValidationError(`tool não suportada: ${parsed.data.tool}`);
-    }
+    // (tool já é garantido por taskCreateSchema, derivado de SUPPORTED_TOOLS.)
     // Paywall por tool — algumas só ficam liberadas no Pro ou em servers
     // com addon cPanel/Plesk. Resolvemos serverId depois (pra reaproveitar
     // o ownership check abaixo), então fazemos a feature-check com ID
@@ -1697,6 +1684,9 @@ router.post(
  */
 router.post(
   '/:id/proxy-probe',
+  // Probe de conectividade (ICMP/HTTP a partir do backend) é recurso pago —
+  // mesma feature dos probes agendados. Free não tem.
+  requireFeature('monitoring.probes', { serverParam: 'id' }),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const publicId = (req.params.id ?? '').trim();

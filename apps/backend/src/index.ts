@@ -23,6 +23,9 @@ import backupsRouter from '@/routes/backups';
 import findingsRouter from '@/routes/findings';
 import billingRouter from '@/routes/billing';
 import billingWebhookRouter from '@/routes/billing-webhook';
+import ticketsRouter from '@/routes/tickets';
+import adminTicketsRouter from '@/routes/adminTickets';
+import roadmapRouter from '@/routes/roadmap';
 import v1Router from '@/routes/v1';
 import apiKeysRouter from '@/routes/apiKeys';
 import {
@@ -44,13 +47,44 @@ import { startScheduledShellLoop } from '@/jobs/scheduledShell';
 import { startAgentOfflineSweepLoop } from '@/jobs/agentOfflineSweep';
 import { startCveAutoApplyEngineLoop } from '@/jobs/cveAutoApplyEngine';
 import { errorHandler } from '@/middlewares/errorHandler';
-import { requireAuth } from '@/middlewares/requireAuth';
+import { requireAuth, requireRole } from '@/middlewares/requireAuth';
+import { isAdminPasswordStrong } from '@/lib/auth';
 
 const app = express();
 const PORT = Number.parseInt(process.env.PORT ?? '3000', 10);
 
 const CORS_ORIGIN = process.env.CORS_ORIGIN ?? 'http://localhost:5173';
 const allowedOrigins = new Set(CORS_ORIGIN.split(',').map((o) => o.trim()));
+
+// ── Validação de boot (fail fast) ────────────────────────────────────
+// Segredos/credenciais malformados não podem mais subir o processo:
+//   • JWT_SECRET vazio → tokens assinados com chave vazia = qualquer um
+//     forja login. Antes dava warning e seguia rodando; agora falha.
+//     No self-hosted, o compose gera e persiste um secret forte no
+//     volume de dados (docker-compose.selfhosted.yml).
+//   • ADMIN_PASSWORD fraco no 1º boot → admin inicial com senha fraca
+//     é alvo fácil de brute-force. Só bloqueia quando o bootstrap vai
+//     criar o admin (env setado) — signup público não é afetado.
+function failBoot(msg: string): never {
+  console.error(`FATAL (env): ${msg}`);
+  process.exit(1);
+}
+
+if (!process.env.JWT_SECRET?.trim()) {
+  failBoot(
+    'JWT_SECRET não configurado. Gere um com: openssl rand -hex 32 ' +
+      '(no self-hosted, deixe vazio que o compose gera e persiste sozinho).',
+  );
+}
+
+const _adminEmail = (process.env.ADMIN_EMAIL ?? '').trim();
+const _adminPassword = (process.env.ADMIN_PASSWORD ?? '').trim();
+if (_adminEmail && _adminPassword && !isAdminPasswordStrong(_adminPassword)) {
+  failBoot(
+    'ADMIN_PASSWORD fraco para o 1º boot: mínimo 12 caracteres, com ' +
+      'maiúscula, número e caractere especial.',
+  );
+}
 
 app.use((req, res, next) => {
   const origin = req.headers.origin ?? '';
@@ -136,6 +170,9 @@ app.use('/agent', agentAssetsRouter);
 // genérico pra que /api/admin/landing-content não caia no catch-all.
 app.use('/api/landing-content', publicLandingContentRouter);
 app.use('/api/admin/landing-content', adminLandingContentRouter);
+// Tickets de suporte (admin/staff) — gateado internamente por requireRole.
+// Montado ANTES do adminRouter genérico pra não cair no catch-all.
+app.use('/api/admin/tickets', adminTicketsRouter);
 // SSR leve da landing (hero pré-pintado). nginx do front faz proxy do `/` do
 // marketing host pra cá. Público, sem auth.
 app.use('/_render/landing', landingSsrRouter);
@@ -150,6 +187,12 @@ app.use('/api/backups', requireAuth, backupsRouter);
 // /plans e /addons são públicos (página de pricing sem login); /me é
 // gated dentro do router. Sem requireAuth aqui.
 app.use('/api/billing', billingRouter);
+// Tickets de suporte (usuário) — todos os endpoints exigem login.
+app.use('/api/tickets', requireAuth, ticketsRouter);
+// Roadmap público — board global votável. Todos os endpoints exigem login;
+// os de admin (moderação, mover coluna, excluir) são gateados por
+// requireRole('admin') dentro do próprio router.
+app.use('/api/roadmap', requireAuth, roadmapRouter);
 // SSE: auth lives inside the handler via ?token (EventSource can't set headers)
 app.use('/api/events', eventsRouter);
 
@@ -162,31 +205,31 @@ app.use('/api/v1', v1Router);
 app.use('/api/account/api-keys', requireAuth, apiKeysRouter);
 
 
-// Bull Board — operational view of the queue. PoC has no auth; in prod this
-// goes behind admin login.
+// Bull Board — operational view of the queue. Atrás de login admin
+// (obrigatório: o pacote tem CSRF conhecido — CVE-2025-24897 — que
+// permitia adicionar jobs arbitrários sem autenticação).
 const bullBoardAdapter = new ExpressAdapter();
 bullBoardAdapter.setBasePath('/admin/queues');
 createBullBoard({
   queues: [new BullMQAdapter(collectionQueue), new BullMQAdapter(proxyProbeQueue)],
   serverAdapter: bullBoardAdapter,
 });
-app.use('/admin/queues', bullBoardAdapter.getRouter());
+app.use('/admin/queues', requireAuth, requireRole('admin'), bullBoardAdapter.getRouter());
 
 app.use(errorHandler);
 
 app.listen(PORT, async () => {
   console.log(`✓ sCenter backend listening on http://localhost:${PORT}`);
-  if (!process.env.JWT_SECRET) {
-    console.warn('⚠  JWT_SECRET não configurado. Login não vai funcionar.');
-  }
-  await bootstrapAdmin();
   // Garante que o catálogo de planos/addons existe + DDBR está como
   // founder. Idempotente — pode rodar a cada boot sem efeito colateral.
+  // ANTES do bootstrapAdmin: em banco novo, o bootstrap precisa do plano
+  // 'free' existir pra criar a subscription do admin.
   try {
     await ensureBillingCatalog();
   } catch (err) {
     console.warn('[boot] ensureBillingCatalog falhou:', err);
   }
+  await bootstrapAdmin();
   await startCollectionWorker();
   await startProxyProbeWorker();
   startPurgeLoop();

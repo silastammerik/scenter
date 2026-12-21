@@ -13,6 +13,7 @@
  *     na primeira execução; reruns são no-op (subscription já existe).
  */
 
+import { randomInt } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 
 const prisma = new PrismaClient();
@@ -37,11 +38,6 @@ const PRO_FEATURES = [
   'monitoring.probes', // proxy probes (ping/HTTP)
 ] as const;
 
-// Business = mesmas features do Pro, diferença é só escala (servidores
-// ilimitados). Mantemos como alias explícito pra deixar claro no código
-// que a fronteira de features Pro↔Business é intencionalmente igual.
-const BUSINESS_FEATURES = PRO_FEATURES;
-
 // Founder = wildcard. Não listamos features uma por uma porque o owner
 // do sCenter precisa de tudo, inclusive features futuras.
 const FOUNDER_FEATURES = ['*'] as const;
@@ -58,19 +54,25 @@ const PLESK_ADDON_FEATURES = [
   'plesk.backups',
 ] as const;
 
+const DIRECTADMIN_ADDON_FEATURES = [
+  'directadmin.api',
+  'directadmin.upgrade',
+  'directadmin.backups',
+] as const;
+
 export async function ensureBillingCatalog() {
   // Padrão "ensure exists, never overwrite": o seed só popula linhas
   // **inexistentes**. Edições feitas pelo admin em /admin/plans (preço,
   // limite, features, etc.) permanecem entre restarts. Pra reset
   // explícito, use `prisma.plan.update` direto via script.
-  const [, , , founder] = await Promise.all([
+  const [, , founder] = await Promise.all([
     prisma.plan.upsert({
       where: { code: 'free' },
       update: {},
       create: {
         code: 'free',
         name: 'Free',
-        maxServers: 3,
+        maxServers: 20,
         features: [...FREE_FEATURES],
         monthlyPriceCents: 0,
         publiclyListed: true,
@@ -83,22 +85,9 @@ export async function ensureBillingCatalog() {
       create: {
         code: 'pro',
         name: 'Pro',
-        maxServers: 20,
+        maxServers: 50,
         features: [...PRO_FEATURES],
         monthlyPriceCents: 9990, // R$99,90/mês
-        publiclyListed: true,
-        active: true,
-      },
-    }),
-    prisma.plan.upsert({
-      where: { code: 'business' },
-      update: {},
-      create: {
-        code: 'business',
-        name: 'Business',
-        maxServers: null, // ilimitado — diferencial do Pro é escala
-        features: [...BUSINESS_FEATURES],
-        monthlyPriceCents: 19990, // R$199,90/mês
         publiclyListed: true,
         active: true,
       },
@@ -141,7 +130,65 @@ export async function ensureBillingCatalog() {
         active: true,
       },
     }),
+    // DirectAdmin entra no catálogo, mas a vitrine (BillingScreen) trata
+    // todo addon como "em breve" — ativação ainda não comercializada.
+    prisma.addon.upsert({
+      where: { code: 'directadmin' },
+      update: {},
+      create: {
+        code: 'directadmin',
+        name: 'DirectAdmin Tools',
+        scope: 'per_server',
+        features: [...DIRECTADMIN_ADDON_FEATURES],
+        active: true,
+      },
+    }),
   ]);
+
+  // BillingSettings por-gateway + row global de trial. Migra os campos de
+  // trial da row legada (abacatepay, ex-singleton) pro "_global" na 1ª
+  // execução — sem sobrescrever config já existente.
+  {
+    const abacateRow = await prisma.billingSettings.findUnique({ where: { provider: 'abacatepay' } });
+    if (!abacateRow) {
+      await prisma.billingSettings.create({ data: { provider: 'abacatepay' } });
+    }
+    const stripeRow = await prisma.billingSettings.findUnique({ where: { provider: 'stripe' } });
+    if (!stripeRow) {
+      await prisma.billingSettings.create({ data: { provider: 'stripe' } });
+    }
+    const globalRow = await prisma.billingSettings.findUnique({ where: { provider: '_global'} });
+    if (!globalRow) {
+      await prisma.billingSettings.create({
+        data: {
+          provider: '_global',
+          trialEnabled: abacateRow?.trialEnabled ?? false,
+          trialDays: abacateRow?.trialDays ?? 14,
+        },
+      });
+    }
+  }
+
+  // Backfill: faturas antigas sem número humano ganham um de 8 dígitos.
+  {
+    const pending = await prisma.invoice.findMany({
+      where: { number: null },
+      select: { id: true },
+    });
+    for (const inv of pending) {
+      let number: string | null = null;
+      for (let i = 0; i < 10; i++) {
+        const cand = String(randomInt(10_000_000, 100_000_000));
+        const clash = await prisma.invoice.findUnique({ where: { number: cand }, select: { id: true } });
+        if (!clash) {
+          number = cand;
+          break;
+        }
+      }
+      if (number) await prisma.invoice.update({ where: { id: inv.id }, data: { number } });
+    }
+    if (pending.length) console.log(`[seedPlans] backfill de número em ${pending.length} fatura(s)`);
+  }
 
   // DDBR (workspace 1) entra como founder lifetime na primeira execução.
   // upsert por workspaceId garante idempotência — reruns não duplicam.
@@ -173,7 +220,7 @@ export async function ensureBillingCatalog() {
   }
 
   // eslint-disable-next-line no-console
-  console.log('[seedPlans] catálogo OK — free / pro / business / founder + addons cpanel/plesk');
+  console.log('[seedPlans] catálogo OK — free / pro / founder + addons cpanel/plesk/directadmin');
 }
 
 // Executa direto quando rodado via tsx.

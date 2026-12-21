@@ -20,7 +20,7 @@
     "headline_l2_prefix": "control",
     "headline_l2_suffix": "of your servers.",
     "subline": "A critical CVE dropped 4 hours ago. Disk hit 95% at 3 a.m. Yesterday's backup never ran. Generic tools don't cross-reference vulnerabilities with your inventory, logs are scattered across 8 places, and by the time the alert lands the exploit is already running. sCenter flips that: it monitors, cross-references with NVD + CISA KEV and warns you — before the incident becomes a problem.",
-    "modules_label": "optional modules",
+    "modules_label": "modules · coming soon",
     "cta_create": "Create account — it's free",
     "cta_signin": "Sign in",
     "shortcut_hint": "agent installed in 30 seconds via curl",
@@ -178,7 +178,6 @@
     "headline_l1": "Start free.",
     "headline_l2": "Pay when you need more.",
     "subline": "Start on Free and upgrade when you need more. No card required to sign up.",
-    "currency_label": "BRL · payment via AbacatePay (card or PIX)",
     "plans": [
       {
         "code": "free",
@@ -187,9 +186,10 @@
         "price_label": "Free forever",
         "highlight": "For getting started",
         "features": [
-          "Up to 3 servers",
+          "Up to 20 servers",
           "Monitoring (CPU, RAM, disk)",
           "Basic alerts & thresholds",
+          "Vulnerability detection alert",
           "Agent + 60s heartbeat"
         ],
         "cta": "Create free account"
@@ -202,31 +202,18 @@
         "highlight": "Full operations",
         "badge": "Most popular",
         "features": [
-          "Up to 20 servers",
+          "Up to 50 servers",
           "Everything in Free, plus:",
+          "CVE monitor (NVD + KEV) with detail",
+          "Hardening audit + fixes",
           "Configurable alerts (workspace + per-server)",
           "Browser notifications",
-          "CVE monitor (NVD + KEV)",
-          "Hardening audit + fixes",
           "Scheduled shell commands",
           "HTTP/TCP/DNS/SSL expiry probes",
-          "Consolidated backups"
+          "Consolidated backups",
+          "More than 50 servers? Talk to us"
         ],
         "cta": "Get Pro"
-      },
-      {
-        "code": "business",
-        "name": "Business",
-        "price_cents": 19990,
-        "price_label": "/month",
-        "highlight": "For operating at scale",
-        "features": [
-          "Unlimited servers",
-          "Everything in Pro",
-          "Ideal for agencies and infra teams",
-          "Higher volume? Talk to us"
-        ],
-        "cta": "Get Business"
       }
     ]
   },
@@ -241,7 +228,7 @@
       { "k": "Frontend", "v": "React 19 + Vite + Tailwind 4 · SSR off, minimal app shell" },
       { "k": "Real-time", "v": "Server-Sent Events · events arrive without polling" },
       { "k": "i18n", "v": "pt-BR · en · es-419 · auto-detection" },
-      { "k": "Gateway", "v": "Adapter pattern · AbacatePay today, swap in 1 PR" }
+      { "k": "Gateway", "v": "Adapter pattern · swap in 1 PR" }
     ]
   },
   "cta": {

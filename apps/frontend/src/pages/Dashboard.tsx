@@ -19,6 +19,9 @@ import { useAuth } from '@/lib/AuthContext';
 import type { ServerDTO, UserPreferences } from '@repo/types';
 import { useRouter, type Route } from '@/lib/router';
 import { BillingScreen } from '@/components/BillingScreen';
+import { InvoicesScreen } from '@/components/InvoicesScreen';
+import { AdminFinanceScreen } from '@/components/AdminFinanceScreen';
+import { AdminOverviewScreen } from '@/features/admin/AdminOverviewScreen';
 import { EmailLogsScreen } from '@/components/EmailLogsScreen';
 import { AdminUsersScreen } from '@/components/AdminUsersScreen';
 import { AdminPlansScreen } from '@/components/AdminPlansScreen';
@@ -38,6 +41,10 @@ import { ActivityDetailScreen } from '@/features/activity-detail/ActivityDetailS
 import { SettingsScreen } from '@/features/settings/SettingsScreen';
 import { CveAutoApplyScreen } from '@/features/settings/CveAutoApplyScreen';
 import { HelpScreen } from '@/features/help/HelpScreen';
+import { TicketsScreen } from '@/features/help/tickets/TicketsScreen';
+import { TicketDetailScreen } from '@/features/help/tickets/TicketDetailScreen';
+import { AdminTicketsScreen } from '@/features/admin/AdminTicketsScreen';
+import { RoadmapScreen } from '@/features/roadmap/RoadmapScreen';
 import { WhatsNewScreen } from '@/features/changelog/WhatsNewScreen';
 import {
   AISettingsScreen,
@@ -58,6 +65,19 @@ import { CveSettingsScreen } from '@/components/CveSettingsScreen';
 import { VulnerabilitiesScreen } from '@/components/VulnerabilitiesScreen';
 import { useEntitlements } from '@/lib/EntitlementsContext';
 import { PlanRibbon } from '@/components/FeatureGate';
+import { IS_SELF_HOSTED } from '@/lib/selfHosted';
+
+/**
+ * Seções comerciais do SaaS — removidas da sidebar no build self-hosted
+ * (sem paywall: o backend libera tudo e não existe tela de cobrança).
+ */
+const SELF_HOSTED_HIDDEN_SECTIONS: ReadonlySet<string> = new Set([
+  'billing',
+  'invoices',
+  'admin-plans',
+  'admin-billing',
+  'admin-finance',
+]);
 
 export type DashboardSection =
   | 'home'
@@ -72,10 +92,15 @@ export type DashboardSection =
   | 'monitoring'
   | 'alerts'
   | 'help'
+  | 'tickets'
+  | 'ticket-detail'
+  | 'admin-tickets'
   | 'settings'
   | 'cve-policy'
   | 'billing'
+  | 'invoices'
   | 'changelog'
+  | 'roadmap'
   | 'admin-ai'
   | 'admin-users'
   | 'admin-plans'
@@ -87,8 +112,10 @@ export type DashboardSection =
   | 'admin-email-logs'
   | 'admin-cve'
   | 'admin-billing'
+  | 'admin-finance'
   | 'admin-google-oauth'
   | 'admin-landing'
+  | 'admin-overview'
   | 'activity';
 
 interface SidebarItem {
@@ -126,6 +153,7 @@ function Sidebar({
   hardeningCount,
   monitoringAlertsCount,
   changelogUnseen,
+  roadmapPendingCount,
   mobileOpen,
   onMobileClose,
 }: {
@@ -143,6 +171,8 @@ function Sidebar({
   monitoringAlertsCount: number;
   /** Há versão nova de Novidades ainda não vista (badge na sidebar). */
   changelogUnseen: boolean;
+  /** Sugestões de roadmap aguardando moderação (badge só pra admin). */
+  roadmapPendingCount: number;
   /**
    * Estado do drawer mobile (≤ md). No desktop a sidebar sempre aparece;
    * no mobile fica escondida por default e abre via hamburger no TopBar.
@@ -180,7 +210,7 @@ function Sidebar({
         : planPct >= 80
           ? 'bg-amber-400'
           : 'bg-emerald-400';
-  const items: SidebarItem[] = [
+  const allItems: SidebarItem[] = [
     { id: 'home', label: t('nav.home'), icon: <I.Dashboard size={15} /> },
     { id: 'servers', label: t('nav.servers'), icon: <I.Server size={15} />, count: serversCount },
     { id: 'backups', label: t('nav.backups'), icon: <I.CloudUp size={15} />, badge: 'ok', feature: 'backups.read', hideWhenLocked: true },
@@ -190,6 +220,7 @@ function Sidebar({
     { id: 'alerts', label: t('nav.alerts'), icon: <I.Bell size={15} />, count: monitoringAlertsCount, feature: 'alerts.read' },
     { id: 'settings', label: t('nav.settings'), icon: <I.Settings size={15} /> },
     { id: 'billing', label: t('nav.billing'), icon: <I.CreditCard size={15} /> },
+    { id: 'invoices', label: t('nav.invoices', { defaultValue: 'Faturas' }), icon: <I.Tag size={15} /> },
     {
       id: 'changelog',
       label: t('nav.changelog'),
@@ -197,11 +228,15 @@ function Sidebar({
       badge: changelogUnseen ? 'warn' : undefined,
     },
     { id: 'help', label: t('nav.help'), icon: <I.Sparkles size={15} /> },
+    { id: 'roadmap', label: t('nav.roadmap'), icon: <I.Map size={15} />, count: roadmapPendingCount || undefined },
     // ── Administration (admin-only) ───────────────────────────────
     { id: 'home', label: t('nav.admin'), icon: <I.Shield size={15} />, header: true, roles: ['admin'] },
+    { id: 'admin-overview', label: t('nav.admin_overview'), icon: <I.Dashboard size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-users', label: t('nav.admin_users'), icon: <I.Users size={15} />, indent: 1, roles: ['admin'] },
+    { id: 'admin-tickets', label: t('nav.admin_tickets', { defaultValue: 'Suporte' }), icon: <I.Bell size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-plans', label: t('nav.admin_plans'), icon: <I.CreditCard size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-billing', label: t('nav.admin_billing'), icon: <I.CreditCard size={15} />, indent: 1, roles: ['admin'] },
+    { id: 'admin-finance', label: t('nav.admin_finance', { defaultValue: 'Financeiro' }), icon: <I.Activity size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-ai', label: t('nav.admin_ai'), icon: <I.Sparkles size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-brand', label: t('nav.admin_brand'), icon: <I.Sun size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-landing', label: t('nav.admin_landing', { defaultValue: 'Landing' }), icon: <I.Layers size={15} />, indent: 1, roles: ['admin'] },
@@ -213,6 +248,10 @@ function Sidebar({
     { id: 'admin-cve', label: t('nav.admin_cve'), icon: <I.Shield size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-system', label: t('nav.admin_system'), icon: <I.Settings size={15} />, indent: 1, roles: ['admin'] },
   ];
+  // Self-hosted: remove as seções comerciais (sem paywall nesse build).
+  const items = IS_SELF_HOSTED
+    ? allItems.filter((it) => !SELF_HOSTED_HIDDEN_SECTIONS.has(it.id))
+    : allItems;
   // Largura: mobile sempre 240px (drawer); desktop colapsa entre 56/212.
   const desktopW = collapsed ? 'md:w-14' : 'md:w-[212px]';
   // Mobile: drawer fixo `inset-y-0 left-0` que entra com translate-x.
@@ -361,7 +400,8 @@ function Sidebar({
         <div className="p-3 border-t hairline">
           <button
             type="button"
-            onClick={() => setSection('billing')}
+            // Self-hosted não tem tela de billing — card é informativo.
+            onClick={IS_SELF_HOSTED ? undefined : () => setSection('billing')}
             className="w-full text-left rounded-md border hairline p-3 bg-white/[.02] hover:bg-white/[.04] transition-colors"
             title={t('sidebar.plan_label', { plan: planName })}
           >
@@ -806,7 +846,12 @@ export function Dashboard({
   const openDto = openServerId != null ? servers.find((s) => s.id === openServerId) ?? null : null;
   const section: DashboardSection = route.section as DashboardSection;
   const sidebarSection: DashboardSection =
-    section === 'detail' ? 'servers' : section === 'add' ? 'servers' : section;
+    section === 'detail' || section === 'add'
+      ? 'servers'
+      : // Tickets vivem dentro da Ajuda — destacam "Ajuda" na sidebar.
+        section === 'tickets' || section === 'ticket-detail'
+        ? 'help'
+        : section;
 
   // Versão mais recente do changelog (pro badge "novidade não vista").
   const [changelogLatest, setChangelogLatest] = useState<string | null>(null);
@@ -818,6 +863,20 @@ export function Dashboard({
   }, []);
   const changelogUnseen =
     changelogLatest != null && changelogLatest !== prefs.changelogLastSeenVersion;
+
+  // Sugestões de roadmap aguardando moderação — badge na sidebar só pro admin.
+  // O endpoint é admin-gated; pra não-admin nem chamamos (count fica 0).
+  const [roadmapPendingCount, setRoadmapPendingCount] = useState(0);
+  useEffect(() => {
+    if (authUser?.role !== 'admin') {
+      setRoadmapPendingCount(0);
+      return;
+    }
+    void api
+      .listRoadmapPending()
+      .then((rows) => setRoadmapPendingCount(rows.length))
+      .catch(() => undefined);
+  }, [authUser?.role]);
 
   return (
     <div className="h-screen flex surface-2">
@@ -836,6 +895,7 @@ export function Dashboard({
         hardeningCount={hardeningCount}
         monitoringAlertsCount={monitoringAlertsCount}
         changelogUnseen={changelogUnseen}
+        roadmapPendingCount={roadmapPendingCount}
         mobileOpen={mobileNavOpen}
         onMobileClose={() => setMobileNavOpen(false)}
       />
@@ -854,7 +914,7 @@ export function Dashboard({
           onNavigate={(r) => navigate(r)}
         />
         <PlanRibbon />
-        <main className="flex-1 overflow-auto nice-scroll">
+        <main className="flex-1 min-h-0 overflow-auto nice-scroll">
           {cveConfigured === false && !cveBannerDismissed && section !== 'cve-policy' && has('security.read') && (
             <div className="m-5 mb-0 rounded-lg border border-[color:var(--accent)]/30 bg-[color:var(--accent-soft)] px-4 py-3 flex items-center gap-3 flex-wrap">
               <I.Shield size={18} className="text-[color:var(--accent)] shrink-0" />
@@ -934,6 +994,12 @@ export function Dashboard({
               topic={route.section === 'help' ? route.topic ?? null : null}
             />
           )}
+          {section === 'tickets' && <TicketsScreen />}
+          {route.section === 'ticket-detail' && (
+            <TicketDetailScreen ticketId={route.ticketId} />
+          )}
+          {section === 'admin-tickets' && <AdminTicketsScreen />}
+          {section === 'roadmap' && <RoadmapScreen />}
           {section === 'settings' && (
             <SettingsScreen prefs={prefs} setPref={setPref} resetPrefs={resetPrefs} />
           )}
@@ -946,7 +1012,10 @@ export function Dashboard({
               }}
             />
           )}
-          {section === 'billing' && <BillingScreen />}
+          {/* Self-hosted: telas comerciais desligadas no build (backend
+              libera tudo; ver SELF_HOSTED_HIDDEN_SECTIONS). */}
+          {section === 'billing' && !IS_SELF_HOSTED && <BillingScreen />}
+          {section === 'invoices' && !IS_SELF_HOSTED && <InvoicesScreen />}
           {section === 'changelog' && (
             <WhatsNewScreen
               lastSeenVersion={prefs.changelogLastSeenVersion}
@@ -963,9 +1032,11 @@ export function Dashboard({
           {section === 'admin-object-storage' && <ObjectStorageSettingsScreen />}
           {section === 'admin-email-logs' && <EmailLogsScreen />}
           {section === 'admin-cve' && <CveSettingsScreen />}
+          {section === 'admin-overview' && <AdminOverviewScreen />}
           {section === 'admin-users' && <AdminUsersScreen />}
-          {section === 'admin-plans' && <AdminPlansScreen />}
-          {section === 'admin-billing' && <AdminBillingSettingsScreen />}
+          {section === 'admin-plans' && !IS_SELF_HOSTED && <AdminPlansScreen />}
+          {section === 'admin-billing' && !IS_SELF_HOSTED && <AdminBillingSettingsScreen />}
+          {section === 'admin-finance' && !IS_SELF_HOSTED && <AdminFinanceScreen />}
           {section === 'vulnerabilities' && (
             <VulnerabilitiesScreen
               onOpenServer={(publicId) =>

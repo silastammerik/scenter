@@ -1,5 +1,5 @@
 /**
- * Ingest dos feeds de CVE — NVD (NIST) e CISA KEV.
+ * Ingest dos feeds de CVE — NVD (NIST), CISA KEV e cve.now.
  *
  * **NVD API 2.0** (https://services.nvd.nist.gov/rest/json/cves/2.0)
  *   • Sem API key: 5 requests/30s. Com key: 50/30s.
@@ -13,8 +13,23 @@
  *   • Download integral. ~2MB, ~1.2k items. Atualizado 1-2x/semana.
  *   • Sem rate limit relevante. Sem API key.
  *
+ * **cve.now** (https://cve.now)
+ *   • Catálogo gratuito que mergeia CVE List, GHSA, OSV, NVD, EUVD,
+ *     CISA KEV, EPSS e Exploit-DB em 1 entrada deduplicada por CVE.
+ *     Valor: cobre advisories de pacotes (GHSA/OSV) mais rápido que o
+ *     NVD e traz flag `kev`/score consolidados na linha da listagem.
+ *   • Polling: GET /api/v1/cves?since=<iso>&limit=200 →
+ *     { items, next_cursor, next_since, has_more }.
+ *   • `next_since` é o limite assentado da walk: só é salvo depois de
+ *     processar TODAS as páginas. Falhou no meio → próximo run repete.
+ *   • 429/503 → retry do MESMO URL após Retry-After. Nunca avança
+ *     `since` em walk falho/partial.
+ *   • `since_too_old` (400) → re-base no `max_since` que a API devolve.
+ *   • Sem key: janela de 3 dias. Com `CVE_NOW_API_KEY` (free): 30 dias.
+ *
  * Ordem: NVD primeiro (popula a tabela), depois KEV (marca a flag nos
- * existentes; cria stubs pros CVEs que não vieram do NVD ainda).
+ * existentes; cria stubs pros CVEs que não vieram do NVD ainda), depois
+ * cve.now (enriquece + cria stubs com headline/cvss/KEV).
  *
  * Estado é logado em `CveIngestLog` (1 linha por execução por source).
  */
@@ -392,6 +407,159 @@ export async function ingestCisaKev(): Promise<IngestStats> {
   return stats;
 }
 
+// ── cve.now ───────────────────────────────────────────────────────────
+
+const CVE_NOW_BASE = 'https://cve.now';
+const CVE_NOW_PAGE_SIZE = 200;
+const CVE_NOW_PAGE_DELAY_MS = 500; // ~120 reads/min sem key — folga.
+const CVE_NOW_ANON_WINDOW_DAYS = 3;
+const CVE_NOW_KEY_WINDOW_DAYS = 30;
+
+interface CveNowRow {
+  type: string;
+  kind?: string;
+  id: string;
+  url?: string;
+  title?: string;
+  /** Tombstone (entrada retirada/mergiada upstream) — status marcado. */
+  status?: string;
+  publishedAt?: string;
+  modifiedAt?: string;
+  cvss?: number | null;
+  statedSeverity?: string | null;
+  kev?: boolean;
+  /** "vendor product" (minúsculas), ex: "thephpleague league/commonmark". */
+  product?: string | null;
+  fix?: string[];
+  updatedAt?: string;
+}
+
+interface CveNowPage {
+  items: CveNowRow[];
+  next_cursor: string | null;
+  next_since?: string;
+  has_more: boolean;
+}
+
+async function fetchCveNowPage(
+  params: { since?: string; cursor?: string },
+  apiKey: string | undefined,
+): Promise<CveNowPage> {
+  const url = new URL(`${CVE_NOW_BASE}/api/v1/cves`);
+  if (params.since) url.searchParams.set('since', params.since);
+  if (params.cursor) url.searchParams.set('cursor', params.cursor);
+  url.searchParams.set('limit', String(CVE_NOW_PAGE_SIZE));
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  const res = await fetch(url.toString(), { headers });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw Object.assign(new Error(`cve.now HTTP ${res.status}: ${text.slice(0, 300) || res.statusText}`), {
+      status: res.status,
+      retryAfter: res.headers.get('retry-after'),
+      body: text,
+    });
+  }
+  return (await res.json()) as CveNowPage;
+}
+
+/** "vendor product" → product (o matcher faz join com o nome do pacote). */
+function cveNowProduct(row: CveNowRow): string | null {
+  const p = (row.product ?? '').trim().toLowerCase();
+  if (!p) return null;
+  const parts = p.split(/\s+/);
+  return parts[parts.length - 1] ?? null;
+}
+
+/**
+ * Upsert de 1 linha do cve.now. Regras de mesclagem com as outras fontes:
+ *   • description — a listagem só traz o headline (title). Mantemos o
+ *     texto completo do NVD/KEV; usamos o title só quando o campo está
+ *     vazio (stub que ainda não foi enriquecido).
+ *   • cvss3Score — o NVD é o classificador canônico: só preenchemos
+ *     quando está nulo. Se o NVD já classificou, o score dele manda.
+ *   • inCisaKev — o cve.now espelha a lista CISA: marcamos quando a
+ *     linha diz `kev: true`. DESMARCAR é papel exclusivo do sync CISA
+ *     KEV (fonte primária), que faz a limpeza do catálogo inteiro.
+ *   • tombstones (withdrawn/merged) — ignoramos: não há coluna de
+ *     status no modelo, e remover CVE do catálogo local pode quebrar
+ *     findings históricos que a UI ainda referencia.
+ */
+async function upsertCveNowRow(row: CveNowRow, stats: IngestStats): Promise<void> {
+  const cveId = row.id;
+  if (!/^CVE-\d{4}-\d{4,}$/.test(cveId)) return;
+  if (row.status === 'withdrawn' || row.status === 'merged') return;
+
+  const publishedAt = row.publishedAt ? new Date(row.publishedAt) : new Date();
+  const modifiedAt = row.modifiedAt ? new Date(row.modifiedAt) : new Date();
+  const score = typeof row.cvss === 'number' ? row.cvss : null;
+  const product = cveNowProduct(row);
+  const url = row.url ?? `${CVE_NOW_BASE}/${cveId}`;
+  const headline = (row.title ?? '').slice(0, 4000);
+
+  const existing = await prisma.cve.findUnique({
+    where: { cveId },
+    select: {
+      id: true,
+      sources: true,
+      cvss3Score: true,
+      description: true,
+      packagesNormalized: true,
+      references: true,
+    },
+  });
+
+  if (existing) {
+    const sources = existing.sources.includes('cve-now')
+      ? existing.sources
+      : [...existing.sources, 'cve-now'];
+    const fromNvd = existing.sources.includes('nvd');
+    const packagesNormalized =
+      product && !existing.packagesNormalized.includes(product)
+        ? [...existing.packagesNormalized, product]
+        : existing.packagesNormalized;
+    const references = existing.references.includes(url)
+      ? existing.references
+      : [...existing.references, url].slice(0, 30);
+    await prisma.cve.update({
+      where: { cveId },
+      data: {
+        // `modifiedAt` do cve.now se move quando o catálogo atualiza a
+        // entrada (KEV, fix, score) — vale registrar mesmo sem score novo.
+        modifiedAt,
+        description:
+          fromNvd || existing.description ? existing.description : headline,
+        ...(score != null && existing.cvss3Score == null
+          ? { cvss3Score: score, severity: deriveSeverity(score) }
+          : {}),
+        ...(row.kev ? { inCisaKev: true } : {}),
+        packagesNormalized,
+        references,
+        sources,
+      },
+    });
+    stats.updated++;
+  } else {
+    // Stub — NVD/KEV enriquecem quando passarem pelo CVE.
+    await prisma.cve.create({
+      data: {
+        cveId,
+        publishedAt,
+        modifiedAt,
+        description: headline,
+        cvss3Score: score,
+        severity: deriveSeverity(score),
+        inCisaKev: !!row.kev,
+        packagesNormalized: product ? [product] : [],
+        cpesAffected: [],
+        references: [url],
+        sources: ['cve-now'],
+      },
+    });
+    stats.inserted++;
+  }
+}
+
 // ── Orquestração com log ──────────────────────────────────────────────
 
 export async function syncNvd(opts: { sinceDaysBack?: number } = {}): Promise<void> {
@@ -519,6 +687,111 @@ export async function syncCisaKev(): Promise<void> {
       },
     });
     await recordLastSync(new Date());
+  } catch (err) {
+    await prisma.cveIngestLog.update({
+      where: { id: log.id },
+      data: {
+        finishedAt: new Date(),
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      },
+    });
+    throw err;
+  }
+}
+
+// ── cve.now: orquestração com log ─────────────────────────────────────
+
+/**
+ * Walk completa do delta do cve.now: pagina `?since=<último next_since>`
+ * até `has_more = false`, upserta tudo e só então salva o `next_since`
+ * assentado (em `CveIngestLog.lastModEndDate`, fonte 'cve-now').
+ *
+ * 1º run: backfill de até 3 dias (anon) / 30 dias (com key) — o resto
+ * da história fica com o NVD (janela de 120 dias por slice).
+ */
+export async function syncCveNow(): Promise<void> {
+  const apiKey = process.env.CVE_NOW_API_KEY?.trim() || undefined;
+  const windowDays = apiKey ? CVE_NOW_KEY_WINDOW_DAYS : CVE_NOW_ANON_WINDOW_DAYS;
+
+  const log = await prisma.cveIngestLog.create({
+    data: { source: 'cve-now', startedAt: new Date() },
+  });
+
+  const lastOk = await prisma.cveIngestLog.findFirst({
+    where: { source: 'cve-now', ok: true, lastModEndDate: { not: null } },
+    orderBy: { startedAt: 'desc' },
+  });
+  let since = lastOk?.lastModEndDate ?? new Date(Date.now() - windowDays * 86_400_000);
+
+  const stats: IngestStats = { fetched: 0, inserted: 0, updated: 0, lastMod: null };
+  let cursor: string | undefined;
+  let settledSince: string | undefined;
+  let retryBudget = 5;
+
+  try {
+    for (let page = 0; page < 1000; page++) {
+      let res: CveNowPage;
+      try {
+        res = await fetchCveNowPage({ since: since.toISOString(), cursor }, apiKey);
+        retryBudget = 5; // página ok — reseta o orçamento de retry
+      } catch (err) {
+        const e = err as { status?: number; retryAfter?: string; body?: string };
+        if ((e.status === 429 || e.status === 503) && retryBudget > 0) {
+          // Retryable: espera o Retry-After e repete a MESMA página.
+          // Nunca avança `since` no meio de uma walk.
+          retryBudget--;
+          const waitMs = Math.max(1, Number(e.retryAfter) || 5) * 1000;
+          console.warn(`[cveFeeds] cve.now HTTP ${e.status} — retry em ${Math.round(waitMs / 1000)}s`);
+          await sleep(waitMs);
+          continue;
+        }
+        if (e.status === 400 && /"since_too_old"/.test(e.body ?? '')) {
+          // Nosso `since` ficou mais velho que a janela da API (servidor
+          // parado dias): re-base no `max_since` que ela devolve e
+          // reinicia a walk do zero.
+          const m = /"max_since"\s*:\s*"([^"]+)"/.exec(e.body ?? '');
+          const maxSince = m?.[1]
+            ? new Date(m[1])
+            : new Date(Date.now() - windowDays * 86_400_000);
+          console.warn(`[cveFeeds] cve.now since_too_old — rebasing pra ${maxSince.toISOString()}`);
+          since = maxSince;
+          cursor = undefined;
+          continue;
+        }
+        throw err;
+      }
+
+      for (const row of res.items ?? []) {
+        await upsertCveNowRow(row, stats);
+      }
+      stats.fetched += (res.items ?? []).length;
+      if (res.next_since) settledSince = res.next_since;
+
+      if (!res.has_more || !res.next_cursor) break;
+      cursor = res.next_cursor;
+      await sleep(CVE_NOW_PAGE_DELAY_MS);
+    }
+
+    // Limites assentados só com walk completa. Erro no meio → log ok=false,
+    // nenhum avanço: o próximo run repete a partir do último ok (linhas já
+    // processadas voltam e o upsert é idempotente).
+    stats.lastMod = settledSince ? new Date(settledSince) : new Date();
+    await prisma.cveIngestLog.update({
+      where: { id: log.id },
+      data: {
+        finishedAt: new Date(),
+        ok: true,
+        itemsFetched: stats.fetched,
+        itemsInserted: stats.inserted,
+        itemsUpdated: stats.updated,
+        lastModEndDate: stats.lastMod,
+      },
+    });
+    await recordLastSync(new Date());
+    console.log(
+      `[cveFeeds] cve.now: ${stats.fetched} lidas · ${stats.inserted} novas · ${stats.updated} atualizadas`,
+    );
   } catch (err) {
     await prisma.cveIngestLog.update({
       where: { id: log.id },

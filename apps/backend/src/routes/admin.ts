@@ -1,9 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
-import type { AIChatReply, AIListModelsResult, AIProvider, AISettingsDTO, AITestResult } from '@repo/types';
+import type {
+  AIChatReply,
+  AIListModelsResult,
+  AIProvider,
+  AISettingsDTO,
+  AITestResult,
+  AdminFinanceDashboard,
+  AdminStatsDTO,
+  InvoiceDTO,
+  InvoiceListResponse,
+} from '@repo/types';
+import { buildInvoicePdf, loadInvoicePdfData } from '@/lib/invoicePdf';
 import { prisma } from '@/lib/prisma';
 import { invalidate as invalidateEntitlements } from '@/lib/entitlements';
+import { getGateway } from '@/lib/gateways/registry';
+import type { GatewayProvider } from '@/lib/gateways/types';
 import { requireAuth, requireRole } from '@/middlewares/requireAuth';
 import { ValidationError, HttpError } from '@/lib/errors';
 import { aiChat, aiChatMessages, aiChatStream, listModels, mergeConfig } from '@/lib/ai';
@@ -21,7 +34,119 @@ const router = Router();
 // then requireRole gates the role check.
 router.use(requireAuth, requireRole('admin'));
 
-const PROVIDERS = ['ollama', 'openai', 'anthropic', 'vllm'] as const;
+// ── Visão geral do sistema (admin overview) ──────────────────────────────
+// Estatísticas globais agregadas, read-only. Tudo em paralelo (Promise.all).
+router.get('/stats', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const now = new Date();
+    const c5min = new Date(now.getTime() - 5 * 60_000);
+    const c7d = new Date(now.getTime() - 7 * 24 * 3600_000);
+    const c24h = new Date(now.getTime() - 24 * 3600_000);
+
+    const [
+      userTotal,
+      userAdmins,
+      userNew7d,
+      wsTotal,
+      srvTotal,
+      srvOnline,
+      srvNew7d,
+      cveOpen,
+      cveCritical,
+      cveKev,
+      alertOpen,
+      alertCritical,
+      heartbeat24h,
+      lastSnap,
+      subActive,
+      subTrialing,
+      activity24h,
+      wsByPlan,
+      serversByPlanRaw,
+      topCustomersRaw,
+      plans,
+    ] = await Promise.all([
+      prisma.user.count(),
+      prisma.user.count({ where: { role: 'admin' } }),
+      prisma.user.count({ where: { createdAt: { gte: c7d } } }),
+      prisma.workspace.count({ where: { deletedAt: null } }),
+      prisma.server.count(),
+      prisma.server.count({ where: { agentLastSeen: { gte: c5min } } }),
+      prisma.server.count({ where: { createdAt: { gte: c7d } } }),
+      prisma.securityFinding.count({ where: { status: 'open' } }),
+      prisma.securityFinding.count({ where: { status: 'open', severity: 'critical' } }),
+      prisma.securityFinding.count({ where: { status: 'open', inCisaKev: true } }),
+      prisma.alert.count({ where: { resolvedAt: null } }),
+      prisma.alert.count({ where: { resolvedAt: null, severity: 'critical' } }),
+      // Servidores distintos com heartbeat (snapshot do agente) nas últimas 24h.
+      prisma.server.count({ where: { agentLastSeen: { gte: c24h } } }),
+      prisma.snapshot.findFirst({ orderBy: { collectedAt: 'desc' }, select: { collectedAt: true } }),
+      prisma.workspaceSubscription.count({ where: { status: 'active' } }),
+      prisma.workspaceSubscription.count({ where: { status: 'trialing' } }),
+      prisma.activity.count({ where: { occurredAt: { gte: c24h } } }),
+      prisma.workspace.groupBy({ by: ['plan'], where: { deletedAt: null }, _count: { _all: true } }),
+      prisma.$queryRaw<{ plan: string; count: number }[]>`
+        SELECT w.plan AS plan, COUNT(s.id)::int AS count
+        FROM "Server" s JOIN "Workspace" w ON s."workspaceId" = w.id
+        WHERE w."deletedAt" IS NULL
+        GROUP BY w.plan`,
+      // Clientes (dono do workspace) por nº de servidores — top 15.
+      prisma.$queryRaw<{ name: string | null; email: string | null; plan: string; servers: number }[]>`
+        SELECT u.name AS name, u.email AS email, w.plan AS plan, COUNT(s.id)::int AS servers
+        FROM "Workspace" w
+        LEFT JOIN "User" u ON u."workspaceId" = w.id AND u.role = 'owner'
+        LEFT JOIN "Server" s ON s."workspaceId" = w.id
+        WHERE w."deletedAt" IS NULL
+        GROUP BY w.id, u.name, u.email, w.plan
+        ORDER BY servers DESC, u.email ASC
+        LIMIT 15`,
+      prisma.plan.findMany({ select: { code: true, name: true }, orderBy: { monthlyPriceCents: 'asc' } }),
+    ]);
+
+    const wsCountByPlan = new Map(wsByPlan.map((r) => [r.plan, r._count._all]));
+    const srvCountByPlan = new Map(serversByPlanRaw.map((r) => [r.plan, Number(r.count)]));
+    const byPlan = plans.map((p) => ({
+      code: p.code,
+      name: p.name,
+      workspaces: wsCountByPlan.get(p.code) ?? 0,
+      servers: srvCountByPlan.get(p.code) ?? 0,
+    }));
+
+    const topCustomers = topCustomersRaw.map((r) => ({
+      name: r.name ?? '—',
+      email: r.email ?? '',
+      plan: r.plan,
+      servers: Number(r.servers),
+    }));
+
+    const stats: AdminStatsDTO = {
+      users: { total: userTotal, admins: userAdmins, new7d: userNew7d },
+      workspaces: { total: wsTotal },
+      servers: {
+        total: srvTotal,
+        online: srvOnline,
+        offline: Math.max(0, srvTotal - srvOnline),
+        new7d: srvNew7d,
+      },
+      byPlan,
+      topCustomers,
+      security: { cveOpen, cveCritical, cveKev },
+      alerts: { open: alertOpen, critical: alertCritical },
+      collection: {
+        heartbeat24h,
+        lastCollectedAt: lastSnap?.collectedAt ? lastSnap.collectedAt.toISOString() : null,
+      },
+      activity: { last24h: activity24h },
+      subscriptions: { active: subActive, trialing: subTrialing },
+      generatedAt: now.toISOString(),
+    };
+    res.json(stats);
+  } catch (err) {
+    next(err);
+  }
+});
+
+const PROVIDERS = ['ollama', 'openai', 'anthropic', 'vllm', 'gemini'] as const;
 
 interface DbAISettings {
   id: number;
@@ -313,6 +438,7 @@ const systemPatchSchema = z.object({
   brandFont: z.string().min(1).max(80).optional(),
   brandThemeDefault: z.enum(['dark', 'light']).optional(),
   defaultPingCronExpr: z.string().min(3).max(120).optional(),
+  roadmapAiDescribe: z.boolean().optional(),
 });
 
 router.patch('/system', async (req: Request, res: Response, next: NextFunction) => {
@@ -596,7 +722,11 @@ router.post('/proxy/test', async (req: Request, res: Response, next: NextFunctio
 
 // ── Object Storage (S3-compatible, default Magalu Cloud) ───────────────
 
-import { getObjectStorageSettings, testObjectStorage } from '@/lib/objectStorage';
+import {
+  getObjectStorageSettings,
+  testObjectStorage,
+  createBucketInStorage,
+} from '@/lib/objectStorage';
 
 router.get('/object-storage', async (_req: Request, res: Response, next: NextFunction) => {
   try {
@@ -614,6 +744,8 @@ const objectStoragePatchSchema = z.object({
   // Empty string → limpar secret. Omitido → mantém atual.
   secretKey: z.string().max(500).nullable().optional(),
   defaultBucket: z.string().max(200).nullable().optional(),
+  ticketsBucket: z.string().max(200).nullable().optional(),
+  backupsBucket: z.string().max(200).nullable().optional(),
   pathStyle: z.boolean().optional(),
   active: z.boolean().optional(),
 });
@@ -630,6 +762,8 @@ router.patch('/object-storage', async (req: Request, res: Response, next: NextFu
       'region',
       'accessKey',
       'defaultBucket',
+      'ticketsBucket',
+      'backupsBucket',
       'pathStyle',
       'active',
     ] as const) {
@@ -676,6 +810,19 @@ router.post('/object-storage/test', async (req: Request, res: Response, next: Ne
           }
         : undefined,
     });
+    res.json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+const createBucketSchema = z.object({ bucket: z.string().min(1).max(200) });
+
+router.post('/object-storage/bucket', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = createBucketSchema.safeParse(req.body ?? {});
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const result = await createBucketInStorage(parsed.data.bucket);
     res.json(result);
   } catch (err) {
     next(err);
@@ -1237,6 +1384,96 @@ router.patch('/users/:id/plan', async (req: Request, res: Response, next: NextFu
   }
 });
 
+// ── Cancelar assinatura paga (admin) ────────────────────────────────
+//
+// Dois modos:
+//   • immediate  — volta pro Free AGORA + anula faturas em aberto.
+//   • period_end — mantém o plano até currentPeriodEnd; o sweep rebaixa
+//     quando vencer. Também anula faturas em aberto e para a renovação.
+// O cancelamento no gateway é best-effort: se falhar (ref velha/gateway
+// off), seguimos com o efeito local pra não travar a ação do admin.
+const cancelPlanSchema = z.object({ mode: z.enum(['immediate', 'period_end']) });
+
+router.post('/users/:id/plan/cancel', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const id = Number.parseInt(req.params.id ?? '', 10);
+    if (!Number.isFinite(id) || id <= 0) throw new ValidationError('id inválido');
+    const parsed = cancelPlanSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+
+    const user = await prisma.user.findUnique({ where: { id }, select: { workspaceId: true } });
+    if (!user) throw new ValidationError('usuário não encontrado');
+
+    const sub = await prisma.workspaceSubscription.findUnique({
+      where: { workspaceId: user.workspaceId },
+      include: { plan: { select: { code: true } } },
+    });
+    if (!sub) throw new ValidationError('workspace não tem assinatura');
+    if (sub.lifetime) throw new ValidationError('assinatura lifetime/founder não é cancelável por aqui');
+    if (sub.plan.code === 'free') throw new ValidationError('workspace já está no plano Free');
+
+    const now = new Date();
+    // period_end só faz sentido com período futuro; senão vira immediate.
+    const periodEndValid = !!sub.currentPeriodEnd && sub.currentPeriodEnd.getTime() > now.getTime();
+    const mode = parsed.data.mode === 'period_end' && periodEndValid ? 'period_end' : 'immediate';
+
+    // 1. Cancela no gateway (best-effort).
+    const provider: GatewayProvider = sub.activeProvider === 'stripe' ? 'stripe' : 'abacatepay';
+    const activeId = provider === 'stripe' ? sub.stripeSubscriptionId : sub.abacateSubscriptionId;
+    if (activeId) {
+      try {
+        await getGateway(provider).cancelSubscription(activeId, { atPeriodEnd: mode === 'period_end' });
+      } catch (err) {
+        console.warn('[admin.cancel] cancelamento no gateway falhou (seguindo local):', err);
+      }
+    }
+
+    // 2. Anula faturas não pagas.
+    const voided = await prisma.invoice.updateMany({
+      where: { workspaceId: user.workspaceId, status: { in: ['open', 'draft'] } },
+      data: { status: 'void' },
+    });
+
+    // 3. Efeito local.
+    let effectiveUntil: string | null = null;
+    if (mode === 'immediate') {
+      const freePlan = await prisma.plan.findUnique({ where: { code: 'free' } });
+      if (!freePlan) throw new HttpError(500, 'catálogo de planos não inicializado');
+      await prisma.$transaction([
+        prisma.workspaceSubscription.update({
+          where: { id: sub.id },
+          data: {
+            planId: freePlan.id,
+            status: 'canceled',
+            canceledAt: now,
+            cancelAtPeriodEnd: false,
+            pendingPlanId: null,
+            pendingAbacateSubscriptionId: null,
+            pendingStripeSubscriptionId: null,
+            activeProvider: null,
+          },
+        }),
+        prisma.workspace.update({
+          where: { id: user.workspaceId },
+          data: { plan: freePlan.code, serverLimit: freePlan.maxServers },
+        }),
+      ]);
+    } else {
+      // Mantém o plano + acesso até o fim do período; o sweep rebaixa depois.
+      await prisma.workspaceSubscription.update({
+        where: { id: sub.id },
+        data: { cancelAtPeriodEnd: true, canceledAt: now },
+      });
+      effectiveUntil = sub.currentPeriodEnd!.toISOString();
+    }
+
+    await invalidateEntitlements(user.workspaceId);
+    res.json({ ok: true, mode, voidedInvoices: voided.count, effectiveUntil });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // ── Plans (admin) ───────────────────────────────────────────────────
 //
 // CRUD do catálogo de planos. Regras:
@@ -1260,6 +1497,7 @@ function toPlanDTO(
     updatedAt: Date;
   },
   subscriberCount: number,
+  usdPriceCents: number | null = null,
 ): AdminPlanDTO {
   return {
     id: p.id,
@@ -1268,6 +1506,7 @@ function toPlanDTO(
     maxServers: p.maxServers,
     features: p.features,
     monthlyPriceCents: p.monthlyPriceCents,
+    usdPriceCents,
     publiclyListed: p.publiclyListed,
     active: p.active,
     createdAt: p.createdAt.toISOString(),
@@ -1277,13 +1516,47 @@ function toPlanDTO(
   };
 }
 
+/** Upsert do preço USD (PlanPrice). amount<=0 remove. Zera o
+ *  gatewayPriceId quando o valor muda (Stripe Price é imutável → recria). */
+async function setUsdPrice(planId: number, amountCents: number): Promise<void> {
+  if (amountCents <= 0) {
+    await prisma.planPrice.deleteMany({ where: { planId, currency: 'USD' } });
+    return;
+  }
+  const existing = await prisma.planPrice.findUnique({
+    where: { planId_currency: { planId, currency: 'USD' } },
+  });
+  await prisma.planPrice.upsert({
+    where: { planId_currency: { planId, currency: 'USD' } },
+    create: { planId, currency: 'USD', amountCents, gatewayProvider: 'stripe' },
+    update: {
+      amountCents,
+      // valor mudou → ref antiga do Stripe fica obsoleta.
+      ...(existing && existing.amountCents !== amountCents ? { gatewayPriceId: null } : {}),
+    },
+  });
+}
+
+async function usdPriceOf(planId: number): Promise<number | null> {
+  const pp = await prisma.planPrice.findUnique({
+    where: { planId_currency: { planId, currency: 'USD' } },
+    select: { amountCents: true },
+  });
+  return pp?.amountCents ?? null;
+}
+
 router.get('/plans', async (_req: Request, res: Response, next: NextFunction) => {
   try {
     const rows = await prisma.plan.findMany({
       orderBy: { monthlyPriceCents: 'asc' },
-      include: { _count: { select: { subscriptions: true } } },
+      include: {
+        _count: { select: { subscriptions: true } },
+        prices: { where: { currency: 'USD' }, select: { amountCents: true } },
+      },
     });
-    const plans = rows.map((p) => toPlanDTO(p, p._count.subscriptions));
+    const plans = rows.map((p) =>
+      toPlanDTO(p, p._count.subscriptions, p.prices[0]?.amountCents ?? null),
+    );
     const features: FeatureCatalogEntry[] = FEATURE_CATALOG.map((f) => ({ ...f }));
     const response: AdminPlansResponse = { plans, features };
     res.json(response);
@@ -1313,6 +1586,7 @@ const planCreateSchema = z.object({
   maxServers: z.number().int().nonnegative().max(100000).nullable(),
   features: featuresSchema,
   monthlyPriceCents: z.number().int().nonnegative().max(10_000_000),
+  usdPriceCents: z.number().int().nonnegative().max(10_000_000).optional(),
   publiclyListed: z.boolean().optional(),
   active: z.boolean().optional(),
 });
@@ -1335,7 +1609,10 @@ router.post('/plans', async (req: Request, res: Response, next: NextFunction) =>
         active: parsed.data.active ?? true,
       },
     });
-    res.status(201).json(toPlanDTO(created, 0));
+    if (parsed.data.usdPriceCents !== undefined) {
+      await setUsdPrice(created.id, parsed.data.usdPriceCents);
+    }
+    res.status(201).json(toPlanDTO(created, 0, await usdPriceOf(created.id)));
   } catch (err) {
     next(err);
   }
@@ -1346,6 +1623,7 @@ const planPatchSchema = z.object({
   maxServers: z.number().int().nonnegative().max(100000).nullable().optional(),
   features: featuresSchema.optional(),
   monthlyPriceCents: z.number().int().nonnegative().max(10_000_000).optional(),
+  usdPriceCents: z.number().int().nonnegative().max(10_000_000).optional(),
   publiclyListed: z.boolean().optional(),
   active: z.boolean().optional(),
 });
@@ -1365,8 +1643,11 @@ router.patch('/plans/:id', async (req: Request, res: Response, next: NextFunctio
     if (CORE_PLAN_CODES.has(existing.code) && parsed.data.active === false) {
       throw new ValidationError(`plano core "${existing.code}" não pode ser inativado`);
     }
-    const updated = await prisma.plan.update({ where: { id }, data: parsed.data });
-    res.json(toPlanDTO(updated, existing._count.subscriptions));
+    // usdPriceCents não é coluna de Plan — vai pra PlanPrice.
+    const { usdPriceCents, ...planData } = parsed.data;
+    const updated = await prisma.plan.update({ where: { id }, data: planData });
+    if (usdPriceCents !== undefined) await setUsdPrice(id, usdPriceCents);
+    res.json(toPlanDTO(updated, existing._count.subscriptions, await usdPriceOf(id)));
   } catch (err) {
     next(err);
   }
@@ -1398,18 +1679,22 @@ router.delete('/plans/:id', async (req: Request, res: Response, next: NextFuncti
 
 // ── Billing settings (admin) ────────────────────────────────────────
 //
-// Configuração do gateway AbacatePay — singleton. Os campos sensíveis
-// (`apiKey`, `webhookSecret`) são mascarados como `***` no GET; o PUT
-// só sobrescreve quando o valor enviado é diferente de `***` (UI manda
-// `***` quando não quer mexer, ou o valor novo quando o admin digitou).
-import { abacate, BillingNotConfigured, AbacateApiError } from '@/lib/abacatepay/client';
+// Configuração dos gateways de pagamento (AbacatePay + Stripe), uma row
+// por provider, + configs globais de trial (row "_global"). Campos
+// sensíveis (`apiKey`/`publishableKey`/`webhookSecret`) são mascarados no
+// GET; o PUT só sobrescreve quando o valor != `***`.
+import { abacate } from '@/lib/gateways/abacatepay/client';
+import { withStripe } from '@/lib/gateways/stripe/client';
+import { BillingNotConfigured, GatewayApiError } from '@/lib/gateways/errors';
+import { GLOBAL_SETTINGS } from '@/lib/gateways/settings';
 import type {
+  BillingProvider,
   BillingSettingsDTO,
-  BillingSettingsUpdateInput as _BillingSettingsUpdateInput,
+  BillingSettingsResponse,
 } from '@repo/types';
-void (null as unknown as _BillingSettingsUpdateInput);
 
 const MASKED = '***';
+const GATEWAY_PROVIDERS: BillingProvider[] = ['abacatepay', 'stripe'];
 
 function mask(v: string | null): string | null {
   if (!v) return null;
@@ -1417,173 +1702,208 @@ function mask(v: string | null): string | null {
   return `${MASKED}${v.slice(-4)}`;
 }
 
-function publicWebhookUrl(req: Request): string {
-  // Preferência: PUBLIC_API_URL env (prod). Fallback: deduz pelo host.
+function apiBaseUrl(req: Request): string {
   const envBase = process.env.PUBLIC_API_URL?.replace(/\/$/, '');
-  if (envBase) return `${envBase}/api/billing/webhook`;
+  if (envBase) return envBase;
   const proto = (req.headers['x-forwarded-proto'] as string | undefined) ?? req.protocol;
   const host = (req.headers['x-forwarded-host'] as string | undefined) ?? req.get('host');
-  return `${proto}://${host}/api/billing/webhook`;
+  return `${proto}://${host}`;
 }
 
-async function loadBillingSettings(): Promise<{
-  apiKey: string | null;
-  webhookSecret: string | null;
-  webhookId: string | null;
-  environment: 'dev' | 'live';
-  active: boolean;
-  trialEnabled: boolean;
-  trialDays: number;
-  updatedAt: Date | null;
-  updatedBy: string | null;
-}> {
-  const row = await prisma.billingSettings.findUnique({ where: { id: 1 } });
+function webhookUrlFor(req: Request, provider: BillingProvider): string {
+  const base = apiBaseUrl(req);
+  return provider === 'stripe'
+    ? `${base}/api/billing/webhook/stripe`
+    : `${base}/api/billing/webhook`;
+}
+
+async function loadGatewayDTO(provider: BillingProvider, req: Request): Promise<BillingSettingsDTO> {
+  const row = await prisma.billingSettings.findUnique({ where: { provider } });
   return {
-    apiKey: row?.apiKey ?? null,
-    webhookSecret: row?.webhookSecret ?? null,
+    provider,
+    apiKey: mask(row?.apiKey ?? null),
+    apiKeySet: !!row?.apiKey,
+    publishableKey: mask(row?.publishableKey ?? null),
+    publishableKeySet: !!row?.publishableKey,
+    webhookSecret: mask(row?.webhookSecret ?? null),
+    webhookSecretSet: !!row?.webhookSecret,
     webhookId: row?.webhookId ?? null,
     environment: row?.environment === 'live' ? 'live' : 'dev',
     active: row?.active ?? false,
-    trialEnabled: row?.trialEnabled ?? false,
-    trialDays: row?.trialDays ?? 14,
-    updatedAt: row?.updatedAt ?? null,
+    webhookEndpointUrl: webhookUrlFor(req, provider),
+    updatedAt: row?.updatedAt?.toISOString() ?? null,
     updatedBy: row?.updatedBy ?? null,
   };
 }
 
-function toBillingSettingsDTO(s: Awaited<ReturnType<typeof loadBillingSettings>>, req: Request): BillingSettingsDTO {
+async function loadBillingResponse(req: Request): Promise<BillingSettingsResponse> {
+  const gateways = await Promise.all(GATEWAY_PROVIDERS.map((p) => loadGatewayDTO(p, req)));
+  // Trial vive em "_global"; fallback pra row legada do abacatepay.
+  const [globalRow, legacyRow] = await Promise.all([
+    prisma.billingSettings.findUnique({ where: { provider: GLOBAL_SETTINGS } }),
+    prisma.billingSettings.findUnique({ where: { provider: 'abacatepay' } }),
+  ]);
+  const trialRow = globalRow ?? legacyRow;
   return {
-    provider: 'abacatepay',
-    apiKey: mask(s.apiKey),
-    apiKeySet: !!s.apiKey,
-    webhookSecret: mask(s.webhookSecret),
-    webhookSecretSet: !!s.webhookSecret,
-    webhookId: s.webhookId,
-    environment: s.environment,
-    active: s.active,
-    trialEnabled: s.trialEnabled,
-    trialDays: s.trialDays,
-    webhookEndpointUrl: publicWebhookUrl(req),
-    updatedAt: s.updatedAt?.toISOString() ?? null,
-    updatedBy: s.updatedBy,
+    gateways,
+    trialEnabled: trialRow?.trialEnabled ?? false,
+    trialDays: trialRow?.trialDays ?? 14,
   };
 }
 
 router.get('/billing-settings', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const s = await loadBillingSettings();
-    res.json(toBillingSettingsDTO(s, req));
+    res.json(await loadBillingResponse(req));
   } catch (err) {
     next(err);
   }
 });
 
 const billingPatchSchema = z.object({
+  provider: z.enum(['abacatepay', 'stripe']),
   // String vazia = limpar o campo. `***` = preservar valor atual.
   apiKey: z.string().max(500).optional(),
+  publishableKey: z.string().max(500).optional(),
   webhookSecret: z.string().max(500).optional(),
   webhookId: z.string().max(120).nullable().optional(),
   environment: z.enum(['dev', 'live']).optional(),
   active: z.boolean().optional(),
-  trialEnabled: z.boolean().optional(),
-  trialDays: z.number().int().min(1).max(90).optional(),
 });
+
+/** Aplica a semântica de sentinel `***`/'' a um campo secreto. */
+function applySecret(data: Record<string, unknown>, key: string, value: string | undefined): void {
+  if (value === undefined || value === MASKED) return; // mantém
+  data[key] = value === '' ? null : value;
+}
 
 router.put('/billing-settings', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = billingPatchSchema.safeParse(req.body);
     if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const provider = parsed.data.provider;
 
-    const current = await loadBillingSettings();
     const data: Record<string, unknown> = {};
-
-    if (parsed.data.apiKey !== undefined) {
-      if (parsed.data.apiKey === MASKED) {
-        // Sentinel "manter atual" — ignora.
-      } else if (parsed.data.apiKey === '') {
-        data.apiKey = null;
-      } else {
-        data.apiKey = parsed.data.apiKey;
-      }
-    }
-    if (parsed.data.webhookSecret !== undefined) {
-      if (parsed.data.webhookSecret === MASKED) {
-        // Mantém.
-      } else if (parsed.data.webhookSecret === '') {
-        data.webhookSecret = null;
-      } else {
-        data.webhookSecret = parsed.data.webhookSecret;
-      }
-    }
+    applySecret(data, 'apiKey', parsed.data.apiKey);
+    applySecret(data, 'publishableKey', parsed.data.publishableKey);
+    applySecret(data, 'webhookSecret', parsed.data.webhookSecret);
     if (parsed.data.webhookId !== undefined) data.webhookId = parsed.data.webhookId;
     if (parsed.data.environment !== undefined) data.environment = parsed.data.environment;
     if (parsed.data.active !== undefined) data.active = parsed.data.active;
-    if (parsed.data.trialEnabled !== undefined) data.trialEnabled = parsed.data.trialEnabled;
-    if (parsed.data.trialDays !== undefined) data.trialDays = parsed.data.trialDays;
 
     const email = (req as Request & { user?: { email?: string } }).user?.email ?? 'admin';
     data.updatedBy = email;
 
-    // Upsert manual — id=1 fixo.
     await prisma.billingSettings.upsert({
-      where: { id: 1 },
-      create: { id: 1, ...(data as Record<string, never>) },
+      where: { provider },
+      create: { provider, ...(data as Record<string, never>) },
       update: data,
     });
 
-    const after = await loadBillingSettings();
-    void current; // ack
-    res.json(toBillingSettingsDTO(after, req));
+    res.json(await loadBillingResponse(req));
   } catch (err) {
     next(err);
   }
 });
 
+const billingTrialSchema = z.object({
+  trialEnabled: z.boolean().optional(),
+  trialDays: z.number().int().min(1).max(90).optional(),
+});
+
+/** Configs globais de trial (row "_global"). */
+router.put('/billing-settings/trial', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const parsed = billingTrialSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const data: Record<string, unknown> = {};
+    if (parsed.data.trialEnabled !== undefined) data.trialEnabled = parsed.data.trialEnabled;
+    if (parsed.data.trialDays !== undefined) data.trialDays = parsed.data.trialDays;
+    data.updatedBy = (req as Request & { user?: { email?: string } }).user?.email ?? 'admin';
+
+    await prisma.billingSettings.upsert({
+      where: { provider: GLOBAL_SETTINGS },
+      create: { provider: GLOBAL_SETTINGS, ...(data as Record<string, never>) },
+      update: data,
+    });
+    res.json(await loadBillingResponse(req));
+  } catch (err) {
+    next(err);
+  }
+});
+
+const registerWebhookSchema = z.object({ provider: z.enum(['abacatepay', 'stripe']) });
+
 /**
- * Registra (ou re-registra) o webhook no AbacatePay. Usa o
- * `webhookSecret` configurado + a URL pública deduzida. Salva o
- * `webhookId` devolvido pra permitir delete/rotation depois.
+ * Registra (ou re-registra) o webhook no gateway escolhido e salva o
+ * `webhookId` (+ signing secret, no Stripe) pra rotação posterior.
  */
 router.post('/billing-settings/register-webhook', async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const s = await loadBillingSettings();
-    if (!s.apiKey || !s.webhookSecret) {
-      throw new ValidationError('apiKey e webhookSecret precisam estar configurados antes');
-    }
-    const endpoint = publicWebhookUrl(req);
-    if (!endpoint.startsWith('https://')) {
+    const parsed = registerWebhookSchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const provider = parsed.data.provider;
+
+    const row = await prisma.billingSettings.findUnique({ where: { provider } });
+    if (!row?.apiKey) throw new ValidationError('apiKey precisa estar configurada antes');
+
+    const base = webhookUrlFor(req, provider);
+    if (!base.startsWith('https://')) {
       throw new ValidationError('webhook endpoint precisa ser HTTPS — configure PUBLIC_API_URL');
     }
+
     try {
-      const created = await abacate.webhooks.register({
-        name: 'sCenter',
-        endpoint,
-        secret: s.webhookSecret,
-        events: [
-          // Modelo "sCenter owns the ledger" → checkout.* é o principal.
-          'checkout.completed',
-          'checkout.refunded',
-          'checkout.lost',
-          // Subscription.* mantidos pra retrocompat / migration de planos.
-          'subscription.completed',
-          'subscription.renewed',
-          'subscription.cancelled',
-          'subscription.trial_started',
-          // PIX one-shot (futuros addons avulsos).
-          'transparent.completed',
-        ],
-      });
-      await prisma.billingSettings.update({
-        where: { id: 1 },
-        data: { webhookId: created.id },
-      });
-      const after = await loadBillingSettings();
-      res.json(toBillingSettingsDTO(after, req));
+      if (provider === 'stripe') {
+        // Stripe: cria o endpoint via API; o signing secret (whsec_) só
+        // volta na criação — guardamos como webhookSecret.
+        const created = await withStripe('webhookEndpoints.create', (s) =>
+          s.webhookEndpoints.create({
+            url: base,
+            enabled_events: [
+              'checkout.session.completed',
+              'invoice.paid',
+              'invoice.payment_succeeded',
+              'customer.subscription.deleted',
+            ],
+            description: 'sCenter',
+          }),
+        );
+        await prisma.billingSettings.update({
+          where: { provider },
+          data: { webhookId: created.id, webhookSecret: created.secret ?? row.webhookSecret },
+        });
+      } else {
+        // AbacatePay: o webhookSecret vai na query-string do endpoint
+        // (camada 1 de autenticação). Precisa estar setado antes.
+        if (!row.webhookSecret) {
+          throw new ValidationError('webhookSecret precisa estar configurado antes');
+        }
+        const endpoint = `${base}?webhookSecret=${encodeURIComponent(row.webhookSecret)}`;
+        const created = await abacate.webhooks.register({
+          name: 'sCenter',
+          endpoint,
+          secret: row.webhookSecret,
+          events: [
+            'checkout.completed',
+            'checkout.refunded',
+            'checkout.lost',
+            'subscription.completed',
+            'subscription.renewed',
+            'subscription.cancelled',
+            'subscription.trial_started',
+            'transparent.completed',
+          ],
+        });
+        await prisma.billingSettings.update({
+          where: { provider },
+          data: { webhookId: created.id },
+        });
+      }
+      res.json(await loadBillingResponse(req));
     } catch (err) {
       if (err instanceof BillingNotConfigured) {
         throw new HttpError(503, 'billing inativo — ative antes de registrar webhook');
       }
-      if (err instanceof AbacateApiError) {
+      if (err instanceof GatewayApiError) {
         throw new HttpError(502, `gateway: ${err.message}`);
       }
       throw err;
@@ -1816,5 +2136,164 @@ function safeJsonParse(s: string): unknown {
     return s; // mantém como string se não for JSON válido
   }
 }
+
+// ── Financeiro: dashboard + faturas (admin) ─────────────────────────
+type RawInvoice = {
+  publicId: string;
+  number: string | null;
+  status: string;
+  amountCents: number;
+  currency: string;
+  description: string | null;
+  periodStart: Date;
+  periodEnd: Date;
+  dueDate: Date | null;
+  paidAt: Date | null;
+  createdAt: Date;
+  planId: number;
+  workspaceId: number;
+};
+
+/** Enriquece faturas com nome do workspace, e-mail do dono e nome do plano. */
+async function enrichInvoices(invoices: RawInvoice[]): Promise<InvoiceDTO[]> {
+  const wsIds = [...new Set(invoices.map((i) => i.workspaceId))];
+  const planIds = [...new Set(invoices.map((i) => i.planId))];
+  const [workspaces, plans, users] = await Promise.all([
+    prisma.workspace.findMany({ where: { id: { in: wsIds } }, select: { id: true, name: true } }),
+    prisma.plan.findMany({ where: { id: { in: planIds } }, select: { id: true, name: true } }),
+    prisma.user.findMany({
+      where: { workspaceId: { in: wsIds } },
+      select: { workspaceId: true, email: true },
+      orderBy: { id: 'asc' },
+    }),
+  ]);
+  const wsName = new Map(workspaces.map((w) => [w.id, w.name]));
+  const planName = new Map(plans.map((p) => [p.id, p.name]));
+  const emailByWs = new Map<number, string>();
+  for (const u of users) if (!emailByWs.has(u.workspaceId)) emailByWs.set(u.workspaceId, u.email);
+  return invoices.map((i) => ({
+    publicId: i.publicId,
+    number: i.number ?? i.publicId,
+    status: i.status as InvoiceDTO['status'],
+    amountCents: i.amountCents,
+    currency: i.currency,
+    description: i.description,
+    periodStart: i.periodStart.toISOString(),
+    periodEnd: i.periodEnd.toISOString(),
+    dueDate: i.dueDate?.toISOString() ?? null,
+    paidAt: i.paidAt?.toISOString() ?? null,
+    createdAt: i.createdAt.toISOString(),
+    planName: planName.get(i.planId) ?? null,
+    workspaceId: i.workspaceId,
+    workspaceName: wsName.get(i.workspaceId) ?? null,
+    userEmail: emailByWs.get(i.workspaceId) ?? null,
+  }));
+}
+
+router.get('/billing/dashboard', async (_req: Request, res: Response, next: NextFunction) => {
+  try {
+    const now = new Date();
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const [activeSubs, statusGroups, paidInvoices, recent] = await Promise.all([
+      prisma.workspaceSubscription.findMany({
+        where: { status: 'active', lifetime: false },
+        include: { plan: { select: { code: true, name: true, monthlyPriceCents: true } } },
+      }),
+      prisma.workspaceSubscription.groupBy({ by: ['status'], _count: { _all: true } }),
+      prisma.invoice.findMany({ where: { status: 'paid' }, select: { amountCents: true, paidAt: true } }),
+      prisma.invoice.findMany({ where: { status: 'paid' }, orderBy: { paidAt: 'desc' }, take: 10 }),
+    ]);
+
+    let mrr = 0;
+    const byPlan = new Map<string, { code: string; name: string; count: number; mrrCents: number }>();
+    for (const s of activeSubs) {
+      const price = s.plan?.monthlyPriceCents ?? 0;
+      mrr += price;
+      const code = s.plan?.code ?? 'unknown';
+      const cur = byPlan.get(code) ?? { code, name: s.plan?.name ?? code, count: 0, mrrCents: 0 };
+      cur.count += 1;
+      cur.mrrCents += price;
+      byPlan.set(code, cur);
+    }
+
+    let total = 0;
+    let month = 0;
+    const monthMap = new Map<string, number>();
+    for (const inv of paidInvoices) {
+      total += inv.amountCents;
+      const d = inv.paidAt;
+      if (d) {
+        if (d >= monthStart) month += inv.amountCents;
+        const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        monthMap.set(k, (monthMap.get(k) ?? 0) + inv.amountCents);
+      }
+    }
+    const revenueByMonth: { month: string; cents: number }[] = [];
+    for (let i = 11; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      revenueByMonth.push({ month: k, cents: monthMap.get(k) ?? 0 });
+    }
+
+    const counts = { active: 0, trialing: 0, pastDue: 0, canceled: 0 };
+    for (const g of statusGroups) {
+      const c = g._count._all;
+      if (g.status === 'active') counts.active = c;
+      else if (g.status === 'trialing') counts.trialing = c;
+      else if (g.status === 'past_due') counts.pastDue = c;
+      else if (g.status === 'canceled') counts.canceled = c;
+    }
+
+    const out: AdminFinanceDashboard = {
+      mrrCents: mrr,
+      totalRevenueCents: total,
+      monthRevenueCents: month,
+      subscriptions: counts,
+      planBreakdown: [...byPlan.values()].sort((a, b) => b.mrrCents - a.mrrCents),
+      revenueByMonth,
+      recentInvoices: await enrichInvoices(recent),
+    };
+    res.json(out);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/billing/invoices', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const wid = req.query.workspaceId ? Number(req.query.workspaceId) : undefined;
+    const limit = Math.min(Number(req.query.limit) || 50, 200);
+    const offset = Number(req.query.offset) || 0;
+    const where = {
+      ...(status ? { status } : {}),
+      ...(wid && Number.isFinite(wid) ? { workspaceId: wid } : {}),
+    };
+    const [rows, total] = await Promise.all([
+      prisma.invoice.findMany({ where, orderBy: { createdAt: 'desc' }, take: limit, skip: offset }),
+      prisma.invoice.count({ where }),
+    ]);
+    const out: InvoiceListResponse = { invoices: await enrichInvoices(rows), total };
+    res.json(out);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get(
+  '/billing/invoices/:publicId/pdf',
+  async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const data = await loadInvoicePdfData(req.params.publicId!);
+      if (!data) throw new HttpError(404, 'fatura não encontrada');
+      const pdf = await buildInvoicePdf(data);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="fatura-${data.number}.pdf"`);
+      res.send(pdf);
+    } catch (err) {
+      next(err);
+    }
+  },
+);
 
 export default router;

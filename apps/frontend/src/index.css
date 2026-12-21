@@ -168,6 +168,16 @@ html.light .hairline {
   background: transparent;
 }
 
+/* Scroll horizontal SEM barra visível — usado na strip de abas (rola via
+   trackpad/shift-wheel, mas sem a barrinha de 10px poluindo o layout). */
+.no-scrollbar {
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* IE/Edge legado */
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none; /* Chrome/Safari */
+}
+
 /* focus rings */
 .ring-accent:focus-visible {
   outline: 2px solid var(--accent);

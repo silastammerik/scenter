@@ -93,6 +93,23 @@ router.post('/device-code', async (req: Request, res: Response, next: NextFuncti
   }
 });
 
+/**
+ * Echo do IP de origem (texto puro). O agente chama com `curl -4` e `curl -6`
+ * separadamente pra descobrir seu IP PÚBLICO v4 e v6 — o Cloudflare repassa o
+ * IP real do cliente em `cf-connecting-ip`. Público (não vaza nada: devolve só
+ * o IP de quem chamou) e sem dependência de terceiros (ipify etc.).
+ */
+router.get('/echo-ip', (req: Request, res: Response) => {
+  const cfIp = req.headers['cf-connecting-ip'];
+  const xff = req.headers['x-forwarded-for'];
+  const ip =
+    (typeof cfIp === 'string' ? cfIp.trim() : '') ||
+    (typeof xff === 'string' ? (xff.split(',')[0] ?? '').trim() : '') ||
+    req.socket.remoteAddress ||
+    '';
+  res.type('text/plain').send(ip);
+});
+
 router.get('/device-code/:code', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const { isValidDeviceCode } = await import('@/lib/deviceCode');
@@ -337,6 +354,8 @@ const heartbeatSchema = z.object({
   rebootRequired: z.boolean().optional(),
   rebootRequiredPkgs: z.array(z.string().max(200)).max(500).optional(),
   primaryIp: z.string().max(64).nullable().optional(),
+  publicIp4: z.string().max(64).nullable().optional(),
+  publicIp6: z.string().max(64).nullable().optional(),
   /**
    * Coleta de backup do cPanel — null quando não tem cPanel ou
    * `/var/cpanel/backups` não existe. Backend faz upsert dos `history[]`
@@ -483,6 +502,8 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
             ? JSON.stringify(h.rebootRequiredPkgs)
             : null,
         primaryIp: h.primaryIp ?? null,
+        publicIp4: h.publicIp4?.trim() || null,
+        publicIp6: h.publicIp6?.trim() || null,
         // WHM/Plesk-side columns — populated quando whmapi1 ou plesk db
         // estiveram disponíveis localmente. As colunas exclusivas de cPanel
         // (services, ips, php, backups, autossl, resellers, mailQueue) ficam

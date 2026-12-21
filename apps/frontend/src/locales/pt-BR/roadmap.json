@@ -1,0 +1,76 @@
+{
+  "title": "Roadmap",
+  "subtitle": "Vote no que importa pra você ou sugira uma nova feature. Eu priorizo o desenvolvimento pelo que a comunidade mais pede.",
+  "suggest_btn": "Sugerir feature",
+  "loading": "Carregando…",
+  "empty": "Ainda não há itens no roadmap. Seja o primeiro a sugerir uma feature!",
+  "col_empty": "Nada aqui ainda.",
+  "votes_one": "{{count}} voto",
+  "votes_other": "{{count}} votos",
+  "vote_aria": "Votar neste item",
+  "unvote_aria": "Remover meu voto",
+  "suggested_by": "por {{name}}",
+  "pending_badge": "Aguardando aprovação",
+  "col": {
+    "analyzing": "Em análise",
+    "planned": "Planejado",
+    "in_progress": "Em desenvolvimento",
+    "done": "Concluído"
+  },
+  "status": {
+    "pending": "Em moderação",
+    "analyzing": "Em análise",
+    "planned": "Planejado",
+    "in_progress": "Em desenvolvimento",
+    "done": "Concluído",
+    "declined": "Recusado"
+  },
+  "form": {
+    "title": "Sugerir uma feature",
+    "field_title": "Título",
+    "field_title_ph": "Ex: Alertas via Telegram",
+    "field_description": "Descrição (opcional)",
+    "field_description_ph": "Conte o que você precisa e por quê…",
+    "cancel": "Cancelar",
+    "submit": "Enviar sugestão",
+    "submitting": "Enviando…",
+    "created": "Enviada! Já aparece pra você como 'aguardando aprovação' e fica pública quando for aprovada."
+  },
+  "translate": {
+    "btn": "Traduzir com IA",
+    "running": "Traduzindo…",
+    "done": "Traduções geradas.",
+    "hint": "Traduz o texto já salvo pros 3 idiomas. Salve antes se editou algo.",
+    "unavailable": "IA não configurada. Ative um provedor em Admin → IA pra traduzir."
+  },
+  "describe": {
+    "btn": "Gerar com IA",
+    "running": "Gerando…",
+    "need_title": "Digite um título primeiro",
+    "unavailable": "Geração por IA indisponível (desativada ou IA não configurada)."
+  },
+  "moderation": {
+    "title": "Moderação",
+    "badge_one": "{{count}} sugestão aguardando",
+    "badge_other": "{{count}} sugestões aguardando",
+    "desc": "Sugestões aguardando sua aprovação. Aprovar move pra \"Em análise\"; recusar tira do board.",
+    "approve": "Aprovar",
+    "decline": "Recusar",
+    "approved": "Sugestão aprovada.",
+    "declined": "Sugestão recusada."
+  },
+  "admin": {
+    "move_label": "Mover para",
+    "edit": "Editar",
+    "delete": "Excluir",
+    "delete_confirm": "Excluir este item do roadmap? Os votos também serão removidos.",
+    "deleted": "Item excluído.",
+    "edit_title": "Editar item",
+    "field_admin_note": "Nota oficial (aparece no card)",
+    "field_admin_note_ph": "Ex: Previsto pro próximo trimestre.",
+    "field_status": "Coluna",
+    "save": "Salvar",
+    "saving": "Salvando…",
+    "updated": "Item atualizado."
+  }
+}

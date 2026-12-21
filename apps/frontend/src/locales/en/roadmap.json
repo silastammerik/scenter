@@ -1,0 +1,76 @@
+{
+  "title": "Roadmap",
+  "subtitle": "Vote on what matters to you or suggest a new feature. I prioritize development based on what the community asks for most.",
+  "suggest_btn": "Suggest feature",
+  "loading": "Loading…",
+  "empty": "No roadmap items yet. Be the first to suggest a feature!",
+  "col_empty": "Nothing here yet.",
+  "votes_one": "{{count}} vote",
+  "votes_other": "{{count}} votes",
+  "vote_aria": "Vote for this item",
+  "unvote_aria": "Remove my vote",
+  "suggested_by": "by {{name}}",
+  "pending_badge": "Awaiting approval",
+  "col": {
+    "analyzing": "Under review",
+    "planned": "Planned",
+    "in_progress": "In progress",
+    "done": "Done"
+  },
+  "status": {
+    "pending": "In moderation",
+    "analyzing": "Under review",
+    "planned": "Planned",
+    "in_progress": "In progress",
+    "done": "Done",
+    "declined": "Declined"
+  },
+  "form": {
+    "title": "Suggest a feature",
+    "field_title": "Title",
+    "field_title_ph": "e.g. Telegram alerts",
+    "field_description": "Description (optional)",
+    "field_description_ph": "Tell us what you need and why…",
+    "cancel": "Cancel",
+    "submit": "Send suggestion",
+    "submitting": "Sending…",
+    "created": "Sent! It already shows up for you as 'awaiting approval' and goes public once approved."
+  },
+  "translate": {
+    "btn": "Translate with AI",
+    "running": "Translating…",
+    "done": "Translations generated.",
+    "hint": "Translates the saved text into all 3 languages. Save first if you edited it.",
+    "unavailable": "AI not configured. Enable a provider in Admin → AI to translate."
+  },
+  "describe": {
+    "btn": "Generate with AI",
+    "running": "Generating…",
+    "need_title": "Type a title first",
+    "unavailable": "AI generation unavailable (disabled or AI not configured)."
+  },
+  "moderation": {
+    "title": "Moderation",
+    "badge_one": "{{count}} suggestion waiting",
+    "badge_other": "{{count}} suggestions waiting",
+    "desc": "Suggestions awaiting your approval. Approving moves it to \"Under review\"; declining removes it from the board.",
+    "approve": "Approve",
+    "decline": "Decline",
+    "approved": "Suggestion approved.",
+    "declined": "Suggestion declined."
+  },
+  "admin": {
+    "move_label": "Move to",
+    "edit": "Edit",
+    "delete": "Delete",
+    "delete_confirm": "Delete this roadmap item? Its votes will be removed too.",
+    "deleted": "Item deleted.",
+    "edit_title": "Edit item",
+    "field_admin_note": "Official note (shown on the card)",
+    "field_admin_note_ph": "e.g. Planned for next quarter.",
+    "field_status": "Column",
+    "save": "Save",
+    "saving": "Saving…",
+    "updated": "Item updated."
+  }
+}

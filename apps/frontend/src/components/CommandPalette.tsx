@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 import { I } from '@/components/icons';
 import { api, type SearchResults } from '@/lib/api';
 import type { Route } from '@/lib/router';
+import { IS_SELF_HOSTED } from '@/lib/selfHosted';
 
 interface FlatItem {
   key: string;
@@ -37,6 +38,8 @@ export function CommandPalette({
   const navItems = useMemo(
     () =>
       [
+        // Self-hosted: sem paywall — item de billing não existe.
+        ...(IS_SELF_HOSTED ? [] : [{ label: t('nav.billing'), route: { section: 'billing' } as Route }]),
         { label: t('nav.home'), route: { section: 'home' } as Route },
         { label: t('nav.servers'), route: { section: 'servers' } as Route },
         { label: t('nav.vulnerabilities'), route: { section: 'vulnerabilities' } as Route },
@@ -45,8 +48,9 @@ export function CommandPalette({
         { label: t('nav.alerts'), route: { section: 'alerts' } as Route },
         { label: t('nav.backups'), route: { section: 'backups' } as Route },
         { label: t('nav.settings'), route: { section: 'settings' } as Route },
-        { label: t('nav.billing'), route: { section: 'billing' } as Route },
         { label: t('nav.help'), route: { section: 'help' } as Route },
+        { label: t('nav.roadmap'), route: { section: 'roadmap' } as Route },
+        { label: t('nav.tickets', { defaultValue: 'Meus chamados' }), route: { section: 'tickets' } as Route },
       ],
     [t],
   );

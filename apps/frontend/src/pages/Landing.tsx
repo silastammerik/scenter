@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { I } from '@/components/icons';
 import {
@@ -15,7 +15,8 @@ import {
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { PanelBrandLogo } from '@/components/PanelBrandLogo';
 import { useSeoHead, jsonLd } from '@/lib/seo';
-import { api } from '@/lib/api';
+import { api, heroInstallCommand } from '@/lib/api';
+import { IS_SELF_HOSTED } from '@/lib/selfHosted';
 
 /**
  * Converte `{"hero.headline_l1": "Foo", "seo.title": "Bar"}` em
@@ -244,7 +245,6 @@ function TrustStrip() {
     'Magalu Cloud',
     'Backblaze B2',
     'Cloudflare R2',
-    'AbacatePay',
     'Let’s Encrypt',
   ];
   const row = [...items, ...items];
@@ -752,10 +752,9 @@ function PricingSection({ onSignup }: { onSignup: () => void }) {
             <span className="display-em">{t('pricing.headline_l2')}</span>
           </h2>
           <p className="mt-5 text-zinc-400 text-[15px] leading-relaxed">{t('pricing.subline')}</p>
-          <div className="mt-4 text-[11.5px] font-mono text-zinc-500">{t('pricing.currency_label')}</div>
         </div>
 
-        <div className="grid md:grid-cols-3 gap-3">
+        <div className="grid md:grid-cols-2 gap-3 max-w-2xl mx-auto">
           {plans.map((p) => {
             const highlighted = p.code === 'pro';
             return (
@@ -860,7 +859,9 @@ function StackSection() {
 
 function CtaSection({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void }) {
   const { t } = useTranslation('landing');
-  const installCmd = 'curl -fsSL https://api.scenter.cloud/agent/install.sh | sudo bash';
+  // Resolve pro domínio atual: em *.scenter.cloud → api.scenter.cloud;
+  // self-hosted (mesma origem) → a própria URL onde a landing está.
+  const installCmd = heroInstallCommand();
   return (
     <section className="border-t hairline">
       <div className="max-w-6xl mx-auto px-6 py-28 relative overflow-hidden">
@@ -906,14 +907,28 @@ function CtaSection({ onEnter, onSignup }: { onEnter: () => void; onSignup: () =
   );
 }
 
+/** Logo da landing → volta pro topo (home), sem reload e limpando o hash. */
+function goLandingHome(e: MouseEvent) {
+  e.preventDefault();
+  if (location.hash || location.pathname !== '/') {
+    history.replaceState(null, '', '/');
+  }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
 function Footer() {
   const { t } = useTranslation('landing');
   const cols = t('footer.cols', { returnObjects: true }) as Array<{ h: string; items: string[] }>;
+  // Self-hosted: não existe seção de preços nesse build — remove o item do
+  // footer (a topbar já filtra; o footer vem do JSON dos locales).
+  const hiddenItem = IS_SELF_HOSTED ? t('nav.pricing') : null;
   return (
     <footer className="border-t hairline">
       <div className="max-w-6xl mx-auto px-6 py-12 grid grid-cols-2 md:grid-cols-5 gap-8">
         <div className="col-span-2">
-          <Wordmark size="lg" />
+          <a href="/" onClick={goLandingHome} className="inline-flex hover:opacity-80">
+            <Wordmark size="lg" />
+          </a>
           <p className="mt-3 text-[13px] text-zinc-500 max-w-xs">{t('footer.tagline')}</p>
           <div className="mt-4 text-[11px] font-mono text-zinc-600">
             {t('footer.version_label', { version: __APP_VERSION__ })}
@@ -923,13 +938,15 @@ function Footer() {
           <div key={c.h}>
             <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-3">{c.h}</div>
             <ul className="space-y-2 text-[13px] text-zinc-300">
-              {c.items.map((i) => (
-                <li key={i}>
-                  <a className="hover:text-[color:var(--accent)]" href="#">
-                    {i}
-                  </a>
-                </li>
-              ))}
+              {c.items
+                .filter((i) => i !== hiddenItem)
+                .map((i) => (
+                  <li key={i}>
+                    <a className="hover:text-[color:var(--accent)]" href="#">
+                      {i}
+                    </a>
+                  </li>
+                ))}
             </ul>
           </div>
         ))}
@@ -949,12 +966,15 @@ function LandingNav({ theme, setTheme, onEnter, onSignup }: { theme: Theme; setT
   return (
     <header className="sticky top-0 z-30 backdrop-blur-md bg-[#09090b]/70 border-b hairline">
       <div className="max-w-6xl mx-auto px-6 h-16 flex items-center gap-5">
-        <Wordmark size="lg" />
+        <a href="/" onClick={goLandingHome} className="inline-flex shrink-0 hover:opacity-80">
+          <Wordmark size="lg" />
+        </a>
         <nav className="hidden md:flex items-center gap-4 text-[12.5px] text-zinc-400 ml-3">
           <a href="#features" className="hover:text-zinc-100">{t('nav.features')}</a>
           <a href="#como-funciona" className="hover:text-zinc-100">{t('nav.how')}</a>
           <a href="#security" className="hover:text-zinc-100">{t('nav.security')}</a>
-          <a href="#precos" className="hover:text-zinc-100">{t('nav.pricing')}</a>
+          {/* Self-hosted: sem seção de preços. */}
+          {!IS_SELF_HOSTED && <a href="#precos" className="hover:text-zinc-100">{t('nav.pricing')}</a>}
           <a href="#" className="hover:text-zinc-100">{t('nav.docs')}</a>
         </nav>
         <div className="ml-auto flex items-center gap-2">
@@ -972,7 +992,9 @@ function LandingNav({ theme, setTheme, onEnter, onSignup }: { theme: Theme; setT
   );
 }
 
-export const HERO_INSTALL_CMD = 'curl -fsSL https://api.scenter.cloud/agent/install.sh | sudo bash';
+// Comando da hero — resolve o domínio em runtime (mesma regra do
+// agentInstallCommand: SaaS → api.scenter.cloud; self-hosted → origem atual).
+export const HERO_INSTALL_CMD = heroInstallCommand();
 
 // ── HERO ATIVO: Variante B (compact, mockup peekando) ────────────────
 //
@@ -1002,7 +1024,7 @@ function Hero({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void
       {/* Topo: texto compacto + CTAs. Padding reduzido pro mockup peekar. */}
       <div className="relative max-w-6xl mx-auto px-6 pt-16 pb-6 text-center">
         <a
-          href="#precos"
+          href={IS_SELF_HOSTED ? '#features' : '#precos'}
           className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border hairline text-[12px] text-zinc-400 hover:text-zinc-200 mb-6 bg-white/[.02]"
         >
           <Badge tone="accent">{t('hero.badge_new')}</Badge>
@@ -1107,7 +1129,7 @@ export function HeroLegacyA({ onEnter, onSignup }: { onEnter: () => void; onSign
 
       <div className="relative max-w-6xl mx-auto px-6 pt-20 pb-12 text-center">
         <a
-          href="#precos"
+          href={IS_SELF_HOSTED ? '#features' : '#precos'}
           className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border hairline text-[12px] text-zinc-400 hover:text-zinc-200 mb-8 bg-white/[.02]"
         >
           <Badge tone="accent">{t('hero.badge_new')}</Badge>
@@ -1262,7 +1284,8 @@ export function Landing({
       <SecuritySection />
       <FeaturesSection />
       <ShowcaseSection />
-      <PricingSection onSignup={onSignup} />
+      {/* Self-hosted (open source): sem seção de preços/paywall. */}
+      {!IS_SELF_HOSTED && <PricingSection onSignup={onSignup} />}
       <StackSection />
       <CtaSection onEnter={onEnter} onSignup={onSignup} />
       </main>

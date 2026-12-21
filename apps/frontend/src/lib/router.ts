@@ -19,6 +19,16 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { applyHreflangTags, buildLocalePath, detectInitialLocale, localeFromPath, type Locale } from '@/lib/locale';
+import { IS_SELF_HOSTED } from '@/lib/selfHosted';
+
+/** Seções comerciais — inexistentes no build self-hosted (sem paywall). */
+const COMMERCE_SECTIONS: ReadonlySet<string> = new Set([
+  'billing',
+  'invoices',
+  'admin-plans',
+  'admin-billing',
+  'admin-finance',
+]);
 
 export type Route =
   | { section: 'home' }
@@ -34,21 +44,28 @@ export type Route =
   | { section: 'settings' }
   | { section: 'cve-policy' }
   | { section: 'billing' }
+  | { section: 'invoices' }
   | { section: 'changelog' }
+  | { section: 'roadmap' }
   | { section: 'help'; category?: string; topic?: string }
+  | { section: 'tickets' }
+  | { section: 'ticket-detail'; ticketId: string }
   | { section: 'admin-ai' }
+  | { section: 'admin-tickets' }
   | { section: 'admin-system' }
   | { section: 'admin-email-logs' }
   | { section: 'admin-cve' }
   | { section: 'admin-users' }
   | { section: 'admin-plans' }
   | { section: 'admin-billing' }
+  | { section: 'admin-finance' }
   | { section: 'admin-brand' }
   | { section: 'admin-smtp' }
   | { section: 'admin-google-oauth' }
   | { section: 'admin-proxy' }
   | { section: 'admin-object-storage' }
-  | { section: 'admin-landing' };
+  | { section: 'admin-landing' }
+  | { section: 'admin-overview' };
 
 const SIMPLE_PATHS: Record<string, Route['section']> = {
   '/': 'home',
@@ -61,24 +78,33 @@ const SIMPLE_PATHS: Record<string, Route['section']> = {
   '/settings': 'settings',
   '/cve-policy': 'cve-policy',
   '/billing': 'billing',
+  '/invoices': 'invoices',
   '/changelog': 'changelog',
+  '/roadmap': 'roadmap',
   '/help': 'help',
+  '/help/tickets': 'tickets',
   '/admin/ai': 'admin-ai',
+  '/admin/tickets': 'admin-tickets',
   '/admin/system': 'admin-system',
   '/admin/email-logs': 'admin-email-logs',
   '/admin/cve': 'admin-cve',
   '/admin/users': 'admin-users',
   '/admin/plans': 'admin-plans',
   '/admin/billing': 'admin-billing',
+  '/admin/finance': 'admin-finance',
   '/admin/brand': 'admin-brand',
   '/admin/smtp': 'admin-smtp',
   '/admin/google-oauth': 'admin-google-oauth',
   '/admin/proxy': 'admin-proxy',
   '/admin/object-storage': 'admin-object-storage',
   '/admin/landing': 'admin-landing',
+  '/admin/overview': 'admin-overview',
 };
 
-const SECTION_TO_PATH: Record<Exclude<Route['section'], 'detail' | 'add' | 'activity'>, string> = {
+const SECTION_TO_PATH: Record<
+  Exclude<Route['section'], 'detail' | 'add' | 'activity' | 'ticket-detail'>,
+  string
+> = {
   home: '/',
   servers: '/servers',
   security: '/security',
@@ -89,21 +115,27 @@ const SECTION_TO_PATH: Record<Exclude<Route['section'], 'detail' | 'add' | 'acti
   settings: '/settings',
   'cve-policy': '/cve-policy',
   billing: '/billing',
+  invoices: '/invoices',
   changelog: '/changelog',
+  roadmap: '/roadmap',
   help: '/help',
+  tickets: '/help/tickets',
   'admin-ai': '/admin/ai',
+  'admin-tickets': '/admin/tickets',
   'admin-system': '/admin/system',
   'admin-email-logs': '/admin/email-logs',
   'admin-cve': '/admin/cve',
   'admin-users': '/admin/users',
   'admin-plans': '/admin/plans',
   'admin-billing': '/admin/billing',
+  'admin-finance': '/admin/finance',
   'admin-brand': '/admin/brand',
   'admin-smtp': '/admin/smtp',
   'admin-google-oauth': '/admin/google-oauth',
   'admin-proxy': '/admin/proxy',
   'admin-object-storage': '/admin/object-storage',
   'admin-landing': '/admin/landing',
+  'admin-overview': '/admin/overview',
 };
 
 /**
@@ -142,6 +174,15 @@ export function parsePath(pathname: string): Route {
   if (act) {
     return { section: 'activity', activityId: act[1]! };
   }
+  // /help/tickets[/:publicId] — sistema de chamados (dentro da Ajuda).
+  //   /help/tickets            → lista de chamados
+  //   /help/tickets/:publicId  → detalhe de um chamado
+  // Tratado ANTES do /help/:category genérico pra não cair como categoria.
+  if (clean === '/help/tickets') return { section: 'tickets' };
+  const ticketDetail = /^\/help\/tickets\/([a-z0-9]+)$/i.exec(clean);
+  if (ticketDetail) {
+    return { section: 'ticket-detail', ticketId: ticketDetail[1]! };
+  }
   // /help/:category[/:topic] — Ajuda hierárquica.
   //   /help                       → índice
   //   /help/operacao              → categoria (lista de tópicos)
@@ -156,7 +197,12 @@ export function parsePath(pathname: string): Route {
   }
 
   const sec = SIMPLE_PATHS[clean];
-  if (sec) return { section: sec } as Route;
+  if (sec) {
+    // Self-hosted: rotas comerciais não existem nesse build — cai em home
+    // (mesmo comportamento de path desconhecido).
+    if (IS_SELF_HOSTED && COMMERCE_SECTIONS.has(sec)) return { section: 'home' };
+    return { section: sec } as Route;
+  }
   return { section: 'home' };
 }
 
@@ -176,6 +222,8 @@ function buildInternalPath(r: Route): string {
     case 'help':
       if (!r.category) return '/help';
       return r.topic ? `/help/${r.category}/${r.topic}` : `/help/${r.category}`;
+    case 'ticket-detail':
+      return `/help/tickets/${r.ticketId}`;
     default:
       return SECTION_TO_PATH[r.section];
   }
@@ -183,6 +231,20 @@ function buildInternalPath(r: Route): string {
 
 export function buildPath(r: Route): string {
   return buildLocalePath(activeLocale, buildInternalPath(r));
+}
+
+/**
+ * Navegação GLOBAL pra componentes que não são donos do estado de rota do
+ * Dashboard. Cada `useRouter()` mantém seu próprio estado, sincronizado só
+ * por `popstate` — então chamar `navigate` de uma instância filha NÃO troca
+ * a tela renderizada pelo Dashboard. Aqui a gente atualiza a URL e dispara
+ * `popstate`, forçando TODAS as instâncias (inclusive a do Dashboard) a
+ * re-lerem a rota. `hash` opcional (ex: "#new") segue pra URL.
+ */
+export function navigateGlobal(r: Route, hash = ''): void {
+  if (typeof window === 'undefined') return;
+  history.pushState(null, '', buildPath(r) + hash);
+  window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
 /**

@@ -5,6 +5,9 @@ declare const __APP_VERSION__: string;
 
 interface ImportMetaEnv {
   readonly VITE_API_URL?: string;
+  readonly VITE_APP_URL?: string;
+  /** 'true' no build self-hosted — esconde telas comerciais (ver lib/selfHosted.ts). */
+  readonly VITE_SELF_HOSTED?: string;
 }
 
 interface ImportMeta {

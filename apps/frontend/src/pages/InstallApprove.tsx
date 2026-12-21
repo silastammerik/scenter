@@ -19,7 +19,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Btn, Card, HexMark, Wordmark } from '@/components/ui';
+import { Btn, Card, HexMark, Wordmark, ThemeToggle, type Theme } from '@/components/ui';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { I } from '@/components/icons';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/AuthContext';
@@ -40,11 +41,17 @@ export function InstallApprove({
   code,
   onLogin,
   onSignup,
+  onHome,
+  theme,
+  setTheme,
 }: {
   code: string;
   /** Chamado quando user precisa logar (já preserva o code pra voltar pra cá). */
   onLogin: () => void;
   onSignup: () => void;
+  onHome: () => void;
+  theme: Theme;
+  setTheme: (t: Theme) => void;
 }) {
   const { t } = useTranslation('common');
   const { user, loading: authLoading } = useAuth();
@@ -111,7 +118,13 @@ export function InstallApprove({
   return (
     <div className="min-h-screen flex flex-col surface-2">
       <header className="h-12 border-b hairline px-4 flex items-center surface-1">
-        <Wordmark size="sm" />
+        <button type="button" onClick={onHome} className="inline-flex hover:opacity-80">
+          <Wordmark size="sm" />
+        </button>
+        <div className="ml-auto flex items-center gap-2">
+          <LanguageSwitcher />
+          <ThemeToggle theme={theme} setTheme={setTheme} />
+        </div>
       </header>
       <main className="flex-1 flex items-center justify-center p-6">
         <div className="w-full max-w-md">

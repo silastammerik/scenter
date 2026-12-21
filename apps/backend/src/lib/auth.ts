@@ -178,3 +178,18 @@ export const AUTH_TTL = {
   refreshDays: REFRESH_TTL_DAYS,
   legacyDays: TTL_DAYS_LEGACY,
 } as const;
+
+/**
+ * Força mínima da senha do admin inicial (bootstrap via env).
+ * Mínimo 12 caracteres + maiúscula + número + caractere especial.
+ * O index.ts já barra o boot com senha fraca; esta é a defesa em
+ * profundidade no próprio bootstrap (chamadas diretas, scripts).
+ */
+export function isAdminPasswordStrong(pw: string): boolean {
+  return (
+    pw.length >= 12 &&
+    /[A-Z]/.test(pw) &&
+    /[0-9]/.test(pw) &&
+    /[^A-Za-z0-9]/.test(pw)
+  );
+}

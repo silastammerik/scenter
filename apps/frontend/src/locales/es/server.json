@@ -28,7 +28,8 @@
     "needs_credentials_banner_prefix": "🔎 El agent detectó",
     "needs_credentials_banner_panel": "cPanel",
     "needs_credentials_banner_suffix": "en este servidor. Agrega un API token para recolectar cuentas, SSL, DNS, etc.",
-    "add_token": "Agregar token"
+    "add_token": "Agregar token",
+    "field_ip6": "IPv6"
   },
   "actions": {
     "install_agent": "Instalar agent",
@@ -291,7 +292,8 @@
     "apply_one": "Aplicar",
     "apply_one_title": "Aplicar {{name}}",
     "apply_one_body": "Actualizar <strong>{{name}}</strong> a <strong>{{available}}</strong> vía {{manager}}. Corre no-interactivo en el servidor; el output aparece en vivo.",
-    "row_security_badge": "sec"
+    "row_security_badge": "sec",
+    "apply_paid_only": "Aplicar updates desde sCenter está disponible en los planes de pago."
   },
   "accounts_tab": {
     "title": "Cuentas en este servidor",

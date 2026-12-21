@@ -68,7 +68,15 @@
       "delete_account_confirm": "Deactivate {{name}}'s account ({{email}})? The workspace and data are marked deleted (reversible) and access is blocked.",
       "already_deleted": "Workspace already deleted",
       "plan_change_title": "Change this workspace's plan (no charge)",
-      "plan_change_confirm": "Change {{name}}'s plan to {{plan}}? Applies immediately, no charge."
+      "plan_change_confirm": "Change {{name}}'s plan to {{plan}}? Applies immediately, no charge.",
+      "cancel_now": "Cancel now",
+      "cancel_period_end": "End of period",
+      "cancel_immediate_title": "Cancel and revert to Free immediately (voids open invoices)",
+      "cancel_period_end_title": "Cancel at the end of the paid period (voids open invoices)",
+      "cancel_immediate_confirm": "Cancel {{name}}’s subscription NOW? Reverts to Free and voids open invoices.",
+      "cancel_period_end_confirm": "Cancel {{name}}’s subscription at the end of the paid period? Keeps access until it ends and voids open invoices.",
+      "cancel_done_immediate": "Subscription canceled. Reverted to Free. {{count}} invoice(s) voided.",
+      "cancel_done_period_end": "Cancellation scheduled: access until {{date}}, then Free. {{count}} invoice(s) voided."
     },
     "saving": "saving…",
     "saved": "updated",
@@ -118,7 +126,9 @@
       "save": "Save",
       "cancel": "Cancel",
       "saving": "saving…"
-    }
+    },
+    "price_usd": "Price (USD)",
+    "price_usd_help": "Charged via Stripe. Empty = no USD option."
   },
   "billing": {
     "title": "Payment gateway",
@@ -193,6 +203,12 @@
       "field_workspace": "Workspace",
       "field_request_body": "Request",
       "field_response_body": "Response"
-    }
+    },
+    "stripe_secret_key_label": "Secret key (sk_...)",
+    "stripe_publishable_key_label": "Publishable key (pk_...)",
+    "stripe_publishable_key_hint": "Stripe publishable key — safe to expose on the frontend.",
+    "stripe_webhook_secret_label": "Webhook signing secret (whsec_...)",
+    "stripe_webhook_secret_hint": "Filled automatically when you register the webhook (button below).",
+    "trial_section_title": "Pro trial (post-signup)"
   }
 }

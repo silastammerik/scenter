@@ -64,9 +64,13 @@
     "alerts": "Alertas",
     "settings": "Configurações",
     "billing": "Plano e cobrança",
+    "invoices": "Faturas",
     "help": "Ajuda",
+    "roadmap": "Roadmap",
+    "tickets": "Meus chamados",
     "admin": "Administração",
     "admin_ai": "Inteligência Artificial",
+    "admin_tickets": "Suporte",
     "admin_brand": "Aparência",
     "admin_landing": "Landing",
     "admin_smtp": "SMTP",
@@ -78,7 +82,9 @@
     "admin_users": "Usuários",
     "admin_plans": "Planos",
     "admin_billing": "Gateway de pagamento",
-    "changelog": "Changelog"
+    "admin_finance": "Financeiro",
+    "changelog": "Changelog",
+    "admin_overview": "Visão geral"
   },
   "sidebar": {
     "home_aria": "Início",
@@ -198,7 +204,7 @@
       "title": "Servidores",
       "see_all": "Ver todos",
       "empty_title": "Nenhum servidor cadastrado ainda.",
-      "empty_body": "Adicione seu primeiro cPanel/WHM e veja os dados chegando aqui.",
+      "empty_body": "Adicione seu primeiro servidor e veja os dados chegando aqui.",
       "add_button": "Adicionar servidor",
       "table_server": "Servidor",
       "table_os_panel": "OS / Painel",
@@ -236,7 +242,7 @@
     "add": "Adicionar",
     "empty_state_prefix": "Nenhum servidor cadastrado · use",
     "empty_state_action": "Adicionar",
-    "empty_state_suffix": "pra conectar um cPanel/WHM.",
+    "empty_state_suffix": "pra conectar um servidor.",
     "empty_filter": "Nenhum servidor casa o filtro atual.",
     "table": {
       "server": "Servidor",

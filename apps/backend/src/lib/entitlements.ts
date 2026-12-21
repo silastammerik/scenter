@@ -41,10 +41,44 @@ const CACHE_TTL_SEC = 60;
 const cacheKey = (wsId: number) => `entitlements:v1:${wsId}`;
 
 /**
+ * Self-hosted (build open source): não existe paywall. O workspace é
+ * tratado como "tudo liberado" — wildcard de features + sem limite de
+ * servidores + lifetime — sem tocar Redis/DB. Ativado pelo env
+ * `SELF_HOSTED=true` (docker-compose.selfhosted.yml). O SaaS
+ * (docker-compose.yml) roda sem o env e mantém o paywall normal.
+ *
+ * Esse é o ponto único de verdade pra gating: `requireFeature`,
+ * `enforceServerQuota` e o DTO de `/me/entitlements` (sidebar,
+ * PlanRibbon, FeatureGate) passam por aqui.
+ */
+function selfHostedEntitlements(workspaceId: number): Entitlements {
+  return {
+    workspaceId,
+    plan: {
+      code: 'selfhosted',
+      name: 'Self-hosted',
+      maxServers: null,
+      monthlyPriceCents: 0,
+    },
+    status: 'active',
+    trialEndsAt: null,
+    lifetime: true,
+    features: ['*'],
+    addonsByServer: {},
+    activeAddonCodes: [],
+  };
+}
+
+export function isSelfHosted(): boolean {
+  return process.env.SELF_HOSTED === 'true';
+}
+
+/**
  * Carrega entitlements do workspace. Usa cache Redis (60s) — pra
  * mutations chamar `invalidate(wsId)` logo após.
  */
 export async function getEntitlements(workspaceId: number): Promise<Entitlements> {
+  if (isSelfHosted()) return selfHostedEntitlements(workspaceId);
   const cached = await redis.get(cacheKey(workspaceId));
   if (cached) {
     try {
@@ -124,6 +158,11 @@ function effectiveStatus(sub: WorkspaceSubscription | null): string {
 function shouldFallbackToFree(sub: (WorkspaceSubscription & { plan: Plan }) | null): boolean {
   if (!sub) return true;
   if (sub.lifetime) return false;
+  // Cancelamento agendado cujo período já venceu → Free (mesmo que o sweep
+  // ainda não tenha rebaixado o planId).
+  if (sub.cancelAtPeriodEnd && sub.currentPeriodEnd && sub.currentPeriodEnd.getTime() < Date.now()) {
+    return true;
+  }
   const status = effectiveStatus(sub);
   return status === 'canceled' || status === 'past_due' || status === 'none';
 }

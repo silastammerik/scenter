@@ -47,7 +47,7 @@ void i18n.use(initReactI18next).init({
   fallbackLng: DEFAULT_LOCALE,
   // Lista canônica — `i18n.languages` reflete isso e o LanguageSwitcher itera.
   supportedLngs: LOCALES as unknown as string[],
-  ns: ['common', 'auth', 'landing', 'settings', 'dashboard', 'server', 'vulnerabilities', 'backups', 'hubs', 'help', 'admin'],
+  ns: ['common', 'auth', 'landing', 'settings', 'dashboard', 'server', 'vulnerabilities', 'backups', 'hubs', 'help', 'admin', 'roadmap'],
   defaultNS: 'common',
   interpolation: {
     escapeValue: false, // React já escapa
