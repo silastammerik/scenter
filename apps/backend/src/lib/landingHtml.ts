@@ -13,19 +13,23 @@
 
 import type { LandingLocale } from '@/lib/landingContent';
 
-// URLs públicas — o self-hosted configura PUBLIC_API_URL/PUBLIC_APP_URL com
-// o domínio do usuário (docker-compose.selfhosted.yml), e o hero pré-pintado
-// aponta pro install/login DA INSTÂNCIA DELE. Sem env (deploy interno da
-// VM), os defaults abaixo mantêm o comportamento do SaaS — idêntico ao que
-// o front resolve em runtime (heroInstallCommand, apps/frontend/src/lib/api.ts).
-const PUBLIC_API_URL = (process.env.PUBLIC_API_URL || 'https://api.scenter.cloud').replace(/\/$/, '');
-const PUBLIC_APP_URL = (process.env.PUBLIC_APP_URL || 'https://app.scenter.cloud').replace(/\/$/, '');
+// URLs públicas da instalação. O compose define PUBLIC_API_URL/PUBLIC_APP_URL
+// com o domínio do usuário; sem env, vale a origem da própria requisição
+// (domínio único: landing, app e API na mesma origem).
+const ENV_API_URL = (process.env.PUBLIC_API_URL || '').replace(/\/$/, '');
+const ENV_APP_URL = (process.env.PUBLIC_APP_URL || '').replace(/\/$/, '');
 
-const HERO_INSTALL_CMD = `curl -fsSL ${PUBLIC_API_URL}/agent/install.sh | sudo bash`;
+// Marcador do domínio no index.html e no hero pré-pintado. O HTML renderizado
+// fica em cache SEM o domínio; `applyPublicUrls` troca o marcador a cada
+// requisição (o Host não entra na chave do cache).
+const DOMAIN_PLACEHOLDER = 'https://your-domain.com';
 
-// URLs de CTA no marketing host (iguais às do bloco <noscript>).
-const APP_SIGNUP = `${PUBLIC_APP_URL}/signup`;
-const APP_LOGIN = `${PUBLIC_APP_URL}/login`;
+const HERO_INSTALL_CMD = `curl -fsSL ${DOMAIN_PLACEHOLDER}/agent/install.sh | sudo bash`;
+
+// URLs de CTA (iguais às do bloco <noscript>): relativas quando landing e
+// app dividem a origem, absolutas quando PUBLIC_APP_URL aponta pra outro host.
+const APP_SIGNUP = `${ENV_APP_URL}/signup`;
+const APP_LOGIN = `${ENV_APP_URL}/login`;
 
 export interface LandingRenderInput {
   /** index.html cru (com os asset tags hasheados do build atual). */
@@ -133,20 +137,11 @@ export function renderLandingHtml(input: LandingRenderInput): string {
     html = html.replace(/<h1>[\s\S]*?<\/h1>/, `<h1>${headlineFull}</h1>`);
   }
 
-  // 5b. <noscript> + footer — os links funcionais (install.sh, /signup,
-  //     /login) vêm hardcoded no template pro SaaS. No self-hosted, o
-  //     compose seta PUBLIC_*_URL com o domínio do usuário; re-apontamos
-  //     pra instância dele. Sem env (SaaS interno) os defaults batem com o
-  //     hardcode → replaceAll vira no-op, comportamento idêntico.
-  if (PUBLIC_API_URL !== 'https://api.scenter.cloud') {
-    html = html.replaceAll(
-      'https://api.scenter.cloud/agent/install.sh',
-      `${PUBLIC_API_URL}/agent/install.sh`,
-    );
-  }
-  if (PUBLIC_APP_URL !== 'https://app.scenter.cloud') {
-    html = html.replaceAll('https://app.scenter.cloud/signup', `${PUBLIC_APP_URL}/signup`);
-    html = html.replaceAll('https://app.scenter.cloud/login', `${PUBLIC_APP_URL}/login`);
+  // 5b. <noscript> + footer — os links de /signup e /login são relativos
+  //     no template; com PUBLIC_APP_URL definido viram absolutos.
+  if (ENV_APP_URL) {
+    html = html.replaceAll('href="/signup"', `href="${ENV_APP_URL}/signup"`);
+    html = html.replaceAll('href="/login"', `href="${ENV_APP_URL}/login"`);
   }
 
   // 3. #ssr-hero antes do #root
@@ -158,4 +153,22 @@ export function renderLandingHtml(input: LandingRenderInput): string {
   html = html.replace(/<script\s+type="module"/, `${bootScript}\n    <script type="module"`);
 
   return html;
+}
+
+/**
+ * Aplica o domínio da instalação no HTML já renderizado: comando de install
+ * do agent, canonical, og:url e og:image absolutos. `origin` é a origem
+ * pública da requisição (ex.: https://monitor.empresa.com); vazio = não
+ * injeta as tags de SEO que exigem URL absoluta.
+ */
+export function applyPublicUrls(html: string, origin: string): string {
+  const apiUrl = ENV_API_URL || origin;
+  if (apiUrl) html = html.replaceAll(DOMAIN_PLACEHOLDER, apiUrl);
+  if (!origin) return html;
+  const base = escapeHtml(origin);
+  html = html.replaceAll('content="/og-image.png"', `content="${base}/og-image.png"`);
+  const seo =
+    `<link rel="canonical" href="${base}/" />\n` +
+    `    <meta property="og:url" content="${base}/" />\n    `;
+  return html.replace('<meta name="author"', `${seo}<meta name="author"`);
 }

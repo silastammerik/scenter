@@ -5,7 +5,6 @@
  */
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { prisma } from '@/lib/prisma';
-import { requireFeature } from '@/middlewares/requireFeature';
 import { workspaceId } from '@/lib/tenant';
 import type {
   BackupMatrixResponse,
@@ -16,7 +15,6 @@ import type {
 } from '@repo/types';
 
 const router = Router();
-router.use(requireFeature('backups.read', { serverParam: null }));
 
 function toYmd(d: Date): string {
   return d.toISOString().slice(0, 10);

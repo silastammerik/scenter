@@ -230,7 +230,7 @@ function httpsRequestViaAgent(
         port: parsed.port || (parsed.protocol === 'http:' ? 80 : 443),
         path: `${parsed.pathname || '/'}${parsed.search ?? ''}`,
         headers: {
-          'user-agent': 'sCenter/1.0 (+https://scenter.cloud)',
+          'user-agent': 'sCenter/1.0 (+https://github.com/silastammerik/scenter)',
           accept: 'application/json,*/*',
           host: parsed.host,
         },

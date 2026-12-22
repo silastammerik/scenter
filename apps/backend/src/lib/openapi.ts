@@ -4,6 +4,7 @@ import {
   extendZodWithOpenApi,
 } from '@asteasolutions/zod-to-openapi';
 import { z } from 'zod';
+import { publicApiUrl, publicAppUrl } from '@/lib/publicUrl';
 
 extendZodWithOpenApi(z);
 
@@ -235,6 +236,7 @@ let cachedSpec: object | null = null;
 export function buildOpenApiSpec(): object {
   if (cachedSpec) return cachedSpec;
   const generator = new OpenApiGeneratorV31(registry.definitions);
+  const apiUrl = publicApiUrl() || publicAppUrl();
   cachedSpec = generator.generateDocument({
     openapi: '3.1.0',
     info: {
@@ -242,10 +244,10 @@ export function buildOpenApiSpec(): object {
       version: '1.0.0',
       description:
         'API pública do sCenter pra integração de terceiros. Autenticação por API key (`X-API-Key`).',
-      contact: { name: 'sCenter', url: 'https://scenter.cloud' },
+      contact: { name: 'sCenter', url: 'https://github.com/silastammerik/scenter' },
     },
     servers: [
-      { url: 'https://api.scenter.cloud', description: 'Produção' },
+      ...(apiUrl ? [{ url: apiUrl, description: 'Produção' }] : []),
       { url: 'http://localhost:3000', description: 'Dev local' },
     ],
     tags: [{ name: 'Servers', description: 'CRUD e métricas de servidores' }],

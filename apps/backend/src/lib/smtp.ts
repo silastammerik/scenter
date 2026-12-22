@@ -16,7 +16,6 @@ import { randomUUID } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { SESv2Client, SendEmailCommand } from '@aws-sdk/client-sesv2';
 import { prisma } from '@/lib/prisma';
-import { isSelfHosted } from '@/lib/entitlements';
 import type { EmailProvider, SmtpSecurity, SmtpSettingsDTO } from '@repo/types';
 
 const DEFAULT_BASE_URL = 'https://api.mailbaby.net';
@@ -37,7 +36,7 @@ export interface SendMailInput {
   from?: { email: string; name?: string };
   /**
    * Categoria livre pro EmailLog ("signup-verification", "smtp-test",
-   * "alert", "trial-ending", ...). Default "generic".
+   * "alert", ...). Default "generic".
    */
   kind?: string;
   /** Workspace contexto — null em testes do admin global. */
@@ -421,10 +420,10 @@ export async function sendMail(input: SendMailInput): Promise<SendMailResult> {
   const missing = missingMailConfig(cfg);
   if (missing) return skip(missing);
 
-  // Sem remetente configurado: o SaaS cai no endereço oficial; no
-  // self-hosted não há default (seria enviar em nome de um domínio alheio).
+  // Sem remetente configurado não há default (seria enviar em nome de um
+  // domínio alheio).
   const from: Party = input.from ?? {
-    email: cfg.fromEmail ?? (isSelfHosted() ? '' : 'noreply@scenter.cloud'),
+    email: cfg.fromEmail ?? '',
     name: cfg.fromName ?? 'sCenter',
   };
   if (!from.email) return skip('fromEmail não configurado');

@@ -18,6 +18,7 @@ import { reconcileAlerts } from '@/lib/alerts';
 import { createActivity } from '@/lib/activities';
 import { findLatestInMajor, getLatestCpanelVersions } from '@/lib/cpanelVersion';
 import { NotFoundError, ValidationError } from '@/lib/errors';
+import { publicAppUrl } from '@/lib/publicUrl';
 
 const router = Router();
 
@@ -80,8 +81,9 @@ router.post('/device-code', async (req: Request, res: Response, next: NextFuncti
     if (!row) {
       throw new Error('falha ao gerar device-code após 3 tentativas');
     }
-    // URL base do frontend — mesmo padrão usado pelos emails (env var).
-    const frontBase = process.env.PUBLIC_APP_URL || 'https://app.scenter.cloud';
+    // URL base do frontend: env var (mesmo padrão dos emails) ou, sem ela,
+    // a origem por onde o agent chegou (domínio único).
+    const frontBase = publicAppUrl() || `${req.protocol}://${req.get('host') ?? ''}`;
     res.status(201).json({
       code: row.code,
       verificationUrl: `${frontBase}/install/${row.code}`,

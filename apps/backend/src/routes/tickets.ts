@@ -35,7 +35,7 @@ const router = Router();
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_FILE_BYTES } });
 
-const categorySchema = z.enum(['technical', 'billing', 'question', 'other']);
+const categorySchema = z.enum(['technical', 'question', 'other']);
 const prioritySchema = z.enum(['low', 'normal', 'high', 'urgent']);
 
 const createSchema = z.object({

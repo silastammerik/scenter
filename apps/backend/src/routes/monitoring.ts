@@ -8,11 +8,9 @@
  */
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { prisma } from '@/lib/prisma';
-import { requireFeature } from '@/middlewares/requireFeature';
 import { workspaceId } from '@/lib/tenant';
 
 const router = Router();
-router.use(requireFeature('monitoring.probes', { serverParam: null }));
 
 /** Janela em ms pra considerar o agent "online". Espelha o valor usado
  *  na rota /api/servers — mantém UX consistente. */

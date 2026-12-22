@@ -1,26 +1,20 @@
 /**
  * Rotas de SecurityFinding workspace-scoped.
  *
- *   GET /api/findings/summary  → counts agregados — LIBERADO pra qualquer
- *                                plano (é o teaser do Free); só números,
- *                                sem CVE id / package / servidor
- *   GET /api/findings/history  → sparkline (gated por `security.read`)
- *   GET /api/findings          → listagem detalhada (gated por `security.read`)
+ *   GET /api/findings/summary  → counts agregados (só números)
+ *   GET /api/findings/history  → sparkline
+ *   GET /api/findings          → listagem detalhada
  *
  * Admin global usa `/api/admin/findings` (não tem filtro de workspace).
  */
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { prisma } from '@/lib/prisma';
 import { requireAuth } from '@/middlewares/requireAuth';
-import { requireFeature } from '@/middlewares/requireFeature';
 import { workspaceId } from '@/lib/tenant';
 
 const router = Router();
 router.use(requireAuth);
 
-// `/summary` fica LIBERADO pra qualquer plano (inclusive Free): devolve só
-// números agregados, sem detalhe acionável. É a isca do teaser de segurança.
-// As rotas que expõem DETALHE (`/history`, `/`) seguem em `security.read`.
 router.get('/summary', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const wid = workspaceId(req);
@@ -56,7 +50,7 @@ router.get('/summary', async (req: Request, res: Response, next: NextFunction) =
  *
  * Usado pelo sparkline do KPI "CVEs pendentes" no dashboard.
  */
-router.get('/history', requireFeature('security.read', { serverParam: null }), async (req: Request, res: Response, next: NextFunction) => {
+router.get('/history', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const wid = workspaceId(req);
     const hours = Math.max(
@@ -116,7 +110,7 @@ router.get('/history', requireFeature('security.read', { serverParam: null }), a
   }
 });
 
-router.get('/', requireFeature('security.read', { serverParam: null }), async (req: Request, res: Response, next: NextFunction) => {
+router.get('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const wid = workspaceId(req);
     const limit = Math.max(1, Math.min(500, parseInt(String(req.query.limit ?? '100'), 10) || 100));

@@ -253,7 +253,7 @@ export function renderVerificationEmail(opts: {
   const t = makeTheme(opts.brandAccent);
   const firstName = opts.name.split(/\s+/)[0] ?? opts.name;
 
-  // `introHtml` e `proPitchHtml` contêm <strong> embutido — vão pro
+  // `introHtml` contém <strong> embutido — vai pro
   // emailParagraph como HTML cru (não passa por escapeHtml; o nome do
   // user é escapado separadamente no heading via emailHeading).
   const bodyHtml = [
@@ -264,7 +264,6 @@ export function renderVerificationEmail(opts: {
         emailCaption(L.captionExpires(opts.expiresInMin), t),
       t,
     ),
-    emailParagraph(L.proPitchHtml, t),
     emailParagraph(L.notYou, t, { muted: true }),
   ].join('\n');
 
@@ -286,8 +285,6 @@ export function renderVerificationEmail(opts: {
     `   ${codeDisplay}`,
     '',
     L.textExpires(opts.expiresInMin),
-    '',
-    L.textProPitch,
     '',
     L.textNotYou,
     '',
