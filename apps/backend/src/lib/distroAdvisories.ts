@@ -20,6 +20,7 @@
  * "rhel" | "debian".
  */
 
+import { politeFetch } from '@/lib/vuln/http';
 import { prisma } from '@/lib/prisma';
 
 const UBUNTU_API = 'https://ubuntu.com/security/notices.json';
@@ -92,7 +93,11 @@ export async function ingestUbuntuUsn(opts: {
     url.searchParams.set('limit', String(limit));
     url.searchParams.set('offset', String(offset));
     url.searchParams.set('order', 'newest');
-    const res = await fetch(url.toString(), { headers: { Accept: 'application/json' } });
+    const res = await politeFetch(
+      url.toString(),
+      { headers: { Accept: 'application/json' } },
+      { timeoutMs: 60_000 },
+    );
     if (!res.ok) {
       throw new Error(`Ubuntu USN HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
     }
@@ -201,7 +206,11 @@ export async function ingestRedHatErrata(opts: {
     if (opts.afterDate) {
       url.searchParams.set('after', opts.afterDate.toISOString().slice(0, 10));
     }
-    const res = await fetch(url.toString(), { headers: { Accept: 'application/json' } });
+    const res = await politeFetch(
+      url.toString(),
+      { headers: { Accept: 'application/json' } },
+      { timeoutMs: 60_000 },
+    );
     if (!res.ok) {
       throw new Error(`RedHat HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
     }
@@ -314,7 +323,11 @@ interface ParsedDsa {
 
 export async function ingestDebianDsa(): Promise<IngestStats> {
   const stats: IngestStats = { fetched: 0, inserted: 0, updated: 0, lastMod: null };
-  const res = await fetch(DEBIAN_DSA_LIST);
+  const res = await politeFetch(
+    DEBIAN_DSA_LIST,
+    { headers: { Accept: 'text/plain, */*' } },
+    { timeoutMs: 60_000 },
+  );
   if (!res.ok) {
     throw new Error(`Debian DSA HTTP ${res.status}`);
   }

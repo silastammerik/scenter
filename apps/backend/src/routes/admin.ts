@@ -834,9 +834,16 @@ import {
   toCveSettingsDTO,
   upsertCveSettings,
 } from '@/lib/cveSettings';
-import { syncCisaKev, syncNvd, testNvdApiKey } from '@/lib/cveFeeds';
-import { syncDebian, syncRedHat, syncUbuntu } from '@/lib/distroAdvisories';
+import { testNvdApiKey } from '@/lib/cveFeeds';
 import { matchAllServers, matchServer } from '@/lib/securityMatcher';
+import { effectiveSources } from '@/lib/vuln/findingStore';
+import { runOsvForServer, sweepOsv } from '@/lib/vuln/osvRunner';
+import {
+  getSourceStatuses,
+  isSourceRunActive,
+  onCveSettingsChanged,
+  runSources,
+} from '@/lib/vuln/sourceRegistry';
 
 router.get('/cve', async (_req: Request, res: Response, next: NextFunction) => {
   try {
@@ -869,6 +876,8 @@ router.get('/cve', async (_req: Request, res: Response, next: NextFunction) => {
     }
     res.json({
       settings: toCveSettingsDTO(settings),
+      sources: await getSourceStatuses(),
+      syncRunning: isSourceRunActive(),
       summary: {
         total,
         bySeverity: sevMap,
@@ -900,28 +909,48 @@ router.get('/cve', async (_req: Request, res: Response, next: NextFunction) => {
   }
 });
 
+const secretField = z.string().max(400).nullable().optional();
+
 const cveSettingsSchema = z.object({
   nvdApiKey: z.string().max(200).nullable().optional(),
+  githubToken: secretField,
+  cveNowApiKey: secretField,
+  nvdEnabled: z.boolean().optional(),
+  kevEnabled: z.boolean().optional(),
+  cveNowEnabled: z.boolean().optional(),
+  osvEnabled: z.boolean().optional(),
+  ghsaEnabled: z.boolean().optional(),
+  distroEnabled: z.boolean().optional(),
+  osvIncludeUnfixed: z.boolean().optional(),
   syncEnabled: z.boolean().optional(),
   syncIntervalMin: z.number().int().min(15).max(1440).optional(),
   initialBackfillDays: z.number().int().min(1).max(730).optional(),
 });
 
+/** Segredo de escrita: string vazia = limpar; omitido = não tocar. */
+function cleanSecret(value: string | null | undefined): string | null | undefined {
+  return typeof value === 'string' ? value.trim() || null : value;
+}
+
 router.patch('/cve', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = cveSettingsSchema.safeParse(req.body);
     if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
-    // String vazia = limpar; trimmed.
-    let nvdApiKey: string | null | undefined = parsed.data.nvdApiKey;
-    if (typeof nvdApiKey === 'string') nvdApiKey = nvdApiKey.trim() || null;
+    const before = await getCveSettings();
     await upsertCveSettings(
       {
         ...parsed.data,
-        ...(nvdApiKey !== undefined ? { nvdApiKey } : {}),
+        nvdApiKey: cleanSecret(parsed.data.nvdApiKey),
+        githubToken: cleanSecret(parsed.data.githubToken),
+        cveNowApiKey: cleanSecret(parsed.data.cveNowApiKey),
       },
       req.user?.email ?? 'unknown',
     );
     const fresh = await getCveSettings();
+    // Ligar/desligar fonte mexe nos achados — em background, pode demorar.
+    void onCveSettingsChanged(before, fresh).catch((err) =>
+      console.warn('[admin /cve] ajuste de achados falhou:', err),
+    );
     res.json(toCveSettingsDTO(fresh));
   } catch (err) {
     next(err);
@@ -957,22 +986,10 @@ router.post('/cve/sync', async (_req: Request, res: Response, next: NextFunction
     // Fire-and-forget. UI mostra "rodando..." e refresca o GET /admin/cve
     // até `lastSyncAt` mudar. Não bloqueamos a request HTTP — sync pode
     // durar minutos.
-    void (async () => {
-      const runs = [
-        ['NVD', () => syncNvd()],
-        ['CISA KEV', () => syncCisaKev()],
-        ['Ubuntu USN', () => syncUbuntu()],
-        ['RedHat Errata', () => syncRedHat()],
-        ['Debian DSA', () => syncDebian()],
-      ] as const;
-      for (const [name, fn] of runs) {
-        try {
-          await fn();
-        } catch (err) {
-          console.warn(`[admin /cve/sync] ${name} falhou:`, err);
-        }
-      }
-    })();
+    // Roda TODAS as fontes ligadas, ignorando o intervalo de cada uma.
+    void runSources({ force: true }).catch((err) =>
+      console.warn('[admin /cve/sync] falhou:', err),
+    );
     res.json({ ok: true, hint: 'sync iniciado em background — recarregue em alguns minutos' });
   } catch (err) {
     next(err);
@@ -1030,6 +1047,7 @@ router.get('/findings', async (req: Request, res: Response, next: NextFunction) 
         fixedVersion: r.fixedVersion,
         advisorySource: r.advisorySource,
         advisoryId: r.advisoryId,
+        sources: effectiveSources(r),
         status: r.status,
         firstSeenAt: r.firstSeenAt.toISOString(),
         lastSeenAt: r.lastSeenAt.toISOString(),
@@ -1048,14 +1066,18 @@ router.post('/findings/match', async (req: Request, res: Response, next: NextFun
       const id = parseInt(String(serverIdRaw), 10);
       if (!Number.isFinite(id)) throw new ValidationError(t('backend-api:admin.invalid_server_id'));
       const r = await matchServer(id);
-      res.json(r);
+      // OSV em seguida (usa o inventário completo; cache torna barato).
+      const osv = await runOsvForServer(id).catch((err) => ({
+        skipped: err instanceof Error ? err.message : String(err),
+      }));
+      res.json({ ...r, osv });
       return;
     }
     // Sem serverId = match em todos (async fire-and-forget pra evitar
     // timeout em workspaces grandes).
-    void matchAllServers().catch((err) =>
-      console.warn('[admin /findings/match] global falhou:', err),
-    );
+    void matchAllServers()
+      .then(() => sweepOsv({ force: true }))
+      .catch((err) => console.warn('[admin /findings/match] global falhou:', err));
     res.json({ ok: true, hint: 'matcher iniciado em background' });
   } catch (err) {
     next(err);
