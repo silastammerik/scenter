@@ -6,8 +6,6 @@
     "unauthenticated": "Not authenticated",
     "forbidden": "Permission denied",
     "user_not_found": "User not found",
-    "plan_catalog_not_initialized": "Plan catalog not initialized",
-    "plan_unavailable": "Plan not available",
     "invalid_cron": "Invalid cronExpr: {{expr}}",
     "unknown_error": "unknown error"
   },
@@ -39,25 +37,6 @@
     "header_missing": "X-API-Key header missing",
     "expired": "API key expired",
     "not_found": "API key not found"
-  },
-  "plans": {
-    "feature_not_included": "Feature \"{{feature}}\" is not included in the current plan",
-    "none_of_features_included": "None of the features {{features}} is included",
-    "server_limit_reached": "{{plan}} plan limit reached ({{limit}} servers)."
-  },
-  "billing": {
-    "invoice_not_found": "Invoice not found",
-    "gateway_not_configured": "Payment gateway not configured",
-    "gateway_error": "Gateway: {{message}}",
-    "plan_no_price": "This plan has no price configured in {{currency}}",
-    "free_plan_no_checkout": "The free plan does not need a checkout",
-    "lifetime_no_checkout": "Your workspace already has a lifetime subscription — no checkout needed",
-    "no_active_subscription": "No active subscription",
-    "currency_unavailable": "Currency {{currency}} is unavailable (gateway inactive)",
-    "trial_unavailable": "The Pro trial is unavailable right now",
-    "already_lifetime": "Your workspace already has a lifetime subscription",
-    "trial_already_used": "Your workspace has already used the trial",
-    "trial_free_only": "The trial is only available to workspaces on the Free plan"
   },
   "landing": {
     "invalid_locale_use": "Invalid locale (use: {{locales}})",
@@ -93,20 +72,6 @@
     "cannot_remove_own_admin": "You cannot remove your own admin role",
     "cannot_delete_self": "You cannot delete your own account",
     "internal_workspace_protected": "The internal workspace cannot be deactivated",
-    "workspace_no_subscription": "This workspace has no subscription",
-    "lifetime_not_cancelable": "A lifetime/founder subscription cannot be canceled from here",
-    "already_free": "This workspace is already on the Free plan",
-    "plan_code_exists": "A plan with code \"{{code}}\" already exists",
-    "plan_not_found": "Plan not found",
-    "core_plan_no_deactivate": "Core plan \"{{code}}\" cannot be deactivated",
-    "core_plan_no_delete": "Core plan \"{{code}}\" cannot be deleted",
-    "plan_in_use": "This plan is in use by {{workspaces}} workspace(s) — migrate them before deleting",
-    "api_key_required_first": "apiKey must be configured first",
-    "webhook_https_required": "The webhook endpoint must be HTTPS — set PUBLIC_API_URL",
-    "webhook_secret_required_first": "webhookSecret must be configured first",
-    "billing_inactive": "Billing is inactive — enable it before registering the webhook",
-    "public_id_required": "publicId is required",
-    "event_not_found": "Event not found",
     "client_id_required": "clientId is required when active=true"
   },
   "servers": {
@@ -150,9 +115,6 @@
     "invalid_host": "Invalid host (hostname or IP only)",
     "invalid_region": "Invalid region (e.g. us-east-1, sa-east-1)",
     "invalid_access_key": "Invalid access key",
-    "invalid_email": "Invalid email",
-    "invalid_feature_code": "Invalid feature code — use the catalog (`/api/admin/plans` returns the list).",
-    "wildcard_exclusive": "`*` (wildcard) cannot be combined with other codes — use only the wildcard or only the codes.",
-    "invalid_plan_code": "code only accepts lowercase letters, digits and hyphens, and must start with a letter"
+    "invalid_email": "Invalid email"
   }
 }

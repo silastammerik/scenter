@@ -1,10 +1,5 @@
 {
   "loading": "cargando…",
-  "paywall": {
-    "title": "Vulnerabilidades · feature Pro",
-    "body": "sCenter cruza los paquetes instalados en tus servidores con feeds oficiales de CVE (NVD, CISA KEV) y advisories de la distro (Ubuntu, Debian, RHEL) para avisarte qué necesita parche antes del próximo ataque.",
-    "upgrade_hint": "Haz upgrade al plan Pro para activar esta sección."
-  },
   "header": {
     "title": "Vulnerabilidades",
     "subtitle": "CVE en paquetes del sistema · cruzado con NVD + CISA KEV + advisories oficiales.",

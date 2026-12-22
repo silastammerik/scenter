@@ -1,14 +1,13 @@
 {
   "seo": {
     "title": "sCenter — Retome o controle de seus servidores",
-    "description": "Monitor de fleet Linux pra SysAdmin e DevOps. Cruza cada host com NVD + CISA KEV e alerta sobre a CVE crítica antes do exploit. Grátis pra começar."
+    "description": "Monitor de fleet Linux pra SysAdmin e DevOps. Cruza cada host com NVD + CISA KEV e alerta sobre a CVE crítica antes do exploit. Open source e self-hosted."
   },
   "nav": {
     "skip_to_content": "Pular para o conteúdo",
     "features": "Recursos",
     "how": "Como funciona",
     "security": "Segurança",
-    "pricing": "Preços",
     "docs": "Ajuda",
     "signin": "Entrar",
     "create_account": "Criar conta"
@@ -21,7 +20,7 @@
     "headline_l2_suffix": "de seus servidores.",
     "subline": "CVE crítica saiu há 4 horas. Disco bateu 95% às 3 da manhã. O backup nem rodou ontem. Ferramentas genéricas não cruzam vulnerabilidade com seu inventário, logs estão em 8 lugares, e quando o alerta chega o exploit já está rodando. sCenter inverte isso: monitora, cruza com NVD + CISA KEV e te avisa — antes do incidente virar problema.",
     "modules_label": "módulos · em breve",
-    "cta_create": "Criar conta — é grátis",
+    "cta_create": "Criar conta",
     "cta_signin": "Entrar",
     "shortcut_hint": "agent em 30 segundos via curl",
     "install_cmd_label": "instale o agent no seu servidor",
@@ -30,7 +29,7 @@
     "install_cmd_copy_aria": "Copiar comando de instalação"
   },
   "hero_demo": {
-    "tab_url": "app.scenter.cloud/dashboard",
+    "tab_url": "scenter.example.com/dashboard",
     "status_all_ok": "Tudo operando",
     "nav": ["Dashboard", "Servidores", "Vulnerab.", "Hardening", "Monitoramento", "Alertas"],
     "kpi_servers": "Servidores",
@@ -68,7 +67,7 @@
       {
         "title": "Conecte",
         "body": "Um curl, sem token. O agent abre um code de aprovação, você confirma no dashboard e ele está enviando dados. Funciona em qualquer distro Linux. Se houver cPanel/WHM, Plesk Obsidian ou DirectAdmin, o módulo é detectado e adiciona inventário de contas + backups.",
-        "cmd": "curl -fsSL https://api.scenter.cloud/agent/install.sh | sudo bash"
+        "cmd": "curl -fsSL https://scenter.example.com/agent/install.sh | sudo bash"
       },
       {
         "title": "Detecte",
@@ -154,9 +153,9 @@
     "headline_l1": "Veja",
     "headline_em": "rodando",
     "headline_l2": "antes de instalar.",
-    "frame_monitoring": "app.scenter.cloud/monitoring",
-    "frame_alerts": "app.scenter.cloud/alerts",
-    "frame_vulns": "app.scenter.cloud/vulnerabilities",
+    "frame_monitoring": "scenter.example.com/monitoring",
+    "frame_alerts": "scenter.example.com/alerts",
+    "frame_vulns": "scenter.example.com/vulnerabilities",
     "alerts_open_for": "aberto há {{age}}",
     "alerts_status_crit": "crítico",
     "alerts_status_warn": "aviso",
@@ -183,50 +182,6 @@
       }
     ]
   },
-  "pricing": {
-    "eyebrow": "preços",
-    "headline_l1": "Comece grátis.",
-    "headline_l2": "Pague quando precisar de mais.",
-    "subline": "Comece no Free e faça upgrade quando precisar de mais. Sem cartão pra criar conta.",
-    "plans": [
-      {
-        "code": "free",
-        "name": "Free",
-        "price_cents": 0,
-        "price_label": "Grátis pra sempre",
-        "highlight": "Pra quem está começando",
-        "features": [
-          "Até 20 servidores",
-          "Monitoramento (CPU, RAM, disco)",
-          "Alertas e thresholds básicos",
-          "Aviso de vulnerabilidades detectadas",
-          "Agent + heartbeat 60s"
-        ],
-        "cta": "Criar conta grátis"
-      },
-      {
-        "code": "pro",
-        "name": "Pro",
-        "price_cents": 9990,
-        "price_label": "/mês",
-        "highlight": "Operação completa",
-        "badge": "Mais popular",
-        "features": [
-          "Até 50 servidores",
-          "Tudo do Free, mais:",
-          "Monitor de CVEs (NVD + KEV) com detalhe",
-          "Hardening audit + fixes",
-          "Alertas customizáveis (workspace + per-server)",
-          "Notificações no navegador",
-          "Comandos shell agendados",
-          "Probes HTTP/TCP/DNS/SSL expiry",
-          "Backups consolidados",
-          "Mais de 50 servidores? Fale com a gente"
-        ],
-        "cta": "Assinar Pro"
-      }
-    ]
-  },
   "stack": {
     "eyebrow": "tecnologia",
     "headline_l1": "Stack moderna,",
@@ -244,20 +199,20 @@
   "cta": {
     "headline_l1": "Pare de adivinhar.",
     "headline_l2": "Comece a ver.",
-    "subline": "Grátis pra começar, sem cartão. Funciona em qualquer servidor Linux — com módulos opcionais pra cPanel, Plesk e DirectAdmin.",
+    "subline": "Open source e self-hosted. Funciona em qualquer servidor Linux — com módulos opcionais pra cPanel, Plesk e DirectAdmin.",
     "create": "Criar conta",
     "signin": "Entrar",
     "copy_aria": "Copiar"
   },
   "footer": {
     "tagline": "Monitoramento, segurança e backups pra servidores Linux. Módulos opcionais pra cPanel, Plesk e DirectAdmin. Feito no Brasil 🇧🇷.",
-    "version_label": "v{{version}} · app.scenter.cloud",
+    "version_label": "v{{version}}",
     "cols": [
-      { "h": "Produto", "items": ["Recursos", "Segurança", "Preços", "Ajuda"] },
+      { "h": "Produto", "items": ["Recursos", "Segurança", "Ajuda"] },
       { "h": "Empresa", "items": ["Sobre", "Contato", "Status"] },
       { "h": "Legal", "items": ["Termos", "Privacidade"] }
     ],
     "legal_company": "© 2026 sCenter Tecnologia LTDA",
-    "legal_hosted": "🇧🇷 Hospedado no Brasil · São Paulo"
+    "legal_hosted": "Open source · self-hosted"
   }
 }

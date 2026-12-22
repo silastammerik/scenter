@@ -1,10 +1,5 @@
 {
   "loading": "loading…",
-  "paywall": {
-    "title": "Vulnerabilities · Pro feature",
-    "body": "sCenter cross-references the packages installed on your servers with official CVE feeds (NVD, CISA KEV) and distro advisories (Ubuntu, Debian, RHEL) to warn you what needs patching before the next attack.",
-    "upgrade_hint": "Upgrade to the Pro plan to enable this section."
-  },
   "header": {
     "title": "Vulnerabilities",
     "subtitle": "CVEs in system packages · matched against NVD + CISA KEV + official advisories.",

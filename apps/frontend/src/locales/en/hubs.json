@@ -10,12 +10,6 @@
   "hardening": {
     "title": "Security",
     "subtitle": "consolidated view of the latest audit checklist on each server",
-    "teaser": {
-      "title": "Your servers may be at risk",
-      "body_one": "We detected {{count}} vulnerability ({{critical}} critical · {{high}} high) across your servers. Upgrade to Pro to see which ones — and how to fix them.",
-      "body_other": "We detected {{count}} vulnerabilities ({{critical}} critical · {{high}} high) across your servers. Upgrade to Pro to see which ones — and how to fix them.",
-      "body_clean": "With Pro you get each server's hardening audit and CVE vulnerabilities cross-checked against NVD + CISA KEV — with step-by-step fixes."
-    },
     "reloading": "reloading…",
     "reload": "Reload",
     "servers_failing": "servers failing",

@@ -67,26 +67,6 @@
       "days": "days"
     }
   },
-  "features": {
-    "agent_read": "View data collected by the agent (CPU/RAM/disk/processes).",
-    "agent_install": "Install the agent on a server.",
-    "agent_shell": "Run ad-hoc shell commands through the agent.",
-    "agent_shell_schedule": "Schedule recurring shell commands with the sCenter cron.",
-    "monitoring_read": "View historical metrics (load, CPU, RAM, disk).",
-    "monitoring_probes": "External proxy probes (ICMP/HTTP) with window and uptime.",
-    "alerts_read": "Alerts/thresholds (load, RAM, disk, ping, agent offline).",
-    "security_read": "Hardening audit + vulnerabilities (CVE) per server.",
-    "backups_read": "Consolidated view of backups (cPanel/JetBackup, retention, jobs).",
-    "cpanel_whm": "WHM API: version, accounts, SSL certificates, DNS, IPs.",
-    "cpanel_upgrade": "\"Update cPanel\" button (upcp through the agent).",
-    "cpanel_backups": "JetBackup + cPanel native backup collection.",
-    "plesk_api": "Plesk REST API: domains, accounts, SSO link.",
-    "plesk_upgrade": "Plesk upgrade through the agent.",
-    "plesk_backups": "Plesk backup collection.",
-    "directadmin_api": "DirectAdmin API: domains, accounts, SSL.",
-    "directadmin_upgrade": "Update DirectAdmin through the agent.",
-    "directadmin_backups": "DirectAdmin backup collection."
-  },
   "landing_keys": {
     "hero_badge_new": {
       "label": "Badge — tag",
@@ -134,11 +114,6 @@
       "label": "Description (meta description + SERP)",
       "hint": "Google truncates at ~155-160 chars. Include a CTA and a benefit."
     }
-  },
-  "alerts": {
-    "masked_title": "🔒 Security issue detected",
-    "masked_message": "We found a security issue on this server, but the details are not shown on the Free plan. Upgrade to see exactly what it is and how to fix it.",
-    "masked_resolved_title": "🔒 Security issue resolved"
   },
   "signup": {
     "no_pending": "no pending signup for this email",
