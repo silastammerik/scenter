@@ -266,9 +266,6 @@ On the Linux server you want to monitor:
 ```bash
 # self-hosted: your domain
 curl -fsSL https://YOUR-DOMAIN.com/agent/install.sh | sudo bash
-
-# SaaS scenter.cloud
-curl -fsSL https://api.scenter.cloud/agent/install.sh | sudo bash
 ```
 
 No token. The agent opens an 8-character *device code*, shows the approval

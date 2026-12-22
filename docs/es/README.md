@@ -268,9 +268,6 @@ En el servidor Linux que quieres monitorear:
 ```bash
 # self-hosted: tu dominio
 curl -fsSL https://TU-DOMINIO.com/agent/install.sh | sudo bash
-
-# SaaS scenter.cloud
-curl -fsSL https://api.scenter.cloud/agent/install.sh | sudo bash
 ```
 
 Sin token. El agent abre un *device code* de 8 caracteres, muestra la URL de
