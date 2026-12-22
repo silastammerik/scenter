@@ -1,0 +1,6 @@
+# Allowlist do Trivy. Um ID (CVE-… ou GHSA-…) por linha.
+# Vazio por enquanto — FASE 1 só reporta. Na FASE 2, liste aqui os achados
+# aceitos, com um comentário explicando o porquê.
+#
+# Ex.:
+# CVE-2025-12345   # base alpine; sem patch; sem caminho explorável no nosso uso
