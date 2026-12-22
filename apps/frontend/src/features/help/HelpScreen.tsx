@@ -467,6 +467,26 @@ function HelpScreenContent() {
             <p>
               <A k="agent.reinstall.body" />
             </p>
+            <h3>
+              <A k="agent.windows.title" />
+            </h3>
+            <p>
+              <A k="agent.windows.intro" />
+            </p>
+            <ul className="list-disc list-inside pl-2 space-y-1">
+              <li>
+                <A k="agent.windows.install" />
+              </li>
+              <li>
+                <A k="agent.windows.collect" />
+              </li>
+              <li>
+                <A k="agent.windows.limits" />
+              </li>
+              <li>
+                <A k="agent.windows.uninstall" />
+              </li>
+            </ul>
           </HelpSection>
 
           <HelpSection id="painel-whm">

@@ -158,6 +158,12 @@
     "servers_count_other": "{{count}} servidores",
     "refresh": "Atualizar",
     "add_server": "Adicionar servidor",
+    "deploy_invite": {
+      "title": "Comece a monitorar seu primeiro servidor",
+      "body": "Instale o agente num servidor Linux — leva ~2 minutos e já funciona no plano Free.",
+      "cta": "Adicionar servidor",
+      "dismiss": "Dispensar"
+    },
     "kpis": {
       "total": "Total de servidores",
       "total_sub_empty": "comece adicionando um",

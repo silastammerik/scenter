@@ -63,9 +63,9 @@
   },
   "comecando": {
     "title": "Getting started",
-    "intro": "sCenter monitors Linux servers — with cPanel, Plesk, or agent-only. The typical flow in 3 steps:",
+    "intro": "sCenter monitors Linux servers (with cPanel, Plesk, or agent-only) and, as a new addition, Windows servers. The typical flow in 3 steps:",
     "step_add": "Add the server under <kbd>Servers → Add</kbd>, providing a label and hostname.",
-    "step_install": "Install the agent by running the bash command shown after registration (1 line, copy & paste). The agent is a shell script with no exotic dependencies.",
+    "step_install": "Install the agent by running the command shown after registration (1 line, copy & paste). Pick <strong>Linux</strong> (bash, as root) or <strong>Windows</strong> (PowerShell, as administrator). The agent is a script with no exotic dependencies.",
     "step_snapshot": "Within ~60s the first snapshot arrives and the server shows up online in the dashboard.",
     "callout": "If the server runs cPanel or Plesk, you can <strong>optionally</strong> add a panel API token to collect extra data (accounts, certificates, DNS, etc.). It is not required — the agent already covers most of it."
   },
@@ -106,6 +106,14 @@
     "reinstall": {
       "title": "Reinstall",
       "body": "<strong>Reinstall</strong> button in the server header. Useful if the systemd unit broke, the hostname changed, or just to be sure of the state. The command runs the same <mono>install.sh</mono> via curl|bash."
+    },
+    "windows": {
+      "title": "Windows (new)",
+      "intro": "On Windows the agent is a PowerShell script (<mono>C:\\Program Files\\sCenter\\agent.ps1</mono>), with no binary and no third-party modules. It works on Windows PowerShell 5.1 and PowerShell 7, on Windows Server 2016 or newer and Windows 10/11. Two scheduled tasks run as SYSTEM: one sends the heartbeat every 60s, the other runs the tasks requested from the panel.",
+      "install": "<strong>Install:</strong> when adding the server (or under <strong>Reinstall</strong>), pick <strong>Windows</strong> and paste the command into a PowerShell opened as administrator. The installer refuses to run without elevation, only accepts HTTPS and stores the token protected (DPAPI + ACL for SYSTEM and Administrators only).",
+      "collect": "<strong>Collects:</strong> CPU, memory, disks, network, processes, services, sessions and administrator logons (console and RDP), pending restart, pending Windows Update updates, installed KBs and programs, and its own security checklist (firewall, Defender, RDP with NLA, SMBv1, BitLocker, password and lockout policies, legacy TLS).",
+      "limits": "<strong>Differences from Linux:</strong> there is no load average, no automatic hardening fixes, no CVE auto-update and no panel integration. The Terminal runs PowerShell. Vulnerabilities come from the Microsoft catalog (MSRC), comparing the Windows build with the fixed build of each cumulative update. The agent never restarts the server on its own.",
+      "uninstall": "<strong>Remove:</strong> run <mono>uninstall.ps1</mono> (served by the panel at <mono>/agent/uninstall.ps1</mono>) in a PowerShell as administrator. It deletes the scheduled tasks, the agent folder and the token."
     }
   },
   "painel-whm": {

@@ -66,7 +66,10 @@
       "local": "(local)",
       "if_not_you": "If it wasn't you, on the server:",
       "cmd_kill_sessions": "# end active root sessions",
-      "cmd_review_log": "# review the auth.log"
+      "cmd_review_log": "# review the auth.log",
+      "user": "User",
+      "cmd_win_list_sessions": "# list the sessions and end the suspicious one (replace <ID> with the session id)",
+      "cmd_win_review_log": "# review the last hour of logons in the Security log"
     },
     "snapshot_first": "This was the first collection sent by this server after the agent was installed.",
     "agent_online": "The agent is reporting again after a period offline.",
@@ -132,7 +135,7 @@
     "more_other": "+ {{count}} servers with security issues"
   },
   "cve_settings": {
-    "intro": "Vulnerability sources: <nvd>NVD</nvd>, <kev>CISA KEV</kev>, <osv>OSV.dev</osv>, <ghsa>GitHub Advisories</ghsa>, cve.now and distro advisories. The basis for the security alerts that match against the packages on your servers.",
+    "intro": "Vulnerability sources: <nvd>NVD</nvd>, <kev>CISA KEV</kev>, <osv>OSV.dev</osv>, <ghsa>GitHub Advisories</ghsa>, cve.now, distro advisories and MSRC (Windows). The basis for the security alerts that match against the packages on your servers.",
     "stat_total": "Total CVEs",
     "stat_critical": "Critical",
     "stat_high": "High",
@@ -176,7 +179,7 @@
     "cve_now_key_help": "Raises the cve.now request limit. Without it the sync works within the free limit. Never returned by the API.",
     "confirm_remove_cve_now_key": "Remove the saved cve.now key?",
     "sources_title": "Sources",
-    "sources_help": "Turning a source off stops its sync. Turning off OSV or distro advisories also removes that source's confirmation from the findings.",
+    "sources_help": "Turning a source off stops its sync. Turning off OSV, distro advisories or MSRC also removes that source's confirmation from the findings.",
     "sync_running": "syncing now…",
     "src_col_on": "on",
     "src_col_source": "source",
@@ -190,6 +193,7 @@
       "cisa-kev": "CVEs with confirmed active exploitation.",
       "cve-now": "Adds recent CVEs to the catalog.",
       "distro": "Ubuntu, Red Hat and Debian advisories: the version that fixes each package.",
+      "msrc": "Microsoft's catalog for Windows: the build that fixes each CVE. Only syncs when there is a Windows server.",
       "osv": "Matches installed packages (Debian, Ubuntu, AlmaLinux, Rocky, Alpine, RHEL, openSUSE) against the OSV database.",
       "ghsa": "Adds the GHSA identifier to the catalog, and the severity when NVD has not scored the CVE yet."
     },

@@ -16,6 +16,9 @@ import { ScheduledShellSection } from '@/features/server-detail/ScheduledShellSe
 
 export function ServerTerminalTab({ dto }: { dto: ServerDTO }) {
   const { t } = useTranslation('server', { keyPrefix: 'terminal_tab' });
+  // No Windows o comando roda no PowerShell do agent, não no bash.
+  const isWindows = dto.osFamily === 'windows';
+  const prompt = isWindows ? 'PS>' : '$';
   const [command, setCommand] = useState('');
   const [timeoutSec, setTimeoutSec] = useState<string>('300');
   const [busy, setBusy] = useState(false);
@@ -160,7 +163,7 @@ export function ServerTerminalTab({ dto }: { dto: ServerDTO }) {
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
-            placeholder={t('placeholder')}
+            placeholder={t(isWindows ? 'placeholder_windows' : 'placeholder')}
             className="w-full min-h-[100px] max-h-[260px] rounded-md border hairline bg-[#070709] text-zinc-100 font-mono text-[12.5px] p-3 outline-none focus:ring-1 focus:ring-amber-500/40"
           />
           <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -219,7 +222,7 @@ export function ServerTerminalTab({ dto }: { dto: ServerDTO }) {
                 }`}
               />
               <span className="text-[12px] font-mono text-zinc-400 truncate">
-                $ {activeCommand}
+                {prompt} {activeCommand}
               </span>
             </div>
             <div className="text-[11.5px] font-mono text-zinc-500 flex items-center gap-2 shrink-0">
@@ -271,7 +274,7 @@ export function ServerTerminalTab({ dto }: { dto: ServerDTO }) {
                   >
                     <span className={`inline-block w-1.5 h-1.5 rounded-full ${dotClass}`} />
                     <span className="font-mono text-[12px] text-zinc-300 truncate flex-1">
-                      $ {h.command}
+                      {prompt} {h.command}
                     </span>
                     <span className="text-[11px] font-mono text-zinc-500 shrink-0">
                       {h.status}

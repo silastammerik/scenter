@@ -1,5 +1,37 @@
 # Changelog
 
+## [2.0.0](https://github.com/silastammerik/scenter/compare/v1.3.0...v2.0.0) (2026-12-22)
+
+
+### Breaking Changes
+
+* **cobrança:** módulo de cobrança removido, tudo liberado e sem planos nem limites. A atualização apaga as tabelas de planos, assinaturas e faturas: faça backup antes se quiser guardá-las ([d689e6c](https://github.com/silastammerik/scenter/commit/d689e6c27434a1cef4a63ab13aa34d8816c3967b))
+* **configuração:** SELF_HOSTED e VITE_SELF_HOSTED deixam de existir; VITE_API_URL e VITE_APP_URL não têm mais valor padrão ([6d00cd6](https://github.com/silastammerik/scenter/commit/6d00cd67c4f57c602a242fbf45c423051eebfe07))
+
+### Features
+
+* **agent:** agent para Windows em PowerShell, com instalador e desinstalador ([09081cd](https://github.com/silastammerik/scenter/commit/09081cdb1d3c4985e1feea765078e464b7801845))
+* **cve:** vulnerabilidades do Windows pelo catálogo da Microsoft (MSRC) ([9ae1598](https://github.com/silastammerik/scenter/commit/9ae15986c1e5002b154582e8758f90409cd8b7f5))
+* **servidor:** telas do servidor adaptadas para Windows ([2ff7668](https://github.com/silastammerik/scenter/commit/2ff76681e0a1b5034fe35c74ae54febf2dd379fa))
+* **cve:** OSV.dev como fonte de vulnerabilidades, a partir dos pacotes instalados ([44c19b0](https://github.com/silastammerik/scenter/commit/44c19b0289575bfb010253da8163c36032efafa2))
+* **cve:** GitHub Advisory no catálogo e intervalo próprio por fonte ([918c55e](https://github.com/silastammerik/scenter/commit/918c55e8a9537c59c269cd9b3fbec6a1f61b2d6b))
+* **admin:** tela para ligar, desligar e acompanhar as fontes de vulnerabilidade ([a7ad1df](https://github.com/silastammerik/scenter/commit/a7ad1dfe05aea1b9f0cb6865ff9b6aa420fc8b97))
+* **ai:** chaves de IA por workspace, guardadas com criptografia (exige SECRETS_ENCRYPTION_KEY) ([8e18248](https://github.com/silastammerik/scenter/commit/8e182484c7eec5021715e9bd24a593ffc83e2f19))
+* **ai:** provedor xAI (Grok) ([5b41269](https://github.com/silastammerik/scenter/commit/5b41269edd7f8d98ea6c7f2b0c15d582f35e5741))
+* **email:** envio por servidor SMTP próprio, mail.baby ou Amazon SES ([1627f27](https://github.com/silastammerik/scenter/commit/1627f2778ce97accce677811af580a2b2a9b0f41))
+* **i18n:** projeto completo em português, inglês e espanhol ([af7217b](https://github.com/silastammerik/scenter/commit/af7217b2c6c450643535f58c09c5b9ef2d4d9b6b))
+* **i18n:** novo idioma só com a criação de uma pasta de traduções ([ddc9524](https://github.com/silastammerik/scenter/commit/ddc95247f69d72527287b8f07f992570b653a1a3))
+* **crm:** convite por e-mail para workspaces sem nenhum agent conectado ([e219327](https://github.com/silastammerik/scenter/commit/e2193271cc8ce888641f0a19674c1a5d846db08c))
+
+
+### Bug Fixes
+
+* **security:** dependências vulneráveis atualizadas e imagem do backend mais enxuta ([ea16d57](https://github.com/silastammerik/scenter/commit/ea16d579f9492a37d6e80a97a1e34d244c53b730))
+* **alertas:** alertas e atividades no idioma de quem lê ([eac90ff](https://github.com/silastammerik/scenter/commit/eac90ff2f265a8db93b270ed762f0f3c5d76dd27))
+* **ui:** painel não trava mais ao navegar em instalações sem HTTP/2 ([eac90ff](https://github.com/silastammerik/scenter/commit/eac90ff2f265a8db93b270ed762f0f3c5d76dd27))
+* **probes:** ping funciona na imagem Docker ([eac90ff](https://github.com/silastammerik/scenter/commit/eac90ff2f265a8db93b270ed762f0f3c5d76dd27))
+* **ui:** próxima execução mostra o tempo que falta, em vez de sempre "agora" ([eac90ff](https://github.com/silastammerik/scenter/commit/eac90ff2f265a8db93b270ed762f0f3c5d76dd27))
+
 ## [1.3.0](https://github.com/silastammerik/scenter/compare/v1.2.0...v1.3.0) (2026-12-21)
 
 

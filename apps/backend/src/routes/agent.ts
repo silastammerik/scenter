@@ -1,3 +1,4 @@
+import { deriveOsFamily, splitWindowsInfo, windowsInfoSchema } from '@/lib/windowsAgent';
 import { randomBytes } from 'node:crypto';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
@@ -16,6 +17,7 @@ import { parsePleskRaw, type PleskRawBag } from '@/lib/pleskParsers';
 import { evaluateAllRules, loadAlertRuleConfigs, type RuleContext } from '@/lib/alertRules';
 import { reconcileAlerts } from '@/lib/alerts';
 import { createActivity } from '@/lib/activities';
+import { ref } from '@/lib/storedText';
 import { findLatestInMajor, getLatestCpanelVersions } from '@/lib/cpanelVersion';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 import { publicAppUrl } from '@/lib/publicUrl';
@@ -172,6 +174,10 @@ async function authenticateAgent(req: Request) {
 
 const heartbeatSchema = z.object({
   agentVersion: z.string().max(40),
+  // Agente Windows manda 'windows'. Agentes Linux não mandam nada (ausente
+  // = Linux), então nada muda pra eles.
+  osFamily: z.enum(['linux', 'windows']).optional(),
+  windows: windowsInfoSchema.nullable().optional(),
   hostname: z.string().max(255),
   osRelease: z.string().max(255).nullable().optional(),
   kernel: z.string().max(255).nullable().optional(),
@@ -286,10 +292,10 @@ const heartbeatSchema = z.object({
   // Raw whmapi1 outputs the agent collected locally. We accept any unknown
   // payload — parsers handle malformed responses gracefully. Agent sends null
   // when cPanel isn't installed locally.
-  whmRaw: z.record(z.unknown()).nullable().optional(),
+  whmRaw: z.record(z.string(), z.unknown()).nullable().optional(),
   // Saída de `plesk db` que o agent coleta localmente. Mesmo formato do
   // whmRaw — backend reparseia. Null quando o host não é Plesk.
-  pleskRaw: z.record(z.unknown()).nullable().optional(),
+  pleskRaw: z.record(z.string(), z.unknown()).nullable().optional(),
   // Resultado do checklist de segurança. Agent só emite a cada ~10min — nos
   // heartbeats intermediários vem null e mantemos o último armazenado.
   securityAudit: z
@@ -322,6 +328,8 @@ const heartbeatSchema = z.object({
         running: z.boolean(),
         installed: z.boolean(),
         monitored: z.boolean(),
+        // Windows: nome amigável do serviço ("World Wide Web Publishing").
+        displayName: z.string().max(200).nullable().optional(),
       }),
     )
     .max(500)
@@ -334,7 +342,7 @@ const heartbeatSchema = z.object({
     .object({
       collectedAt: z.string(),
       lastRefreshedAt: z.string().nullable(),
-      manager: z.enum(['apt', 'dnf', 'yum', 'zypper', 'unknown']),
+      manager: z.enum(['apt', 'dnf', 'yum', 'zypper', 'windows-update', 'unknown']),
       distro: z.string().max(80).nullable(),
       updates: z
         .array(
@@ -344,6 +352,10 @@ const heartbeatSchema = z.object({
             available: z.string().max(120),
             repo: z.string().max(120).nullable(),
             security: z.boolean(),
+            // Só Windows Update: título completo, severidade MSRC e tamanho.
+            title: z.string().max(300).nullable().optional(),
+            severity: z.string().max(40).nullable().optional(),
+            sizeBytes: z.number().nonnegative().nullable().optional(),
           }),
         )
         .max(5000),
@@ -419,6 +431,8 @@ const heartbeatSchema = z.object({
         via: z.string().max(40),
         from: z.string().max(255),
         status: z.string().max(40),
+        // Windows: quem logou (DOMINIO\\usuario). No Linux é sempre root.
+        user: z.string().max(120).optional(),
       }),
     )
     .max(100)
@@ -432,6 +446,8 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
     const parsed = heartbeatSchema.safeParse(req.body);
     if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
     const h = parsed.data;
+    const osFamily = deriveOsFamily(h);
+    const win = splitWindowsInfo(osFamily === 'windows' ? h.windows : null, new Date());
 
     // Captura estado anterior pra detectar transições (agent_online,
     // snapshot_first). `agentLastSeen` é null no 1º heartbeat de todos os
@@ -500,6 +516,8 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
         securityJson: h.securityAudit ? JSON.stringify(h.securityAudit) : null,
         // Pacotes pendentes: persiste só quando o agent envia (cache 1h).
         packageUpdatesJson: h.packageUpdates ? JSON.stringify(h.packageUpdates) : null,
+        windowsJson: win.info ? JSON.stringify(win.info) : null,
+        windowsInventoryJson: win.inventory ? JSON.stringify(win.inventory) : null,
         rebootRequired: h.rebootRequired ?? false,
         rebootRequiredPkgsJson:
           h.rebootRequiredPkgs && h.rebootRequiredPkgs.length > 0
@@ -555,6 +573,7 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
         agentLastSeen: now,
         agentVersion: h.agentVersion,
         lastCheckedAt: now,
+        osFamily,
       },
     });
 
@@ -630,6 +649,7 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
         packageUpdates: latestPkg?.packageUpdatesJson ? JSON.parse(latestPkg.packageUpdatesJson) : null,
         now,
         ruleConfigs: await loadAlertRuleConfigs(server.workspaceId, server.id),
+        osFamily,
       };
       const violations = evaluateAllRules(ruleCtx);
       const recon = await reconcileAlerts(server.id, server.workspaceId, violations);
@@ -658,7 +678,7 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
             serverId: server.id,
             kind: 'cpanel_update_available',
             severity: 'info',
-            title: 'Nova versão do cPanel disponível',
+            title: a.title,
             detail: a.message,
             data: {
               ruleId: a.ruleId,
@@ -686,7 +706,7 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
           serverId: server.id,
           kind: 'alert_resolved',
           severity: 'ok',
-          title: `Resolvido: ${a.title}`,
+          title: ref('activity.alert_resolved', { title: a.title }),
           data: { ruleId: a.ruleId },
           occurredAt: now,
         });
@@ -706,8 +726,8 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
           serverId: server.id,
           kind: 'snapshot_first',
           severity: 'ok',
-          title: 'Agent conectado — 1ª coleta recebida',
-          detail: h.osRelease ? `OS detectado: ${h.osRelease}` : null,
+          title: ref('activity.snapshot_first.title'),
+          detail: h.osRelease ? ref('activity.snapshot_first.detail', { os: h.osRelease }) : null,
           occurredAt: now,
         });
       } else if (prevAgentLastSeen) {
@@ -721,8 +741,8 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
           serverId: server.id,
             kind: 'agent_online',
             severity: 'ok',
-            title: 'Agent voltou a reportar',
-            detail: `Ficou ${gapMin}min sem enviar heartbeat`,
+            title: ref('activity.agent_online.title'),
+            detail: ref('activity.agent_online.detail', { n: gapMin }),
             occurredAt: now,
           });
         }
@@ -733,15 +753,27 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
           const t = Date.parse(login.at);
           return Number.isFinite(t) ? new Date(t) : now;
         })();
-        const fromLabel = login.from ? ` de ${login.from}` : '';
+        // Windows não tem root: o agente manda os logons de administradores
+        // (evento 4624, console ou RDP) com o nome de quem entrou.
+        const title =
+          osFamily === 'windows'
+            ? ref(login.from ? 'activity.admin_login.title_from' : 'activity.admin_login.title', {
+                user: login.user ? ` (${login.user})` : '',
+                via: login.via,
+                from: login.from ?? '',
+              })
+            : ref(login.from ? 'activity.root_login.title_from' : 'activity.root_login.title', {
+                via: login.via,
+                from: login.from ?? '',
+              });
         await createActivity({
           workspaceId: server.workspaceId,
           serverId: server.id,
           kind: 'root_login',
           severity: 'warn',
-          title: `Login do root via ${login.via}${fromLabel}`,
+          title,
           detail: login.status,
-          data: login,
+          data: { ...login, osFamily },
           occurredAt,
         });
       }
@@ -764,7 +796,20 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
     // bloquear o response do agent. Após reconciliar os findings, dispara o
     // auto-apply IMEDIATO (no-op se a política não está em modo 'immediate') —
     // é o que torna o "aplicar na hora" instantâneo pós-scan.
-    if (h.packageUpdates) {
+    //
+    // Windows: o matcher compara o build do sistema com o catálogo MSRC e
+    // roda quando chega scan de updates ou inventário. O auto-apply de
+    // CVE não vale para Windows (o "pacote" do achado é o próprio sistema).
+    if (osFamily === 'windows') {
+      if (h.packageUpdates || win.inventory) {
+        void matchServer(server.id).catch((err) => {
+          console.warn(
+            `[matcher] server ${server.id} pós-heartbeat falhou:`,
+            err instanceof Error ? err.message : err,
+          );
+        });
+      }
+    } else if (h.packageUpdates) {
       void matchServer(server.id)
         .then(() => runImmediateAutoApplyForServer(server.id))
         .catch((err) => {
@@ -955,8 +1000,12 @@ router.post('/tasks/:id/complete', async (req: Request, res: Response, next: Nex
           serverId: task.serverId,
           kind: 'package_apply_noop',
           severity: 'info',
-          title: `Pacote já atualizado: ${pkg ?? 'pacote'}`,
-          detail: `O gerenciador não tinha o que aplicar em ${pkg ?? 'este pacote'} ("Nothing to do") — o pacote já está na versão corrigida. O CVE correspondente será marcado como resolvido no próximo scan.`,
+          title: pkg
+            ? ref('activity.package_noop.title', { pkg })
+            : ref('activity.package_noop.title_unknown'),
+          detail: pkg
+            ? ref('activity.package_noop.detail', { pkg })
+            : ref('activity.package_noop.detail_unknown'),
           data: { package: pkg, noop: true },
         });
       }

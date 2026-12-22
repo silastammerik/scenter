@@ -11,15 +11,16 @@
 import type { AlertRuleId, AlertSeverity } from '@repo/types';
 import { prisma } from '@/lib/prisma';
 import type { RuleViolation } from '@/lib/alertRules';
+import { packTexts, readText, sourceText, unpackTexts, type StorableText } from '@/lib/storedText';
 
 export interface ReconcileResult {
   opened: number;
   resolved: number;
   unchanged: number;
   /** Detalhe dos alertas abertos nessa rodada — usado pra gerar Activity. */
-  openedAlerts: { ruleId: string; severity: string; title: string; message: string }[];
+  openedAlerts: { ruleId: string; severity: string; title: StorableText; message: StorableText }[];
   /** Detalhe dos alertas que acabaram de ser resolvidos. */
-  resolvedAlerts: { ruleId: string; title: string }[];
+  resolvedAlerts: { ruleId: string; title: StorableText }[];
 }
 
 /**
@@ -51,7 +52,7 @@ export async function reconcileAlerts(
     // Alertas atualmente abertos pra esse servidor.
     const open = await tx.alert.findMany({
       where: { serverId, resolvedAt: null },
-      select: { id: true, ruleId: true, title: true },
+      select: { id: true, ruleId: true, title: true, textJson: true },
     });
     const openByRule = new Map(open.map((a) => [a.ruleId, a]));
     const seenRuleIds = new Set<string>();
@@ -75,9 +76,7 @@ export async function reconcileAlerts(
           serverId,
           ruleId: v.ruleId,
           severity: v.severity,
-          title: v.title,
-          message: v.message,
-          found: v.found,
+          ...violationColumns(v),
           triggeredAt: now,
         },
       });
@@ -102,12 +101,22 @@ export async function reconcileAlerts(
       });
       resolved = res.count;
       for (const a of toResolve) {
-        resolvedAlerts.push({ ruleId: a.ruleId, title: a.title });
+        resolvedAlerts.push({ ruleId: a.ruleId, title: unpackTexts(a.textJson).title ?? a.title });
       }
     }
 
     return { opened, resolved, unchanged, openedAlerts, resolvedAlerts };
   });
+}
+
+/** Colunas de texto de um alerta: frase em pt-BR + refs de tradução. */
+export function violationColumns(v: Pick<RuleViolation, 'title' | 'message' | 'found'>) {
+  return {
+    title: sourceText(v.title),
+    message: sourceText(v.message),
+    found: sourceText(v.found),
+    textJson: packTexts({ title: v.title, message: v.message, found: v.found }),
+  };
 }
 
 // ── Serialization helpers (DB row → DTO) ──────────────────────────────────
@@ -121,6 +130,7 @@ interface DbAlert {
   title: string;
   message: string;
   found: string | null;
+  textJson?: string | null;
   triggeredAt: Date;
   resolvedAt: Date | null;
   server?: { label: string; publicId: string } | null;
@@ -133,9 +143,9 @@ export function toAlertDTO(row: DbAlert) {
     serverLabel: row.server?.label ?? '',
     ruleId: row.ruleId as AlertRuleId,
     severity: row.severity as AlertSeverity,
-    title: row.title,
-    message: row.message,
-    found: row.found,
+    title: readText(row.textJson, 'title', row.title),
+    message: readText(row.textJson, 'message', row.message),
+    found: readText(row.textJson, 'found', row.found),
     triggeredAt: row.triggeredAt.toISOString(),
     resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
   };

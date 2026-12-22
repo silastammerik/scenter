@@ -23,6 +23,7 @@
 import { prisma } from '@/lib/prisma';
 import { evaluateAgentOffline, loadAlertRuleConfigs, type RuleContext } from '@/lib/alertRules';
 import { createActivity } from '@/lib/activities';
+import { violationColumns } from '@/lib/alerts';
 import { eventBus } from '@/lib/eventBus';
 
 const TICK_INTERVAL_MS = 60_000; // 1 min
@@ -37,7 +38,7 @@ export async function runAgentOfflineSweepOnce(): Promise<{ opened: number }> {
   // dedup abaixo.
   const servers = await prisma.server.findMany({
     where: { agentLastSeen: { not: null } },
-    select: { id: true, workspaceId: true, label: true, agentLastSeen: true },
+    select: { id: true, workspaceId: true, label: true, agentLastSeen: true, osFamily: true },
     take: 1000, // safety cap por tick
   });
 
@@ -55,6 +56,8 @@ export async function runAgentOfflineSweepOnce(): Promise<{ opened: number }> {
         packageUpdates: null,
         now,
         ruleConfigs,
+        // Muda só o texto do alerta (tarefa agendada em vez de systemd).
+        osFamily: s.osFamily === 'windows' ? 'windows' : 'linux',
       };
 
       const violation = evaluateAgentOffline(ctx);
@@ -74,9 +77,7 @@ export async function runAgentOfflineSweepOnce(): Promise<{ opened: number }> {
           serverId: s.id,
           ruleId: violation.ruleId,
           severity: violation.severity,
-          title: violation.title,
-          message: violation.message,
-          found: violation.found,
+          ...violationColumns(violation),
           triggeredAt: now,
         },
       });

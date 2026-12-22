@@ -1,0 +1,9 @@
+# Allowlist do OSV-Scanner. Vazio por enquanto — FASE 1 só reporta.
+#
+# Na FASE 2 (scan travando o build), ignore aqui os IDs que você decidiu
+# aceitar — sempre com motivo e, de preferência, uma data pra revisar.
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# ignoreUntil = 2026-12-31          # revisar nesta data
+# reason = "sem fix upstream; dep só usada em dev / sem caminho explorável"

@@ -66,7 +66,10 @@
       "local": "(local)",
       "if_not_you": "Se não foi você, no servidor:",
       "cmd_kill_sessions": "# encerra sessões ativas do root",
-      "cmd_review_log": "# revisa o auth.log"
+      "cmd_review_log": "# revisa o auth.log",
+      "user": "Usuário",
+      "cmd_win_list_sessions": "# lista as sessões e encerra a suspeita (troque <ID> pelo id da sessão)",
+      "cmd_win_review_log": "# revisa os logons da última hora no log de Segurança"
     },
     "snapshot_first": "Esta foi a primeira coleta enviada por este servidor depois do agent ser instalado.",
     "agent_online": "O agent voltou a reportar depois de um período offline.",
@@ -132,7 +135,7 @@
     "more_other": "+ {{count}} servidores com problemas de segurança"
   },
   "cve_settings": {
-    "intro": "Fontes de vulnerabilidade: <nvd>NVD</nvd>, <kev>CISA KEV</kev>, <osv>OSV.dev</osv>, <ghsa>GitHub Advisories</ghsa>, cve.now e advisories de distro. Base dos alertas de segurança que cruzam pacotes dos seus servidores.",
+    "intro": "Fontes de vulnerabilidade: <nvd>NVD</nvd>, <kev>CISA KEV</kev>, <osv>OSV.dev</osv>, <ghsa>GitHub Advisories</ghsa>, cve.now, advisories de distro e MSRC (Windows). Base dos alertas de segurança que cruzam pacotes dos seus servidores.",
     "stat_total": "Total CVEs",
     "stat_critical": "Críticas",
     "stat_high": "Altas",
@@ -176,7 +179,7 @@
     "cve_now_key_help": "Aumenta o limite de requisições do cve.now. Sem ela a sincronização funciona no limite gratuito. Nunca é devolvida pela API.",
     "confirm_remove_cve_now_key": "Remover a chave do cve.now salva?",
     "sources_title": "Fontes",
-    "sources_help": "Desligar uma fonte interrompe a sincronização dela. Desligar OSV ou advisories de distro também retira dos achados a confirmação daquela fonte.",
+    "sources_help": "Desligar uma fonte interrompe a sincronização dela. Desligar OSV, advisories de distro ou MSRC também retira dos achados a confirmação daquela fonte.",
     "sync_running": "sincronizando agora…",
     "src_col_on": "ativa",
     "src_col_source": "fonte",
@@ -190,6 +193,7 @@
       "cisa-kev": "CVEs com exploração ativa confirmada.",
       "cve-now": "Complementa o catálogo com CVEs recentes.",
       "distro": "Advisories de Ubuntu, Red Hat e Debian: versão que corrige cada pacote.",
+      "msrc": "Catálogo da Microsoft para Windows: o build que corrige cada CVE. Só sincroniza quando há servidor Windows.",
       "osv": "Cruza os pacotes instalados (Debian, Ubuntu, AlmaLinux, Rocky, Alpine, RHEL, openSUSE) com a base do OSV.",
       "ghsa": "Acrescenta ao catálogo o identificador GHSA e a severidade quando o NVD ainda não classificou."
     },

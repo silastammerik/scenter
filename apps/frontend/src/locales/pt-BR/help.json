@@ -78,7 +78,7 @@
     "novidades": "changelog versão release update mudanças histórico v0",
     "comecando": "começar começar fluxo onboarding install setup primeiro passo",
     "servidores": "lista hosts adicionar excluir editar label hostname",
-    "agent": "install.sh systemd token bash snapshot heartbeat agente coleta",
+    "agent": "install.sh install.ps1 systemd token bash powershell windows snapshot heartbeat agente coleta",
     "painel-whm": "whmapi cpanel plesk token api credencial directadmin",
     "monitoramento": "metricas gráfico cpu ram disco load chart history",
     "alertas": "threshold rule warning critical severidade engine notificação",

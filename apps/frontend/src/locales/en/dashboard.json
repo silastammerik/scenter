@@ -158,6 +158,12 @@
     "servers_count_other": "{{count}} servers",
     "refresh": "Refresh",
     "add_server": "Add server",
+    "deploy_invite": {
+      "title": "Start monitoring your first server",
+      "body": "Install the agent on a Linux server — it takes ~2 minutes and works on the Free plan.",
+      "cta": "Add server",
+      "dismiss": "Dismiss"
+    },
     "kpis": {
       "total": "Total servers",
       "total_sub_empty": "start by adding one",

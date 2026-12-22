@@ -407,6 +407,10 @@ const systemPatchSchema = z.object({
   brandThemeDefault: z.enum(['dark', 'light']).optional(),
   defaultPingCronExpr: z.string().min(3).max(120).optional(),
   roadmapAiDescribe: z.boolean().optional(),
+  deployInviteEnabled: z.boolean().optional(),
+  deployInviteScheduleDays: z.string().max(200).optional(),
+  deployInviteRepeatDays: z.number().int().min(0).max(3650).optional(),
+  deployInviteMaxCount: z.number().int().min(0).max(100).optional(),
 });
 
 router.patch('/system', async (req: Request, res: Response, next: NextFunction) => {
@@ -921,6 +925,7 @@ const cveSettingsSchema = z.object({
   osvEnabled: z.boolean().optional(),
   ghsaEnabled: z.boolean().optional(),
   distroEnabled: z.boolean().optional(),
+  msrcEnabled: z.boolean().optional(),
   osvIncludeUnfixed: z.boolean().optional(),
   syncEnabled: z.boolean().optional(),
   syncIntervalMin: z.number().int().min(15).max(1440).optional(),

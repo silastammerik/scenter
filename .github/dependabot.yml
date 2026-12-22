@@ -1,0 +1,37 @@
+# Dependabot — PRs automáticos de atualização pra manter os scans no verde.
+# Complementa os scanners (.github/workflows/security.yml): o scan DETECTA,
+# o Dependabot ABRE o PR do bump.
+version: 2
+updates:
+  # Dependências npm (monorepo pnpm — Dependabot lê o pnpm-lock.yaml).
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 10
+    groups:
+      # Agrupa patch/minor num PR só, pra reduzir ruído.
+      minor-and-patch:
+        update-types: ["minor", "patch"]
+    labels: ["dependencies"]
+
+  # Actions usadas nos workflows.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies", "ci"]
+
+  # Imagens base dos Dockerfiles (node:22-alpine, nginx:1.31-alpine).
+  - package-ecosystem: "docker"
+    directories:
+      - "/apps/backend"
+      - "/apps/frontend"
+    schedule:
+      interval: "weekly"
+    ignore:
+      # Major do Node muda à mão (engines, @types/node e corepack juntos;
+      # a imagem node:26 nem traz mais o corepack que o build usa).
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+    labels: ["dependencies", "docker"]

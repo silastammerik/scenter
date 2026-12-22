@@ -20,6 +20,7 @@ import { Badge, Btn, Card } from '@/components/ui';
 import { I } from '@/components/icons';
 import { Modal } from '@/components/Modal';
 import { TerminalModal } from '@/components/TerminalModal';
+import { fmtKB } from '@/lib/format';
 
 export function ServerUpdatesTab({ serverId }: { serverId: string }) {
   const { t: tk } = useTranslation('server', { keyPrefix: 'updates_tab' });
@@ -198,12 +199,15 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
     );
   }
 
+  // Windows Update: `name` é o KB (ou o UpdateID) e o título vem em `title`.
+  const isWindows = report.manager === 'windows-update';
   const securityCount = report.updates.filter((u) => u.security).length;
   const filtered = report.updates.filter((u) => {
     if (!filter.trim()) return true;
     const q = filter.toLowerCase();
     return (
       u.name.toLowerCase().includes(q) ||
+      (u.title ?? '').toLowerCase().includes(q) ||
       (u.repo ?? '').toLowerCase().includes(q) ||
       u.available.toLowerCase().includes(q)
     );
@@ -308,10 +312,10 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
               <thead className="text-[10.5px] uppercase tracking-wider text-zinc-500 bg-white/[.015] sticky top-0">
                 <tr>
                   <th className="text-left font-medium px-3 py-2 border-b hairline w-16"></th>
-                  <th className="text-left font-medium px-3 py-2 border-b hairline">{tk('table_package')}</th>
-                  <th className="text-left font-medium px-3 py-2 border-b hairline">{tk('table_current')}</th>
-                  <th className="text-left font-medium px-3 py-2 border-b hairline">{tk('table_available')}</th>
-                  <th className="text-left font-medium px-3 py-2 border-b hairline">{tk('table_repo')}</th>
+                  <th className="text-left font-medium px-3 py-2 border-b hairline">{tk(isWindows ? 'table_update' : 'table_package')}</th>
+                  <th className="text-left font-medium px-3 py-2 border-b hairline">{tk(isWindows ? 'table_severity' : 'table_current')}</th>
+                  <th className="text-left font-medium px-3 py-2 border-b hairline">{tk(isWindows ? 'table_title' : 'table_available')}</th>
+                  <th className="text-left font-medium px-3 py-2 border-b hairline">{tk(isWindows ? 'table_category' : 'table_repo')}</th>
                   <th className="text-right font-medium px-3 py-2 border-b hairline w-24"></th>
                 </tr>
               </thead>
@@ -320,6 +324,7 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
                   <PackageUpdateRow
                     key={u.name}
                     pkg={u}
+                    windows={isWindows}
                     disabled={applying || refreshing}
                     onApply={() => setApplyOneTarget(u)}
                   />
@@ -330,7 +335,9 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
         </Card>
       )}
 
-      <div className="text-[11px] text-zinc-500 font-mono">{tk('footer')}</div>
+      <div className="text-[11px] text-zinc-500 font-mono">
+        {tk(isWindows ? 'footer_windows' : 'footer')}
+      </div>
 
       {error && (
         <div className="rounded-md border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-[12.5px] text-rose-200 font-mono">
@@ -353,7 +360,9 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
             />
             <div
               className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200"
-              dangerouslySetInnerHTML={{ __html: tk('modal_warning_html') }}
+              dangerouslySetInnerHTML={{
+                __html: tk(isWindows ? 'modal_warning_windows_html' : 'modal_warning_html'),
+              }}
             />
             <div>
               <label
@@ -399,9 +408,10 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
             <p
               className="text-zinc-200"
               dangerouslySetInnerHTML={{
-                __html: tk('apply_one_body', {
-                  name: applyOneTarget.name,
-                  available: applyOneTarget.available,
+                __html: tk(isWindows ? 'apply_one_body_windows' : 'apply_one_body', {
+                  // Vêm do agent e entram num innerHTML: escapamos aqui.
+                  name: escapeHtml(applyOneTarget.name),
+                  available: escapeHtml(applyOneTarget.title ?? applyOneTarget.available),
                   manager: report.manager,
                 }),
               }}
@@ -450,12 +460,24 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
   );
 }
 
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 function PackageUpdateRow({
   pkg,
+  windows = false,
   disabled,
   onApply,
 }: {
   pkg: PackageUpdate;
+  /** Windows Update: colunas viram KB / severidade / título / categoria. */
+  windows?: boolean;
   disabled: boolean;
   onApply: () => void;
 }) {
@@ -474,10 +496,19 @@ function PackageUpdateRow({
       </td>
       <td className="px-3 py-2 font-mono text-zinc-100">{pkg.name}</td>
       <td className="px-3 py-2 font-mono text-[11.5px] text-zinc-500 break-all">
-        {pkg.current ?? '—'}
+        {windows ? (pkg.severity ?? '—') : (pkg.current ?? '—')}
       </td>
-      <td className="px-3 py-2 font-mono text-[11.5px] text-zinc-300 break-all">{pkg.available}</td>
-      <td className="px-3 py-2 font-mono text-[11.5px] text-zinc-400">{pkg.repo ?? '—'}</td>
+      <td
+        className={`px-3 py-2 text-[11.5px] text-zinc-300 ${windows ? 'break-words' : 'font-mono break-all'}`}
+      >
+        {windows ? (pkg.title ?? pkg.available) : pkg.available}
+      </td>
+      <td className="px-3 py-2 font-mono text-[11.5px] text-zinc-400">
+        {pkg.repo ?? '—'}
+        {windows && pkg.sizeBytes != null && pkg.sizeBytes > 0 && (
+          <span className="text-zinc-500"> · {fmtKB(Math.round(pkg.sizeBytes / 1024))}</span>
+        )}
+      </td>
       <td className="px-3 py-2 text-right">
         <Btn
           variant={isSecurity ? 'primary' : 'outline'}

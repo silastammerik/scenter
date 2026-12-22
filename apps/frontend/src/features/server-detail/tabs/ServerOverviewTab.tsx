@@ -21,6 +21,7 @@ import { Row } from '@/components/Row';
 import { AlertsBanner } from '@/components/AlertsBanner';
 import { fmtKB, fmtUptime } from '@/lib/format';
 import { useAlerts } from '@/hooks/useServers';
+import { WindowsInventoryCard } from '@/features/server-detail/WindowsInventoryCard';
 
 export function ServerOverviewTab({ dto }: { dto: ServerDTO }) {
   const { t } = useTranslation('server', { keyPrefix: 'overview' });
@@ -67,6 +68,8 @@ export function ServerOverviewTab({ dto }: { dto: ServerDTO }) {
           : t('panel_label_unknown');
 
   const hasAgent = dto.agent.installed;
+  const isWindows = dto.osFamily === 'windows';
+  const win = snap.windows ?? null;
 
   // Disco principal: tenta `/` primeiro (root); senão pega o filesystem com
   // maior totalKB (heurística pra ignorar /boot, tmpfs etc). Independe de
@@ -74,7 +77,10 @@ export function ServerOverviewTab({ dto }: { dto: ServerDTO }) {
   const mainDisk = (() => {
     const fs = snap.filesystems ?? [];
     if (fs.length === 0) return null;
-    const root = fs.find((f) => f.mount === '/');
+    // No Windows o disco do sistema é o C: (não existe "/").
+    const root = isWindows
+      ? fs.find((f) => /^c:\\?$/i.test(f.mount))
+      : fs.find((f) => f.mount === '/');
     if (root && root.totalKB > 0) return root;
     return [...fs].sort((a, b) => b.totalKB - a.totalKB)[0] ?? null;
   })();
@@ -127,7 +133,7 @@ export function ServerOverviewTab({ dto }: { dto: ServerDTO }) {
       <div className="grid grid-cols-12 gap-4">
         {/* CPU + Carga */}
         <Card className={`col-span-12 md:col-span-6 ${mainDisk ? 'lg:col-span-3' : 'lg:col-span-4'} p-4`}>
-          <div className="text-[11px] uppercase tracking-wider text-zinc-500">{t('cpu_load_title')}</div>
+          <div className="text-[11px] uppercase tracking-wider text-zinc-500">{t(isWindows ? 'cpu_title_windows' : 'cpu_load_title')}</div>
           <div className="mt-2 text-[14px] font-mono text-zinc-100 truncate">
             {snap.cpuModel ?? '—'}
           </div>
@@ -136,6 +142,8 @@ export function ServerOverviewTab({ dto }: { dto: ServerDTO }) {
             {snap.cpuMHz != null ? ` · ${t('cpu_mhz', { mhz: Math.round(snap.cpuMHz) })}` : ''}
             {snap.cpuPct != null ? ` · ${t('cpu_pct_used', { pct: snap.cpuPct.toFixed(1) })}` : ''}
           </div>
+          {/* Load average não existe no Windows — a grade some. */}
+          {!isWindows && (
           <div className="mt-3 grid grid-cols-3 gap-2 text-center">
             {(
               [
@@ -152,6 +160,7 @@ export function ServerOverviewTab({ dto }: { dto: ServerDTO }) {
               </div>
             ))}
           </div>
+          )}
         </Card>
 
         {/* RAM + Swap */}
@@ -249,7 +258,30 @@ export function ServerOverviewTab({ dto }: { dto: ServerDTO }) {
           <div className="text-[11px] uppercase tracking-wider text-zinc-500">{t('system_title')}</div>
           <div className="mt-2 space-y-1.5 text-[12px] font-mono">
             <Row k={t('system_row_os')} v={<span className="text-zinc-200 truncate">{snap.osRelease ?? '—'}</span>} />
-            <Row k={t('system_row_kernel')} v={<span className="text-zinc-200">{snap.kernel ?? '—'}</span>} />
+            <Row
+              k={t(isWindows ? 'system_row_build' : 'system_row_kernel')}
+              v={<span className="text-zinc-200">{snap.kernel ?? win?.build ?? '—'}</span>}
+            />
+            {isWindows && win?.edition && (
+              <Row
+                k={t('system_row_edition')}
+                v={
+                  <span className="text-zinc-200 truncate">
+                    {win.edition}
+                    {win.installType ? ` · ${win.installType}` : ''}
+                  </span>
+                }
+              />
+            )}
+            {isWindows && win?.domain && (
+              <Row
+                k={t(win.partOfDomain ? 'system_row_domain' : 'system_row_workgroup')}
+                v={<span className="text-zinc-200 truncate">{win.domain}</span>}
+              />
+            )}
+            {isWindows && win?.psVersion && (
+              <Row k={t('system_row_powershell')} v={<span className="text-zinc-200">{win.psVersion}</span>} />
+            )}
             <Row k={t('system_row_uptime')} v={<span className="text-zinc-200">{fmtUptime(snap.uptimeSec)}</span>} />
             <Row
               k={t('system_row_ping')}
@@ -262,16 +294,20 @@ export function ServerOverviewTab({ dto }: { dto: ServerDTO }) {
               }
             />
             <Row k={t('system_row_connections')} v={<span className="text-zinc-200">{snap.connCount ?? '—'}</span>} />
-            <Row k={t('system_row_ssh')} v={<span className="text-zinc-200">{snap.sshSessions ?? '—'}</span>} />
-            <Row
-              k={t('system_row_fd')}
-              v={
-                <span className="text-zinc-200">
-                  {snap.fdUsed ?? '—'}
-                  {snap.fdMax ? ` / ${snap.fdMax}` : ''}
-                </span>
-              }
-            />
+            {!isWindows && (
+              <Row k={t('system_row_ssh')} v={<span className="text-zinc-200">{snap.sshSessions ?? '—'}</span>} />
+            )}
+            {!isWindows && (
+              <Row
+                k={t('system_row_fd')}
+                v={
+                  <span className="text-zinc-200">
+                    {snap.fdUsed ?? '—'}
+                    {snap.fdMax ? ` / ${snap.fdMax}` : ''}
+                  </span>
+                }
+              />
+            )}
           </div>
         </Card>
 
@@ -362,6 +398,8 @@ export function ServerOverviewTab({ dto }: { dto: ServerDTO }) {
       </div>
 
       {/* ── Tabelas: cada uma só aparece se tiver dado ─────────────────── */}
+
+      {isWindows && hasAgent && <WindowsInventoryCard serverId={dto.id} />}
 
       {snap.filesystems.length > 0 && (
         <Card className="overflow-hidden">

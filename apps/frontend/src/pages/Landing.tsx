@@ -16,7 +16,8 @@ import {
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { PanelBrandLogo } from '@/components/PanelBrandLogo';
 import { useSeoHead, jsonLd } from '@/lib/seo';
-import { api, heroInstallCommand } from '@/lib/api';
+import { api, heroInstallCommand, heroInstallCommandFor, type InstallOs } from '@/lib/api';
+import { OsToggle } from '@/components/OsToggle';
 
 /**
  * Converte `{"hero.headline_l1": "Foo", "seo.title": "Bar"}` em
@@ -734,7 +735,8 @@ function StackSection() {
 function CtaSection({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void }) {
   const { t } = useTranslation('landing');
   // Resolve pro domínio atual: a própria URL onde a landing está.
-  const installCmd = heroInstallCommand();
+  const [os, setOs] = useState<InstallOs>('linux');
+  const installCmd = heroInstallCommandFor(os);
   return (
     <section className="border-t hairline">
       <div className="max-w-6xl mx-auto px-6 py-28 relative overflow-hidden">
@@ -760,8 +762,11 @@ function CtaSection({ onEnter, onSignup }: { onEnter: () => void; onSignup: () =
               <I.ArrowR size={14} /> {t('cta.signin')}
             </Btn>
           </div>
-          <div className="mt-8 inline-flex items-center gap-3 px-3 py-2 rounded-md border hairline font-mono text-[11.5px] text-zinc-400 bg-white/[.02] max-w-full overflow-x-auto">
-            <span className="text-[color:var(--accent)] shrink-0">$</span>
+          <div className="mt-8 flex justify-center">
+            <OsToggle value={os} onChange={setOs} />
+          </div>
+          <div className="mt-2 inline-flex items-center gap-3 px-3 py-2 rounded-md border hairline font-mono text-[11.5px] text-zinc-400 bg-white/[.02] max-w-full overflow-x-auto">
+            <span className="text-[color:var(--accent)] shrink-0">{os === 'windows' ? 'PS>' : '$'}</span>
             <span className="truncate">{installCmd}</span>
             <button
               type="button"
@@ -875,8 +880,10 @@ export const HERO_INSTALL_CMD = heroInstallCommand();
 function Hero({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void }) {
   const { t } = useTranslation('landing');
   const [copied, setCopied] = useState(false);
+  const [os, setOs] = useState<InstallOs>('linux');
+  const installCmd = os === 'windows' ? heroInstallCommandFor('windows') : HERO_INSTALL_CMD;
   const onCopy = () => {
-    void navigator.clipboard.writeText(HERO_INSTALL_CMD);
+    void navigator.clipboard.writeText(installCmd);
     setCopied(true);
     window.setTimeout(() => setCopied(false), 1600);
   };
@@ -927,11 +934,12 @@ function Hero({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void
 
         {/* Curl install — compacto, single-line, logo abaixo dos CTAs pra
             ficar visível na 1ª dobra sem competir com o headline. */}
-        <div className="mt-5 flex justify-center">
+        <div className="mt-5 flex flex-col items-center gap-2">
+          <OsToggle value={os} onChange={setOs} />
           <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-md border hairline font-mono text-[12px] text-zinc-300 bg-white/[.03] max-w-full">
-            <span className="text-[color:var(--accent)] shrink-0 select-none">$</span>
+            <span className="text-[color:var(--accent)] shrink-0 select-none">{os === 'windows' ? 'PS>' : '$'}</span>
             <code className="truncate whitespace-nowrap overflow-x-auto">
-              {HERO_INSTALL_CMD}
+              {installCmd}
             </code>
             <button
               type="button"

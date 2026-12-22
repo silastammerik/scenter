@@ -60,6 +60,19 @@ model Workspace {
    */
   cveAutoApplyMode         String    @default("window")
 
+  /**
+   * CRM — convite recorrente pra "ativar o deploy" (instalar o agente em
+   * pelo menos 1 servidor). O sweep (jobs/deployInviteSweep.ts) varre
+   * workspaces SEM nenhum servidor com agente que já conectou e convida
+   * o owner por e-mail, numa cadência escalonada→mensal.
+   *   - deployInviteCount: quantos convites já foram enviados.
+   *   - deployInviteLastSentAt: carimbo do último envio (controla o intervalo).
+   *   - deployInviteOptOut: owner clicou "não quero mais" no rodapé → silencia.
+   */
+  deployInviteCount      Int       @default(0)
+  deployInviteLastSentAt DateTime?
+  deployInviteOptOut     Boolean   @default(false)
+
   users                User[]
   servers              Server[]
   snapshots            Snapshot[]
@@ -225,6 +238,8 @@ model CveSettings {
   osvEnabled          Boolean   @default(true)
   ghsaEnabled         Boolean   @default(true)
   distroEnabled       Boolean   @default(true)
+  /// MSRC (Windows): só baixa o catálogo quando existe servidor Windows.
+  msrcEnabled         Boolean   @default(true)
   /// OSV: também abrir achado de vulnerabilidade que a distro ainda não corrigiu.
   osvIncludeUnfixed   Boolean   @default(false)
   syncEnabled         Boolean   @default(true)
@@ -548,6 +563,21 @@ model SystemSettings {
   /** Liga o botão "Gerar descrição com IA" no formulário de sugestão do roadmap. */
   roadmapAiDescribe Boolean @default(false)
 
+  /**
+   * CRM — convite de deploy (ver Workspace.deployInvite*). Controles globais:
+   *   - deployInviteEnabled: kill-switch da regra inteira (default ligado;
+   *     mesmo ligado só dispara se o SMTP estiver ativo).
+   *   - deployInviteScheduleDays: JSON de offsets em DIAS desde o signup pros
+   *     primeiros convites (ex.: [1,3,7] = D+1, D+3, D+7).
+   *   - deployInviteRepeatDays: depois da agenda inicial, repete a cada N dias
+   *     (0 = não repete, para após a agenda).
+   *   - deployInviteMaxCount: teto total de convites (0 = ilimitado).
+   */
+  deployInviteEnabled      Boolean @default(true)
+  deployInviteScheduleDays String  @default("[1,3,7]")
+  deployInviteRepeatDays   Int     @default(30)
+  deployInviteMaxCount     Int     @default(6)
+
   updatedAt DateTime @updatedAt
   updatedBy String?
 }
@@ -825,6 +855,12 @@ model Server {
   agentToken    String?   @unique
   agentLastSeen DateTime?
   agentVersion  String?
+  /**
+   * Família do sistema, derivada do heartbeat do agente: "linux" ou
+   * "windows". null = ainda sem heartbeat (ou servidor só-WHM); o resto do
+   * código trata null como Linux.
+   */
+  osFamily      String?
   /**
    * Auto-apply de CVE (Fase 2): quando o engine encontra updates no escopo
    * pela 1ª vez nesse servidor, ele só SIMULA (dry-run) e seta isso. Só aplica
@@ -1151,6 +1187,14 @@ model Snapshot {
   panelsJson         String?
   securityJson       String?
   packageUpdatesJson String?
+  /**
+   * Só agente Windows. `windowsJson` é a ficha do sistema (edição, build,
+   * domínio) e vem em todo heartbeat. `windowsInventoryJson` são os hotfixes
+   * e programas instalados, enviados a cada ~6h — nos demais heartbeats fica
+   * null e a última leitura válida é buscada por query.
+   */
+  windowsJson          String?
+  windowsInventoryJson String?
 
   /**
    * Indica que o servidor precisa de reboot (kernel/libs core atualizadas).
@@ -1262,6 +1306,8 @@ model Alert {
   title       String
   message     String
   found       String?
+  /// Refs de tradução (chave + variáveis) — ver src/lib/storedText.ts
+  textJson    String?
   triggeredAt DateTime  @default(now())
   resolvedAt  DateTime?
 
@@ -1341,6 +1387,8 @@ model Activity {
   title       String
   detail      String?
   dataJson    String?
+  /// Refs de tradução (chave + variáveis) — ver src/lib/storedText.ts
+  textJson    String?
   occurredAt  DateTime  @default(now())
 
   @@index([workspaceId, occurredAt])

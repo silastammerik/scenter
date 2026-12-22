@@ -9,10 +9,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ServerDTO } from '@repo/types';
-import { agentInstallCommand, api } from '@/lib/api';
+import { agentInstallCommandFor, api, type InstallOs } from '@/lib/api';
 import { Btn } from '@/components/ui';
 import { I } from '@/components/icons';
 import { useModalGuard } from '@/lib/refreshGuard';
+import { OsToggle } from '@/components/OsToggle';
 
 export function AgentInstallDialog({
   dto,
@@ -23,7 +24,11 @@ export function AgentInstallDialog({
 }) {
   const { t } = useTranslation('server', { keyPrefix: 'install_agent_dialog' });
   useModalGuard();
-  const [cmd, setCmd] = useState<string | null>(null);
+  const [token, setToken] = useState<string | null>(null);
+  // Servidor que já reportou como Windows abre direto na aba Windows.
+  const [os, setOs] = useState<InstallOs>(dto.osFamily === 'windows' ? 'windows' : 'linux');
+  const isWindows = os === 'windows';
+  const cmd = token ? agentInstallCommandFor(os, token) : null;
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
@@ -45,7 +50,7 @@ export function AgentInstallDialog({
       // so it always points at the domain the user is actually using
       // (VITE_API_URL or the current origin in prod, Vite proxy in dev).
       const r = await api.getAgentInstall(dto.id);
-      setCmd(agentInstallCommand(r.agentToken));
+      setToken(r.agentToken);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -102,9 +107,14 @@ export function AgentInstallDialog({
         </div>
 
         <div className="p-5 space-y-4">
+          <div className="flex justify-end">
+            <OsToggle value={os} onChange={setOs} />
+          </div>
           <div
             className="text-[12.5px] text-zinc-400 leading-relaxed"
-            dangerouslySetInnerHTML={{ __html: t('intro_html', { hostname: dto.hostname }) }}
+            dangerouslySetInnerHTML={{
+              __html: t(isWindows ? 'intro_windows_html' : 'intro_html', { hostname: dto.hostname }),
+            }}
           />
 
           {error && (
@@ -115,7 +125,9 @@ export function AgentInstallDialog({
 
           <div className="rounded-md border hairline bg-[#070709] overflow-hidden">
             <div className="flex items-center justify-between h-9 px-3 border-b hairline bg-white/[.02]">
-              <span className="font-mono text-[11px] text-zinc-500">root@{dto.hostname}</span>
+              <span className="font-mono text-[11px] text-zinc-500">
+                {isWindows ? t('windows_prompt_title') : `root@${dto.hostname}`}
+              </span>
               <button
                 type="button"
                 onClick={copy}
@@ -128,7 +140,7 @@ export function AgentInstallDialog({
             <pre className="px-4 py-4 font-mono text-[12px] text-zinc-200 overflow-x-auto whitespace-pre-wrap break-all min-h-[60px]">
               {cmd ? (
                 <>
-                  <span className="text-[color:var(--accent)]">$</span> {cmd}
+                  <span className="text-[color:var(--accent)]">{isWindows ? 'PS>' : '$'}</span> {cmd}
                 </>
               ) : (
                 <span className="text-zinc-500">{t('loading_cmd')}</span>
@@ -138,11 +150,23 @@ export function AgentInstallDialog({
 
           <div className="rounded-md border hairline bg-white/[.02] px-3 py-2.5 text-[11.5px] text-zinc-400 font-mono leading-relaxed">
             <div className="text-zinc-200 mb-1">{t('what_installer_does')}</div>
-            <div>{t('step1')}</div>
-            <div dangerouslySetInnerHTML={{ __html: t('step2_html') }} />
-            <div dangerouslySetInnerHTML={{ __html: t('step3_html') }} />
-            <div dangerouslySetInnerHTML={{ __html: t('step4_html') }} />
-            <div>{t('step5')}</div>
+            {isWindows ? (
+              <>
+                <div>{t('win_step1')}</div>
+                <div dangerouslySetInnerHTML={{ __html: t('win_step2_html') }} />
+                <div dangerouslySetInnerHTML={{ __html: t('win_step3_html') }} />
+                <div dangerouslySetInnerHTML={{ __html: t('win_step4_html') }} />
+                <div>{t('win_step5')}</div>
+              </>
+            ) : (
+              <>
+                <div>{t('step1')}</div>
+                <div dangerouslySetInnerHTML={{ __html: t('step2_html') }} />
+                <div dangerouslySetInnerHTML={{ __html: t('step3_html') }} />
+                <div dangerouslySetInnerHTML={{ __html: t('step4_html') }} />
+                <div>{t('step5')}</div>
+              </>
+            )}
           </div>
 
           {justConnected && (

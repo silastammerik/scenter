@@ -19,6 +19,9 @@ export const SOURCE_BASE_INTERVAL_MIN: Record<VulnSourceKey, number> = {
   ghsa: 360,
   // USN/RHSA/DSA: algumas publicações por dia.
   distro: 180,
+  // MSRC: um índice pequeno por checagem; os documentos mensais (~20 MB)
+  // só são baixados quando a Microsoft publica ou revisa um.
+  msrc: 360,
   // Re-checagem por servidor (inventário novo é checado na hora).
   osv: 360,
 };

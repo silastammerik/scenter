@@ -24,6 +24,7 @@ export interface ResolvedCveSettings {
   osvEnabled: boolean;
   ghsaEnabled: boolean;
   distroEnabled: boolean;
+  msrcEnabled: boolean;
   osvIncludeUnfixed: boolean;
   syncEnabled: boolean;
   syncIntervalMin: number;
@@ -40,6 +41,7 @@ const DEFAULTS = {
   osvEnabled: true,
   ghsaEnabled: true,
   distroEnabled: true,
+  msrcEnabled: true,
   osvIncludeUnfixed: false,
   syncEnabled: true,
   syncIntervalMin: 60,
@@ -60,6 +62,7 @@ export async function getCveSettings(): Promise<ResolvedCveSettings> {
         osvEnabled: row.osvEnabled,
         ghsaEnabled: row.ghsaEnabled,
         distroEnabled: row.distroEnabled,
+        msrcEnabled: row.msrcEnabled,
         osvIncludeUnfixed: row.osvIncludeUnfixed,
         syncEnabled: row.syncEnabled,
         syncIntervalMin: row.syncIntervalMin,
@@ -101,6 +104,7 @@ export function toCveSettingsDTO(s: ResolvedCveSettings): CveSettingsDTO {
     osvEnabled: s.osvEnabled,
     ghsaEnabled: s.ghsaEnabled,
     distroEnabled: s.distroEnabled,
+    msrcEnabled: s.msrcEnabled,
     osvIncludeUnfixed: s.osvIncludeUnfixed,
     syncEnabled: s.syncEnabled,
     syncIntervalMin: s.syncIntervalMin,
@@ -122,6 +126,7 @@ export interface CveSettingsPatch {
   osvEnabled?: boolean;
   ghsaEnabled?: boolean;
   distroEnabled?: boolean;
+  msrcEnabled?: boolean;
   osvIncludeUnfixed?: boolean;
   syncEnabled?: boolean;
   syncIntervalMin?: number;

@@ -13,8 +13,9 @@
 # ── Stage 1: builder ─────────────────────────────────────────────────
 FROM node:22-alpine AS builder
 
-# pnpm via corepack — mesma versão que engines.pnpm >=9 do repo pede.
-RUN corepack enable && corepack prepare pnpm@latest --activate
+# pnpm via corepack, na versão de package.json#packageManager (e não `latest`:
+# um major novo do pnpm quebraria o build sem nenhuma mudança no repo).
+RUN corepack enable && corepack prepare pnpm@10.16.1 --activate
 
 WORKDIR /repo
 
@@ -42,7 +43,7 @@ RUN cd apps/backend && pnpm build
 # `pnpm deploy` resolve symlinks do .pnpm/ e produz um diretório auto-contido
 # com node_modules de PROD only. É o que o k8s/docker precisa — sem
 # referências cross-workspace.
-# `--legacy`: pnpm v10 (vem do corepack pnpm@latest) mudou o default de deploy
+# `--legacy`: pnpm v10 mudou o default de deploy
 # pra exigir inject-workspace-packages. --legacy mantém o comportamento antigo
 # (deploy sem injeção), que é o que precisamos aqui.
 RUN cd apps/backend && pnpm deploy --legacy --filter=backend --prod /deploy
@@ -51,10 +52,15 @@ RUN cd apps/backend && pnpm deploy --legacy --filter=backend --prod /deploy
 FROM node:22-alpine AS runtime
 
 # Prisma engine no Alpine precisa do openssl + libstdc++ pra rodar.
-RUN apk add --no-cache openssl libstdc++
+# `apk upgrade`: correções do Alpine que a imagem base ainda não trouxe.
+RUN apk upgrade --no-cache && apk add --no-cache openssl libstdc++ iputils-ping \
+  && ping -V | grep -q iputils
 
-# pnpm pra rodar `prisma migrate deploy` no entrypoint.
-RUN corepack enable && corepack prepare pnpm@latest --activate
+# Runtime só executa `node`: sem npm, corepack e yarn da imagem base, que
+# trazem dependências próprias (ex.: tar) com CVEs que não são nossas.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack /opt/yarn-* \
+  && rm -f /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+    /usr/local/bin/pnpm /usr/local/bin/pnpx /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 WORKDIR /app
 
@@ -95,13 +101,10 @@ ENV NODE_ENV=production
 ENV PORT=3000
 EXPOSE 3000
 
-# Migrations rodam idempotentes na subida — quando virar k8s com múltiplos
-# replicas, mover pra initContainer pra evitar race entre pods.
-#
 # `--insecure-http-parser` espelha o `pnpm start` do package.json — alguns
 # agent installs sob proxies de cliente mandam headers fora do padrão que
 # o parser strict do Node rejeita. Sem isso quebra coleta de heartbeat.
 # Schema é aplicado via `prisma db push` manualmente (declarativo, sem migration
-# files) — então NÃO rodamos `migrate deploy` no boot (falharia: não há pasta
-# prisma/migrations). Só sobe o servidor.
+# files; no self-hosted quem aplica é o serviço `db-init` do compose). Aqui só
+# sobe o servidor.
 CMD ["sh", "-c", "node --insecure-http-parser dist/index.js"]

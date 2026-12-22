@@ -3,7 +3,8 @@
  *
  * Regra de de-duplicação: mesmo servidor + mesmo CVE + mesmo pacote =
  * um `SecurityFinding` só, com `sources` listando quem confirma
- * ("distro" = advisories USN/DSA/RHSA, "osv" = OSV.dev).
+ * ("distro" = advisories USN/DSA/RHSA, "osv" = OSV.dev, "msrc" =
+ * catálogo da Microsoft, só em servidor Windows).
  *
  *   • Fonte confirma → entra em `sources` (abre ou reabre o achado).
  *   • Fonte deixa de confirmar → sai de `sources`. O achado só vira
@@ -18,6 +19,16 @@ import type { VulnHit } from '@/lib/vuln/types';
 import { compareVersions } from '@/lib/vuln/versions';
 
 export const DISTRO_SOURCE_KEY = 'distro';
+export const MSRC_SOURCE_KEY = 'msrc';
+
+/**
+ * Fonte de uma linha aberta de antes da coluna `sources` existir. Só
+ * havia dois matchers: o de advisories de distro e o do MSRC (Windows),
+ * e o do MSRC sempre gravou `advisorySource = "msrc"`.
+ */
+function legacySource(advisorySource: string | null | undefined): string {
+  return advisorySource === MSRC_SOURCE_KEY ? MSRC_SOURCE_KEY : DISTRO_SOURCE_KEY;
+}
 
 export interface ExistingFinding {
   id: number;
@@ -33,12 +44,15 @@ export interface ExistingFinding {
 
 /**
  * Fontes que sustentam o achado agora. Linhas abertas de antes desta
- * coluna existir vieram do matcher de advisories ("distro").
+ * coluna existir vieram do matcher de advisories ("distro") ou, em
+ * servidor Windows, do matcher do MSRC ("msrc").
  */
-export function effectiveSources(f: Pick<ExistingFinding, 'status' | 'sources'>): string[] {
+export function effectiveSources(
+  f: Pick<ExistingFinding, 'status' | 'sources'> & { advisorySource?: string | null },
+): string[] {
   if (f.status === 'resolved') return [];
   if (f.sources.length > 0) return f.sources;
-  return f.status === 'open' ? [DISTRO_SOURCE_KEY] : [];
+  return f.status === 'open' ? [legacySource(f.advisorySource)] : [];
 }
 
 function sameSet(a: string[], b: string[]): boolean {
@@ -111,8 +125,10 @@ export function planReconcile(
     const sources = before.includes(source) ? before : [...before, source].sort();
     // Advisory de distro é o dado mais preciso (versão que o repositório
     // oferece), então ele manda. O OSV só preenche quando está sozinho.
+    // O MSRC é a única fonte dos achados de Windows e manda nos dele.
     const owns =
       source === DISTRO_SOURCE_KEY ||
+      source === MSRC_SOURCE_KEY ||
       !sources.includes(DISTRO_SOURCE_KEY) ||
       cur.advisorySource === null;
     const detailsChanged =
@@ -296,10 +312,27 @@ export async function dropSource(source: string, serverId?: number): Promise<num
     where: {
       ...(serverId !== undefined ? { serverId } : {}),
       status: { not: 'resolved' },
-      // Linhas antigas (sources vazio) contam como "distro".
+      // Linhas antigas (sources vazio) contam como "distro" — ou como
+      // "msrc" quando foi o matcher do Windows que gravou.
       ...(source === DISTRO_SOURCE_KEY
-        ? { OR: [{ sources: { has: source } }, { sources: { isEmpty: true }, status: 'open' }] }
-        : { sources: { has: source } }),
+        ? {
+            OR: [
+              { sources: { has: source } },
+              {
+                sources: { isEmpty: true },
+                status: 'open',
+                OR: [{ advisorySource: null }, { advisorySource: { not: MSRC_SOURCE_KEY } }],
+              },
+            ],
+          }
+        : source === MSRC_SOURCE_KEY
+          ? {
+              OR: [
+                { sources: { has: source } },
+                { sources: { isEmpty: true }, status: 'open', advisorySource: MSRC_SOURCE_KEY },
+              ],
+            }
+          : { sources: { has: source } }),
     },
     select: { id: true, serverId: true },
   });

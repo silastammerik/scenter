@@ -83,6 +83,7 @@
     "toggle": "Alternar tema"
   },
   "time": {
+    "in": "em {{age}}",
     "never": "nunca",
     "now": "agora"
   },
@@ -107,5 +108,10 @@
   "api_errors": {
     "upload_failed": "upload falhou (HTTP {{status}})",
     "unauthorized": "não autorizado"
+  },
+  "install_os": {
+    "aria": "Sistema operacional do servidor",
+    "linux": "Linux",
+    "windows": "Windows"
   }
 }

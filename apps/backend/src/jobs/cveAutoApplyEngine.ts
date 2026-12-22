@@ -16,6 +16,7 @@
 
 import { prisma } from '@/lib/prisma';
 import { createActivity } from '@/lib/activities';
+import { ref } from '@/lib/storedText';
 
 const TICK_INTERVAL_MS = 10 * 60_000; // 10 min — checa a janela
 const ONLINE_THRESHOLD_MS = 5 * 60_000; // servidor "online" se heartbeat ≤ 5min
@@ -144,14 +145,15 @@ export async function processServerAutoApply(opts: {
   const scanAgeMs = lastScan ? now.getTime() - lastScan.collectedAt.getTime() : Infinity;
   if (scanAgeMs > STALE_SCAN_THRESHOLD_MS) {
     if (!(await noticedRecently(srv.id, 'cve_autoapply_skipped_stale', now))) {
-      const ageTxt = lastScan ? `${Math.round(scanAgeMs / 3_600_000)}h` : 'nunca escaneado';
       await createActivity({
         workspaceId,
         serverId: srv.id,
         kind: 'cve_autoapply_skipped_stale',
         severity: 'warn',
-        title: 'Auto-update pausado: scan de pacotes desatualizado',
-        detail: `O último scan de pacotes deste servidor é de ${ageTxt} atrás. O sCenter não aplica CVEs com base em dados obsoletos (evita re-tentar updates já aplicados). Verifique o agente — assim que o scan atualizar, o auto-update volta sozinho.`,
+        title: ref('activity.autoapply_stale.title'),
+        detail: lastScan
+          ? ref('activity.autoapply_stale.detail', { hours: Math.round(scanAgeMs / 3_600_000) })
+          : ref('activity.autoapply_stale.detail_never'),
         data: { scanAgeMs: Number.isFinite(scanAgeMs) ? scanAgeMs : null },
       });
     }
@@ -185,8 +187,8 @@ export async function processServerAutoApply(opts: {
       serverId: srv.id,
       kind: 'cve_autoapply_reboot_needed',
       severity: 'warn',
-      title: `${rebootPackages.length} CVE(s) de kernel/sistema exigem reboot`,
-      detail: `Estes pacotes só ficam protegidos após reiniciar o servidor, então o sCenter não os aplica automaticamente: ${rebootPackages.join(', ')}. Agende um reboot (ou aplique manualmente na aba Atualizações) pra fechá-los.`,
+      title: ref('activity.autoapply_reboot.title', { count: rebootPackages.length }),
+      detail: ref('activity.autoapply_reboot.detail', { packages: rebootPackages.join(', ') }),
       data: { packages: rebootPackages, requiresReboot: true },
     });
   }
@@ -214,8 +216,8 @@ export async function processServerAutoApply(opts: {
       serverId: srv.id,
       kind: 'cve_autoapply_dryrun',
       severity: 'warn',
-      title: `Auto-update de CVE: dry-run de ${packages.length} pacote(s)`,
-      detail: `Simulação técnica (1ª passada) — nada foi alterado. Pacotes: ${packages.join(', ')}. O resultado de cada um aparece no feed; em seguida o sCenter aplica de verdade (revalidando antes). Desligue a política se não quiser.`,
+      title: ref('activity.autoapply_dryrun.title', { count: packages.length }),
+      detail: ref('activity.autoapply_dryrun.detail', { packages: packages.join(', ') }),
       data: { packages, dryRun: true },
     });
     return { applied: 0, dryRun: 1, tasks: packages.length };
@@ -243,8 +245,8 @@ export async function processServerAutoApply(opts: {
     serverId: srv.id,
     kind: 'cve_autoapply_applied',
     severity: 'ok',
-    title: `Auto-update de CVE: ${packages.length} pacote(s) aplicado(s)`,
-    detail: `Pacotes: ${packages.join(', ')}.`,
+    title: ref('activity.autoapply_applied.title', { count: packages.length }),
+    detail: ref('activity.autoapply_applied.detail', { packages: packages.join(', ') }),
     data: { packages },
   });
   return { applied: 1, dryRun: 0, tasks: packages.length };
@@ -267,6 +269,7 @@ export async function runImmediateAutoApplyForServer(
       agentVersion: true,
       cveAutoApplyDryRunAt: true,
       cveAutoApplyMode: true,
+      osFamily: true,
       workspaceId: true,
       workspace: {
         select: {
@@ -279,6 +282,9 @@ export async function runImmediateAutoApplyForServer(
     },
   });
   if (!srv?.workspace || srv.workspace.deletedAt) return;
+  // Windows fica fora do auto-apply de CVE: o achado aponta para o sistema
+  // inteiro (build), não para um pacote que dê para atualizar sozinho.
+  if (srv.osFamily === 'windows') return;
   if (!srv.workspace.cveAutoApplyEnabled) return;
   // Timing efetivo: override do servidor tem precedência sobre o padrão do workspace.
   const effectiveMode = srv.cveAutoApplyMode ?? srv.workspace.cveAutoApplyMode;
@@ -324,7 +330,12 @@ export async function runCveAutoApplyOnce(
 
     const cutoff = new Date(now.getTime() - ONLINE_THRESHOLD_MS);
     const servers = await prisma.server.findMany({
-      where: { workspaceId: ws.id, agentLastSeen: { gte: cutoff } },
+      where: {
+        workspaceId: ws.id,
+        agentLastSeen: { gte: cutoff },
+        // Windows fica fora (ver runImmediateAutoApplyForServer).
+        OR: [{ osFamily: null }, { osFamily: { not: 'windows' } }],
+      },
       select: {
         id: true,
         label: true,

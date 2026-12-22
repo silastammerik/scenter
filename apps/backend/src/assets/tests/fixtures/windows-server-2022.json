@@ -1,0 +1,140 @@
+{
+  "_comment": "Hand-written sample shaped like the output of the Windows cmdlets the agent wraps (Windows Server 2022 Standard, build 20348). Not captured from a real machine.",
+  "cim": {
+    "Win32_OperatingSystem": [
+      {
+        "Caption": "Microsoft Windows Server 2022 Standard",
+        "Version": "10.0.20348",
+        "BuildNumber": "20348",
+        "ProductType": 3,
+        "LastBootUpTime": "20261201031500.500000+000",
+        "TotalVisibleMemorySize": 8388148,
+        "FreePhysicalMemory": 5120000
+      }
+    ],
+    "Win32_ComputerSystem": [
+      { "DNSHostName": "WIN-SRV01", "Domain": "WORKGROUP", "PartOfDomain": false }
+    ],
+    "Win32_Processor": [
+      {
+        "Name": "Intel(R) Xeon(R) Gold 6248R CPU @ 3.00GHz  ",
+        "NumberOfLogicalProcessors": 4,
+        "MaxClockSpeed": 2993,
+        "LoadPercentage": 12
+      }
+    ],
+    "Win32_PerfFormattedData_PerfOS_Memory": [
+      {
+        "StandbyCacheCoreBytes": 104857600,
+        "StandbyCacheNormalPriorityBytes": 1073741824,
+        "StandbyCacheReserveBytes": 52428800
+      }
+    ],
+    "Win32_PageFileUsage": [{ "AllocatedBaseSize": 1280, "CurrentUsage": 96 }],
+    "Win32_LogicalDisk": [
+      { "DeviceID": "C:", "FileSystem": "NTFS", "Size": 85897244672, "FreeSpace": 51538591744 },
+      { "DeviceID": "D:", "FileSystem": "ReFS", "Size": 214748364800, "FreeSpace": 10737418240 }
+    ],
+    "Win32_PerfRawData_Tcpip_NetworkInterface": [
+      { "Name": "Microsoft Hyper-V Network Adapter", "BytesReceivedPersec": 9876543210, "BytesSentPersec": 1234567890 },
+      { "Name": "isatap.{A1B2C3D4}", "BytesReceivedPersec": 0, "BytesSentPersec": 0 }
+    ],
+    "Win32_NetworkAdapterConfiguration": [
+      { "IPAddress": ["fe80::1c2d:3e4f:5a6b:7c8d", "10.20.30.40"], "DefaultIPGateway": ["10.20.30.1"] }
+    ],
+    "Win32_Process": [
+      { "ProcessId": 0, "ParentProcessId": 0, "Name": "System Idle Process", "CommandLine": null, "WorkingSetSize": 8192 },
+      { "ProcessId": 4, "ParentProcessId": 0, "Name": "System", "CommandLine": null, "WorkingSetSize": 151552 },
+      { "ProcessId": 1820, "ParentProcessId": 700, "Name": "sqlservr.exe", "CommandLine": "\"C:\\Program Files\\Microsoft SQL Server\\MSSQL15.MSSQLSERVER\\MSSQL\\Binn\\sqlservr.exe\" -sMSSQLSERVER", "WorkingSetSize": 1610612736 },
+      { "ProcessId": 2244, "ParentProcessId": 700, "Name": "w3wp.exe", "CommandLine": "c:\\windows\\system32\\inetsrv\\w3wp.exe -ap \"DefaultAppPool\"", "WorkingSetSize": 268435456 },
+      { "ProcessId": 3100, "ParentProcessId": 700, "Name": "MsMpEng.exe", "CommandLine": null, "WorkingSetSize": 209715200 }
+    ],
+    "Win32_PerfFormattedData_PerfProc_Process": [
+      { "Name": "_Total", "IDProcess": 0, "PercentProcessorTime": 100 },
+      { "Name": "Idle", "IDProcess": 0, "PercentProcessorTime": 352 },
+      { "Name": "System", "IDProcess": 4, "PercentProcessorTime": 0 },
+      { "Name": "sqlservr", "IDProcess": 1820, "PercentProcessorTime": 36 },
+      { "Name": "w3wp", "IDProcess": 2244, "PercentProcessorTime": 8 },
+      { "Name": "MsMpEng", "IDProcess": 3100, "PercentProcessorTime": 4 }
+    ],
+    "Win32_Service": [
+      { "Name": "W3SVC", "DisplayName": "World Wide Web Publishing Service", "State": "Running", "StartMode": "Auto" },
+      { "Name": "MSSQLSERVER", "DisplayName": "SQL Server (MSSQLSERVER)", "State": "Running", "StartMode": "Auto" },
+      { "Name": "SQLSERVERAGENT", "DisplayName": "SQL Server Agent (MSSQLSERVER)", "State": "Stopped", "StartMode": "Manual" },
+      { "Name": "TermService", "DisplayName": "Remote Desktop Services", "State": "Running", "StartMode": "Manual" },
+      { "Name": "Spooler", "DisplayName": "Print Spooler", "State": "Stopped", "StartMode": "Auto" },
+      { "Name": "sppsvc", "DisplayName": "Software Protection", "State": "Stopped", "StartMode": "Auto" },
+      { "Name": "tzautoupdate", "DisplayName": "Auto Time Zone Updater", "State": "Stopped", "StartMode": "Auto" },
+      { "Name": "Dnscache", "DisplayName": "DNS Client", "State": "Running", "StartMode": "Auto" },
+      { "Name": "AppMgmt", "DisplayName": "Application Management", "State": "Stopped", "StartMode": "Manual" }
+    ],
+    "Win32_QuickFixEngineering": [
+      { "HotFixID": "KB5066782", "Description": "Security Update", "InstalledOn": "2026-10-15T00:00:00Z" },
+      { "HotFixID": "KB5065306", "Description": "Update", "InstalledOn": "2026-09-11T00:00:00Z" }
+    ],
+    "Win32_UserAccount": [
+      { "Name": "Administrator", "SID": "S-1-5-21-1111111111-2222222222-3333333333-500", "Disabled": false },
+      { "Name": "Guest", "SID": "S-1-5-21-1111111111-2222222222-3333333333-501", "Disabled": true }
+    ],
+    "Win32_EncryptableVolume": [{ "DriveLetter": "C:", "ProtectionStatus": 0 }]
+  },
+  "registryValues": {
+    "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion|UBR": 4405,
+    "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion|DisplayVersion": "21H2",
+    "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion|InstallationType": "Server",
+    "HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion|EditionID": "ServerStandard",
+    "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server|fDenyTSConnections": 0,
+    "HKLM:\\SYSTEM\\CurrentControlSet\\Control\\Terminal Server\\WinStations\\RDP-Tcp|UserAuthentication": 1,
+    "HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU|AUOptions": 3,
+    "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\wuauserv|Start": 3
+  },
+  "registryPaths": [
+    "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\WindowsUpdate\\Auto Update\\RebootRequired",
+    "HKLM:\\SYSTEM\\CurrentControlSet\\Services\\tzautoupdate\\TriggerInfo"
+  ],
+  "registryChildren": {
+    "HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall": [
+      { "PSChildName": "{0A1B2C3D-1111-2222-3333-444455556666}", "DisplayName": "Microsoft SQL Server 2019 (64-bit)", "DisplayVersion": "15.0.4430.1", "Publisher": "Microsoft Corporation" },
+      { "PSChildName": "7-Zip", "DisplayName": "7-Zip 24.08 (x64)", "DisplayVersion": "24.08", "Publisher": "Igor Pavlov" },
+      { "PSChildName": "{AAAA0000-0000-0000-0000-000000000001}", "DisplayName": "Internal runtime component", "DisplayVersion": "1.0", "Publisher": "Microsoft Corporation", "SystemComponent": 1 },
+      { "PSChildName": "KB5066782", "DisplayName": "Security Update for Microsoft Windows (KB5066782)", "ParentKeyName": "OperatingSystem", "ReleaseType": "Security Update" },
+      { "PSChildName": "Connection Manager" }
+    ],
+    "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall": [
+      { "PSChildName": "Mozilla Firefox 128.0 (x86 en-US)", "DisplayName": "Mozilla Firefox ESR (x86 en-US)", "DisplayVersion": "128.5.0", "Publisher": "Mozilla" }
+    ]
+  },
+  "quser": [
+    " USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME",
+    ">administrator         rdp-tcp#0           2  Active          .  12/20/2026 8:30 AM",
+    " jsmith                                    3  Disc      1+02:13  12/19/2026 5:02 PM"
+  ],
+  "logonEvents": [
+    { "TimeCreated": "2026-12-22T08:30:01Z", "LogonType": "10", "TargetUserName": "Administrator", "TargetDomainName": "WIN-SRV01", "TargetUserSid": "S-1-5-21-1111111111-2222222222-3333333333-500", "IpAddress": "203.0.113.25", "ElevatedToken": "%%1842" },
+    { "TimeCreated": "2026-12-22T08:30:01Z", "LogonType": "10", "TargetUserName": "Administrator", "TargetDomainName": "WIN-SRV01", "TargetUserSid": "S-1-5-21-1111111111-2222222222-3333333333-500", "IpAddress": "203.0.113.25", "ElevatedToken": "%%1843" },
+    { "TimeCreated": "2026-12-22T08:30:02Z", "LogonType": "2", "TargetUserName": "DWM-2", "TargetDomainName": "Window Manager", "TargetUserSid": "S-1-5-90-0-2", "IpAddress": "-", "ElevatedToken": "%%1842" },
+    { "TimeCreated": "2026-12-22T09:10:44Z", "LogonType": "10", "TargetUserName": "jsmith", "TargetDomainName": "WIN-SRV01", "TargetUserSid": "S-1-5-21-1111111111-2222222222-3333333333-1104", "IpAddress": "198.51.100.7", "ElevatedToken": "%%1843" }
+  ],
+  "localAdmins": ["WIN-SRV01\\Administrator", "WIN-SRV01\\svc-backup"],
+  "firewallProfiles": [
+    { "Name": "Domain", "Enabled": true },
+    { "Name": "Private", "Enabled": true },
+    { "Name": "Public", "Enabled": false }
+  ],
+  "defender": {
+    "AMServiceEnabled": true,
+    "RealTimeProtectionEnabled": true,
+    "AntivirusEnabled": true,
+    "SignatureAgeDays": 1,
+    "SignatureUpdatedAt": "2026-12-21T04:12:00Z"
+  },
+  "smbServer": { "EnableSMB1Protocol": false },
+  "secedit": "[Unicode]\r\nUnicode=yes\r\n[System Access]\r\nMinimumPasswordAge = 0\r\nMaximumPasswordAge = 42\r\nMinimumPasswordLength = 7\r\nPasswordComplexity = 1\r\nPasswordHistorySize = 0\r\nLockoutBadCount = 0\r\nRequireLogonToChangePassword = 0\r\nNewAdministratorName = \"Administrator\"\r\n[Version]\r\nsignature=\"$CHICAGO$\"\r\nRevision=1\r\n",
+  "tcpConnections": 37,
+  "pingMs": 4.5,
+  "processOwners": { "4": "NT AUTHORITY\\SYSTEM", "1820": "NT SERVICE\\MSSQLSERVER", "2244": "IIS APPPOOL\\DefaultAppPool", "3100": "NT AUTHORITY\\SYSTEM" },
+  "updateSearch": [
+    { "Title": "2026-12 Cumulative Update for Microsoft server operating system version 21H2 for x64-based Systems (KB5072033)", "UpdateId": "5d2f6f0a-3b1c-4f7e-9a55-0c1d2e3f4a5b", "KBs": ["5072033"], "MsrcSeverity": "Critical", "Categories": ["Security Updates"], "CategoryIds": ["0FA1201D-4330-4FA8-8AE9-B877473B6441"], "IsDownloaded": false, "SizeBytes": 412345678 },
+    { "Title": "Security Intelligence Update for Microsoft Defender Antivirus - KB2267602 (Version 1.421.55.0)", "UpdateId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d", "KBs": ["2267602"], "MsrcSeverity": "", "Categories": ["Definition Updates", "Microsoft Defender Antivirus"], "CategoryIds": ["e0789628-ce08-4437-be74-2495b842f43b", "8c3fcc84-7410-4a95-8b89-a166a0190486"], "IsDownloaded": true, "SizeBytes": 2345678 }
+  ]
+}

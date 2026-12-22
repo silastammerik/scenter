@@ -53,29 +53,111 @@ function sha256Hex(name: string): string {
 // esquema://host[:porta].
 const BASE_URL_RE = /^https?:\/\/[A-Za-z0-9.-]+(:\d{1,5})?$/;
 
+/**
+ * Monta um instalador (install.sh ou install.ps1) trocando os dois
+ * placeholders. As guardas valem pros dois sistemas: o token só entra se
+ * casar com o formato exato e a base sai do host da própria requisição.
+ * Sem token, o script cai no fluxo de device-code.
+ */
+export function renderInstaller(
+  template: string,
+  tokenRaw: string,
+  baseUrl: string,
+): string {
+  let token = '';
+  if (tokenRaw) {
+    if (!/^sct_agent_[A-Za-z0-9_-]+$/.test(tokenRaw)) {
+      throw new ValidationError('token inválido');
+    }
+    token = tokenRaw;
+  }
+  if (!BASE_URL_RE.test(baseUrl)) {
+    throw new ValidationError('host inválido');
+  }
+  return template
+    .replaceAll('__SCENTER_TOKEN__', token)
+    .replaceAll('__SCENTER_BASE__', baseUrl);
+}
+
 router.get('/install.sh', (req: Request, res: Response, next: NextFunction) => {
   try {
-    const tokenRaw = (req.query.token ?? '').toString();
     // Tokenless install (vindo da landing): script entra no fluxo de
     // device-code. Token vira string vazia — o install.sh detecta isso
     // e chama POST /api/agent/device-code.
-    let token = '';
-    if (tokenRaw) {
-      if (!/^sct_agent_[A-Za-z0-9_-]+$/.test(tokenRaw)) {
-        throw new ValidationError('token inválido');
-      }
-      token = tokenRaw;
-    }
-    const baseUrl = `${req.protocol}://${req.get('host')}`;
-    if (!BASE_URL_RE.test(baseUrl)) {
-      throw new ValidationError('host inválido');
-    }
-    let body = readAsset('install.sh');
-    body = body
-      .replaceAll('__SCENTER_TOKEN__', token)
-      .replaceAll('__SCENTER_BASE__', baseUrl);
+    const body = renderInstaller(
+      readAsset('install.sh'),
+      (req.query.token ?? '').toString(),
+      `${req.protocol}://${req.get('host')}`,
+    );
     res.setHeader('Content-Type', 'text/x-shellscript; charset=utf-8');
     res.send(body);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// ─── Agente Windows (PowerShell) ─────────────────────────────────────
+// Mesmas regras do Linux. O instalador roda via `irm ... | iex` num
+// PowerShell elevado; os outros dois são baixados e conferidos por hash.
+// O token vai na query e por isso a resposta nunca pode ficar em cache.
+router.get('/install.ps1', (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const body = renderInstaller(
+      readAsset('install.ps1'),
+      (req.query.token ?? '').toString(),
+      `${req.protocol}://${req.get('host')}`,
+    );
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(body);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/agent.ps1', (_req, res, next) => {
+  try {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('X-Scenter-SHA256', sha256Hex('agent.ps1'));
+    res.send(readAsset('agent.ps1'));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/uninstall.ps1', (_req, res, next) => {
+  try {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.send(readAsset('uninstall.ps1'));
+  } catch (err) {
+    next(err);
+  }
+});
+
+/** Extrai a versão do agent.ps1 (linha `$AgentVersion = "x.y.z"`). */
+export function parseWindowsAgentVersion(script: string): string | null {
+  const m = script.match(/^\$AgentVersion = "(\d+(?:\.\d+){1,3})"/m);
+  return m ? m[1]! : null;
+}
+
+let cachedWindowsVersion: string | null = null;
+function readWindowsAgentVersion(): string {
+  if (cachedWindowsVersion) return cachedWindowsVersion;
+  const v = parseWindowsAgentVersion(readAsset('agent.ps1'));
+  if (!v) throw new Error('$AgentVersion não encontrado em agent.ps1');
+  cachedWindowsVersion = v;
+  return v;
+}
+
+// Rota separada de /agent/version de propósito: o agente Linux lê aquele
+// JSON com sed e qualquer chave nova ali poderia confundi-lo. O agente
+// Windows confere o sha256 antes de trocar o próprio arquivo.
+router.get('/version/windows', (_req, res, next) => {
+  try {
+    res.json({
+      version: readWindowsAgentVersion(),
+      sha256: sha256Hex('agent.ps1'),
+    });
   } catch (err) {
     next(err);
   }

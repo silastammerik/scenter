@@ -9,7 +9,7 @@
 > backups and alerts that fire before the incident. Optional modules for
 > cPanel, Plesk and DirectAdmin.
 
-[![version](https://img.shields.io/badge/version-1.3.0-blue)](https://github.com/silastammerik/scenter)
+[![version](https://img.shields.io/badge/version-2.0.0-blue)](https://github.com/silastammerik/scenter)
 [![node](https://img.shields.io/badge/node-22.x-success)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-10.x-orange)](https://pnpm.io)
 [![license](https://img.shields.io/badge/license-MIT-green)](#license)
@@ -263,6 +263,25 @@ curl -fsSL https://YOUR-DOMAIN.com/agent/install.sh | sudo bash
 No token. The agent opens an 8-character *device code*, shows the approval
 URL, and keeps polling until you confirm in the dashboard
 (`/install/XXXX-XXXX`). The **gh CLI** pattern.
+
+### Windows (new)
+
+Windows support is new. The agent is a PowerShell script (no binary, no
+third-party modules) for Windows Server 2016, 2019, 2022 and 2025 and
+Windows 10/11, on Windows PowerShell 5.1 or PowerShell 7. In a PowerShell
+opened **as administrator**:
+
+```powershell
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+irm https://YOUR-DOMAIN.com/agent/install.ps1 | iex
+```
+
+Same device-code flow. The installer refuses to run without elevation and only
+accepts HTTPS. It installs to `C:\Program Files\sCenter`, keeps the token in
+`C:\ProgramData\sCenter` (DPAPI, ACL for SYSTEM and Administrators only) and
+registers two Scheduled Tasks that run as SYSTEM. To remove it, run
+`irm https://YOUR-DOMAIN.com/agent/uninstall.ps1 | iex` the same way.
+Manual test checklist: [docs/windows-agent-test-checklist.md](docs/windows-agent-test-checklist.md).
 
 ## Useful scripts
 

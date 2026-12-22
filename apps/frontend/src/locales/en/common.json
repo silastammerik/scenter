@@ -83,6 +83,7 @@
     "toggle": "Toggle theme"
   },
   "time": {
+    "in": "in {{age}}",
     "never": "never",
     "now": "now"
   },
@@ -107,5 +108,10 @@
   "api_errors": {
     "upload_failed": "upload failed (HTTP {{status}})",
     "unauthorized": "unauthorized"
+  },
+  "install_os": {
+    "aria": "Server operating system",
+    "linux": "Linux",
+    "windows": "Windows"
   }
 }
