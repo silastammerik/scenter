@@ -3,33 +3,6 @@
     "name": "sCenter",
     "tagline": "Panel central de servidores cPanel y Plesk"
   },
-  "feature_locked": {
-    "title": "Función de un plan superior",
-    "body": "Esta función no está incluida en tu plan actual. Haz upgrade para desbloquearla.",
-    "upgrade": "Hacer upgrade",
-    "by_feature": {
-      "security.read": {
-        "title": "Tu seguridad merece atención",
-        "body": "Hay fallas de hardening y vulnerabilidades (CVEs) en este entorno que no estás siguiendo. Haz upgrade y mantén tus servidores protegidos."
-      },
-      "backups.read": {
-        "title": "No descubras un backup roto demasiado tarde",
-        "body": "Sin la vista consolidada, una falla de backup puede pasar desapercibida hasta que necesites restaurar. Haz upgrade y sigue todos los servidores en un solo lugar."
-      },
-      "monitoring.probes": {
-        "title": "Enterate al instante cuando algo se cae",
-        "body": "Monitorea disponibilidad y latencia (HTTP/TCP/DNS/expiración de SSL) y recibe alertas antes que tus clientes. Haz upgrade para activar los probes."
-      },
-      "autoupdate": {
-        "title": "Mantenete protegido en automático",
-        "body": "Deja que sCenter aplique las correcciones de seguridad automáticamente, en la ventana que elijas — sin tener que acordarte. Haz upgrade para activar el auto-update."
-      },
-      "agent.shell": {
-        "title": "Comandos directo en el servidor",
-        "body": "Ejecuta comandos shell desde la web — ad-hoc o agendados — sin abrir SSH a mano. Haz upgrade para desbloquear la terminal."
-      }
-    }
-  },
   "actions": {
     "save": "Guardar",
     "cancel": "Cancelar",
@@ -132,7 +105,6 @@
     "violet": "Violeta"
   },
   "api_errors": {
-    "download_failed": "la descarga falló (HTTP {{status}})",
     "upload_failed": "la subida falló (HTTP {{status}})",
     "unauthorized": "no autorizado"
   },

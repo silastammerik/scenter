@@ -18,7 +18,6 @@ import { MONITORING_RULE_IDS } from '@repo/types';
 import { dtoToDisplay } from '@/lib/displayServer';
 import { pickMainFs } from '@/lib/filesystems';
 import { api } from '@/lib/api';
-import { FeatureGate } from '@/components/FeatureGate';
 import { BackupStatusPanel } from '@/components/BackupStatusPanel';
 import { KpiCard } from '@/features/home/KpiCard';
 import { UtilBar } from '@/features/home/UtilBar';
@@ -429,9 +428,7 @@ export function HomeScreen({
           onOpenServer={onOpenServer}
         />
 
-        <FeatureGate code="backups.read">
-          <BackupStatusPanel />
-        </FeatureGate>
+        <BackupStatusPanel />
       </div>
 
       <div className="col-span-12 lg:col-span-4">

@@ -1,42 +1,4 @@
 {
-  "finance": {
-    "title": "Financeiro",
-    "subtitle": "Receita, assinaturas e faturas de todos os workspaces.",
-    "loading": "carregando…",
-    "revenue_chart_title": "Receita por mês (12 meses)",
-    "kpi_mrr_hint": "recorrente mensal",
-    "kpi_month_revenue": "Receita do mês",
-    "kpi_total_revenue": "Receita total",
-    "kpi_total_hint": "desde o início",
-    "kpi_active_subs": "Assinaturas ativas",
-    "kpi_subs_hint": "{{trialing}} trial · {{past_due}} atraso · {{canceled}} cancel.",
-    "by_plan": "Por plano (ativos)",
-    "no_active_subs": "nenhuma assinatura ativa",
-    "invoices": "Faturas",
-    "filter": {
-      "all": "todas",
-      "paid": "pagas",
-      "open": "em aberto",
-      "void": "canceladas"
-    },
-    "col_number": "Nº",
-    "col_date": "Data",
-    "col_plan": "Plano",
-    "col_amount": "Valor",
-    "col_status": "Status",
-    "no_invoices": "nenhuma fatura",
-    "generating": "gerando…",
-    "download": "Baixar"
-  },
-  "billing_settings": {
-    "gateway_active": "ativo",
-    "gateway_inactive": "inativo",
-    "status_error": "erro"
-  },
-  "plans": {
-    "price_usd": "Preço (USD)",
-    "price_usd_help": "Cobrado via Stripe. Vazio = sem opção em USD."
-  },
   "email_logs": {
     "title": "Logs de Email",
     "subtitle": "Auditoria de envios SMTP · response cru do provider + UUID que vai no rodapé do email.",
@@ -71,7 +33,6 @@
     "title": "Visão geral do sistema",
     "subtitle": "Estatísticas globais · atualizado {{date}}",
     "refresh": "Atualizar",
-    "donut_servers": "servidores",
     "kpi": {
       "users": "Usuários",
       "users_sub": "{{admins}} admin(s) · +{{new_7d}} em 7d",
@@ -85,11 +46,8 @@
       "collection": "Coleta (24h)",
       "collection_sub": "últ. coleta: {{date}}",
       "activity": "Atividade (24h)",
-      "activity_sub": "eventos no feed",
-      "subscriptions": "Assinaturas",
-      "subscriptions_sub": "{{trialing}} em trial"
+      "activity_sub": "eventos no feed"
     },
-    "servers_by_plan": "Servidores por plano",
     "no_data": "sem dados",
     "customers_by_servers": "Clientes por nº de servidores",
     "no_customers": "nenhum cliente"

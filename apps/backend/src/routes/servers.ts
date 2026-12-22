@@ -34,34 +34,11 @@ import { prisma } from '@/lib/prisma';
 import { cached, invalidate } from '@/lib/cache';
 import { eventBus } from '@/lib/eventBus';
 import { collectServer, probeVersion } from '@/lib/whm';
-import { ConflictError, HttpError, NotFoundError, ValidationError } from '@/lib/errors';
+import { ConflictError, NotFoundError, ValidationError } from '@/lib/errors';
 import { generateAgentToken } from '@/routes/agent';
 import { workspaceId } from '@/lib/tenant';
-import {
-  enforceServerQuota,
-  requireFeature,
-} from '@/middlewares/requireFeature';
-import { getEntitlements, hasFeature } from '@/lib/entitlements';
 import { getCveAutoApplyPolicy } from '@/lib/cveAutoApply';
 
-/**
- * Map tool → feature code requerida. Tools omitidas (ping/list/tail/
- * package_updates_refresh) caem no `agent.read` que o plano Free já tem.
- * Quando criar tool nova, adicionar aqui se for paywall-worthy.
- */
-const TOOL_FEATURE: Partial<Record<AgentToolName, string>> = {
-  run_shell: 'agent.shell',
-  cpanel_upgrade: 'cpanel.upgrade',
-  plesk_login: 'plesk.api',
-  package_apply_updates: 'agent.shell',
-  package_apply_one: 'agent.shell',
-  sec_fix_shadow_perms: 'security.read',
-  sec_fix_sudoers_perms: 'security.read',
-  sec_install_fail2ban: 'security.read',
-  sec_install_unattended_upgrades: 'security.read',
-  security_refresh: 'security.read',
-  sec_change_ssh_port: 'security.read',
-};
 import {
   getLatestCpanelVersions,
   findLatestInMajor,
@@ -602,7 +579,7 @@ router.patch('/:id', async (req: Request, res: Response, next: NextFunction) => 
   }
 });
 
-router.post('/', enforceServerQuota, async (req: Request, res: Response, next: NextFunction) => {
+router.post('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = createServerSchema.safeParse(req.body);
     if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
@@ -810,11 +787,6 @@ router.post('/:id/tasks', async (req: Request, res: Response, next: NextFunction
     const parsed = taskCreateSchema.safeParse(req.body);
     if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     // (tool já é garantido por taskCreateSchema, derivado de SUPPORTED_TOOLS.)
-    // Paywall por tool — algumas só ficam liberadas no Pro ou em servers
-    // com addon cPanel/Plesk. Resolvemos serverId depois (pra reaproveitar
-    // o ownership check abaixo), então fazemos a feature-check com ID
-    // interno após `loadOwnedServer`.
-    // ...feita logo após resolver `server`.
     // run_shell: valida + normaliza params antes de gravar.
     //   - command obrigatório (1..8000 chars)
     //   - timeoutSec opcional (1..7200, default 300)
@@ -856,18 +828,6 @@ router.post('/:id/tasks', async (req: Request, res: Response, next: NextFunction
       const name = (normalizedParams as Record<string, unknown> | null)?.name;
       if (typeof name !== 'string' || !WINDOWS_UPDATE_ID_RE.test(name)) {
         throw new ValidationError(t('backend-api:servers.windows_update_id_invalid'));
-      }
-    }
-
-    const requiredFeature = TOOL_FEATURE[parsed.data.tool];
-    if (requiredFeature) {
-      const ent = await getEntitlements(server.workspaceId);
-      if (!hasFeature(ent, requiredFeature, id)) {
-        throw new HttpError(
-          402,
-          t('backend-api:plans.feature_not_included', { feature: requiredFeature }),
-          { error: 'plan_required', code: requiredFeature, plan: ent.plan.code },
-        );
       }
     }
 
@@ -1291,7 +1251,7 @@ router.get('/:id/windows-inventory', async (req: Request, res: Response, next: N
 // Último relatório de segurança válido (não-null). Como o agent só preenche
 // `securityJson` a cada ~10min, o snapshot mais recente costuma estar vazio —
 // por isso buscamos o último snapshot agent com `securityJson` populado.
-router.get('/:id/security', requireFeature('security.read', { serverParam: 'id' }), async (req: Request, res: Response, next: NextFunction) => {
+router.get('/:id/security', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
     if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
@@ -1319,7 +1279,7 @@ router.get('/:id/security', requireFeature('security.read', { serverParam: 'id' 
 
 // Alertas ativos de um servidor específico. `includeResolved=1` traz
 // histórico recente (últimos 100).
-router.get('/:id/alerts', requireFeature('alerts.read', { serverParam: 'id' }), async (req: Request, res: Response, next: NextFunction) => {
+router.get('/:id/alerts', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
     if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
@@ -1332,10 +1292,7 @@ router.get('/:id/alerts', requireFeature('alerts.read', { serverParam: 'id' }), 
       include: { server: { select: { label: true, publicId: true } } },
     });
     const { toAlertDTO } = await import('@/lib/alerts');
-    // Sem security.read (Free) → mascara detalhe dos alertas de segurança.
-    const ent = await getEntitlements(row.workspaceId);
-    const maskSecurity = !hasFeature(ent, 'security.read', row.id);
-    res.json(rows.map((r) => toAlertDTO(r, { maskSecurity })));
+    res.json(rows.map((r) => toAlertDTO(r)));
   } catch (err) {
     next(err);
   }
@@ -1507,12 +1464,6 @@ const scheduledUpdateSchema = z.object({
   timeoutSec: z.coerce.number().int().min(1).max(7200).optional(),
   enabled: z.boolean().optional(),
 });
-
-// Toda a família scheduled-shell/* exige a feature `agent.shell.schedule`.
-router.use(
-  '/:id/scheduled-shell',
-  requireFeature('agent.shell.schedule', { serverParam: 'id' }),
-);
 
 router.get('/:id/scheduled-shell', async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -1727,9 +1678,6 @@ router.post(
  */
 router.post(
   '/:id/proxy-probe',
-  // Probe de conectividade (ICMP/HTTP a partir do backend) é recurso pago —
-  // mesma feature dos probes agendados. Free não tem.
-  requireFeature('monitoring.probes', { serverParam: 'id' }),
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const publicId = (req.params.id ?? '').trim();
@@ -1939,12 +1887,6 @@ function toProxyProbeDTO(
     updatedAt: p.updatedAt.toISOString(),
   };
 }
-
-// Família scheduled-probes/* exige `monitoring.probes`.
-router.use(
-  '/:id/scheduled-probes',
-  requireFeature('monitoring.probes', { serverParam: 'id' }),
-);
 
 router.get('/:id/scheduled-probes', async (req: Request, res: Response, next: NextFunction) => {
   try {

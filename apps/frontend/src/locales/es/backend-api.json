@@ -6,8 +6,6 @@
     "unauthenticated": "No autenticado",
     "forbidden": "Sin permiso",
     "user_not_found": "Usuario no encontrado",
-    "plan_catalog_not_initialized": "El catálogo de planes no está inicializado",
-    "plan_unavailable": "Plan no disponible",
     "invalid_cron": "cronExpr inválido: {{expr}}",
     "unknown_error": "error desconocido"
   },
@@ -39,25 +37,6 @@
     "header_missing": "Falta el header X-API-Key",
     "expired": "API key vencida",
     "not_found": "API key no encontrada"
-  },
-  "plans": {
-    "feature_not_included": "La función \"{{feature}}\" no está incluida en el plan actual",
-    "none_of_features_included": "Ninguna de las funciones {{features}} está incluida",
-    "server_limit_reached": "Se alcanzó el límite del plan {{plan}} ({{limit}} servidores)."
-  },
-  "billing": {
-    "invoice_not_found": "Factura no encontrada",
-    "gateway_not_configured": "La pasarela de pago no está configurada",
-    "gateway_error": "Pasarela: {{message}}",
-    "plan_no_price": "El plan no tiene precio configurado en {{currency}}",
-    "free_plan_no_checkout": "El plan gratuito no necesita checkout",
-    "lifetime_no_checkout": "Tu workspace ya tiene una suscripción lifetime — no hace falta checkout",
-    "no_active_subscription": "No hay ninguna suscripción activa",
-    "currency_unavailable": "La moneda {{currency}} no está disponible (pasarela inactiva)",
-    "trial_unavailable": "La prueba Pro no está disponible por el momento",
-    "already_lifetime": "Tu workspace ya tiene una suscripción lifetime",
-    "trial_already_used": "Tu workspace ya usó la prueba",
-    "trial_free_only": "La prueba solo está disponible para workspaces en el plan Free"
   },
   "landing": {
     "invalid_locale_use": "Locale inválido (usa: {{locales}})",
@@ -93,20 +72,6 @@
     "cannot_remove_own_admin": "No puedes quitarte tu propio rol de admin",
     "cannot_delete_self": "No puedes eliminar tu propia cuenta",
     "internal_workspace_protected": "El workspace interno no se puede desactivar",
-    "workspace_no_subscription": "El workspace no tiene suscripción",
-    "lifetime_not_cancelable": "Una suscripción lifetime/founder no se puede cancelar desde aquí",
-    "already_free": "El workspace ya está en el plan Free",
-    "plan_code_exists": "Ya existe un plan con el code \"{{code}}\"",
-    "plan_not_found": "Plan no encontrado",
-    "core_plan_no_deactivate": "El plan core \"{{code}}\" no se puede desactivar",
-    "core_plan_no_delete": "El plan core \"{{code}}\" no se puede eliminar",
-    "plan_in_use": "El plan está en uso por {{workspaces}} workspace(s) — mígralos antes de eliminarlo",
-    "api_key_required_first": "Primero hay que configurar la apiKey",
-    "webhook_https_required": "El endpoint del webhook debe ser HTTPS — configura PUBLIC_API_URL",
-    "webhook_secret_required_first": "Primero hay que configurar el webhookSecret",
-    "billing_inactive": "El billing está inactivo — actívalo antes de registrar el webhook",
-    "public_id_required": "publicId es obligatorio",
-    "event_not_found": "Evento no encontrado",
     "client_id_required": "clientId es obligatorio cuando active=true"
   },
   "servers": {
@@ -136,6 +101,25 @@
     "target_invalid_ssl": "Target inválido (usa un hostname para SSL)",
     "ssl_port_invalid": "ssl_expiry: port inválido (1-65535)"
   },
+  "workspace_ai": {
+    "forbidden": "solo quien administra el workspace puede cambiar las claves de IA",
+    "unknown_provider": "proveedor de IA desconocido",
+    "invalid_key_format": "clave inválida: usa de 8 a 512 caracteres, sin espacios",
+    "invalid_model": "nombre de modelo inválido",
+    "not_configured": "no hay ninguna clave de {{provider}} guardada en este workspace",
+    "inactive": "la clave de {{provider}} está desactivada en este workspace",
+    "no_default": "no hay ningún proveedor de IA activo en este workspace",
+    "rate_limited": "demasiadas pruebas en poco tiempo; inténtalo de nuevo en {{seconds}}s",
+    "upstream_failed": "error al llamar a {{provider}}: {{detail}}",
+    "test_error": {
+      "invalid_key": "{{provider}} rechazó la clave: revisa que sea correcta y esté activa",
+      "rate_limited": "{{provider}} informó un límite de uso o cuota agotada en esta clave",
+      "provider_unavailable": "{{provider}} no está disponible en este momento; inténtalo más tarde",
+      "timeout": "{{provider}} tardó demasiado en responder",
+      "network": "no se pudo conectar con {{provider}}",
+      "unknown": "{{provider}} devolvió un error inesperado"
+    }
+  },
   "validation": {
     "invalid_hostname": "Hostname inválido",
     "empty_message": "El mensaje está vacío",
@@ -152,9 +136,6 @@
     "invalid_host": "Host inválido (solo hostname o IP)",
     "invalid_region": "Región inválida (ej.: us-east-1, sa-east-1)",
     "invalid_access_key": "Access key inválida",
-    "invalid_email": "Correo inválido",
-    "invalid_feature_code": "Feature code inválido — usa el catálogo (`/api/admin/plans` devuelve la lista).",
-    "wildcard_exclusive": "`*` (wildcard) no puede coexistir con otros codes — usa solo el wildcard o solo los codes.",
-    "invalid_plan_code": "code solo acepta minúsculas, dígitos y guiones, y debe empezar con una letra"
+    "invalid_email": "Correo inválido"
   }
 }

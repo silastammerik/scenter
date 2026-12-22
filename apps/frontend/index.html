@@ -16,10 +16,11 @@
     <!-- Mantida em ~150 chars: Google trunca o SERP em ~155-160. -->
     <meta
       name="description"
-      content="Monitor de fleet Linux pra SysAdmin e DevOps. Cruza cada host com NVD + CISA KEV e alerta sobre a CVE crítica antes do exploit. Trial grátis."
+      content="Monitor de fleet Linux pra SysAdmin e DevOps. Cruza cada host com NVD + CISA KEV e alerta sobre a CVE crítica antes do exploit. Open source e self-hosted."
     />
     <meta name="robots" content="index,follow" />
-    <link rel="canonical" href="https://scenter.cloud/" />
+    <!-- canonical e og:url dependem do domínio da instalação: o backend injeta
+         no SSR da landing (lib/landingHtml.ts) e o useSeoHead em runtime. -->
     <meta name="author" content="sCenter" />
     <meta name="generator" content="Vite + React 19" />
 
@@ -31,13 +32,12 @@
       property="og:description"
       content="Monitor de fleet Linux pra SysAdmins e times DevOps. Cruza cada host com NVD + CISA KEV, alerta antes do exploit. Módulos opcionais cPanel, Plesk e DirectAdmin."
     />
-    <meta property="og:url" content="https://scenter.cloud/" />
     <meta property="og:locale" content="pt_BR" />
     <meta property="og:locale:alternate" content="en_US" />
     <meta property="og:locale:alternate" content="es_419" />
     <!-- PNG 1200×630 — universal (X/Twitter e WhatsApp não renderizam SVG).
          Gerado a partir de og-image.svg (mantido como fonte editável). -->
-    <meta property="og:image" content="https://scenter.cloud/og-image.png" />
+    <meta property="og:image" content="/og-image.png" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
@@ -50,13 +50,7 @@
       name="twitter:description"
       content="Monitor de fleet Linux. Cruza cada host com NVD + CISA KEV, alerta antes do exploit. Módulos cPanel, Plesk e DirectAdmin."
     />
-    <meta name="twitter:image" content="https://scenter.cloud/og-image.png" />
-
-    <!-- Hreflang declarado só pra pt-BR + x-default agora. Listar en/es
-         apontando pra mesma URL fazia Google ignorar o cluster inteiro.
-         Quando criarmos /en/ e /es/ com conteúdo distinto, voltamos. -->
-    <link rel="alternate" hreflang="pt-BR" href="https://scenter.cloud/" />
-    <link rel="alternate" hreflang="x-default" href="https://scenter.cloud/" />
+    <meta name="twitter:image" content="/og-image.png" />
 
     <!-- ── JSON-LD estático (visível pra crawler que não roda JS) ─────────
          Organization + WebSite + SoftwareApplication. Espelha o que o
@@ -68,8 +62,7 @@
         "@type": "Organization",
         "name": "sCenter",
         "legalName": "sCenter Tecnologia LTDA",
-        "url": "https://scenter.cloud/",
-        "logo": "https://scenter.cloud/favicon.svg"
+        "logo": "/favicon.svg"
       }
     </script>
     <script type="application/ld+json">
@@ -77,7 +70,6 @@
         "@context": "https://schema.org",
         "@type": "WebSite",
         "name": "sCenter",
-        "url": "https://scenter.cloud/",
         "inLanguage": "pt-BR"
       }
     </script>
@@ -87,16 +79,9 @@
         "@type": "SoftwareApplication",
         "name": "sCenter",
         "description": "Monitor de fleet Linux com CVE tracking (NVD + CISA KEV), alertas configuráveis, hardening e auditoria de backups. Módulos opcionais pra cPanel, Plesk e DirectAdmin.",
-        "url": "https://scenter.cloud/",
         "operatingSystem": "Linux",
         "applicationCategory": "DeveloperApplication",
-        "applicationSubCategory": "Server Monitoring",
-        "offers": {
-          "@type": "Offer",
-          "price": "0",
-          "priceCurrency": "BRL",
-          "availability": "https://schema.org/InStock"
-        }
+        "applicationSubCategory": "Server Monitoring"
       }
     </script>
 
@@ -160,12 +145,12 @@
             Chega de logar servidor a servidor pra saber o que está acontecendo.
           </p>
           <p>
-            <a href="https://app.scenter.cloud/signup">Criar conta — é grátis</a> ·
-            <a href="https://app.scenter.cloud/login">Entrar</a>
+            <a href="/signup">Criar conta</a> ·
+            <a href="/login">Entrar</a>
           </p>
           <p>
             Instale o agent no seu servidor:<br />
-            <code>curl -fsSL https://api.scenter.cloud/agent/install.sh | sudo bash</code>
+            <code>curl -fsSL https://your-domain.com/agent/install.sh | sudo bash</code>
           </p>
           <p>
             Módulos opcionais: cPanel · Plesk · DirectAdmin.
@@ -269,9 +254,8 @@
         <footer>
           <p>
             sCenter — produto da sCenter Tecnologia LTDA.<br />
-            <a href="https://scenter.cloud/">scenter.cloud</a> ·
-            <a href="https://app.scenter.cloud/login">Entrar</a> ·
-            <a href="https://app.scenter.cloud/signup">Criar conta</a>
+            <a href="/login">Entrar</a> ·
+            <a href="/signup">Criar conta</a>
           </p>
         </footer>
       </main>

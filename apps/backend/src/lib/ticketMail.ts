@@ -32,10 +32,11 @@ import {
   ticketStrings,
   type EmailLocale,
 } from '@/lib/emailI18n';
+import { publicAppUrl } from '@/lib/publicUrl';
 
 /** URL base do frontend — mesmo padrão dos outros emails (env var). */
 function appBase(): string {
-  return process.env.PUBLIC_APP_URL || 'https://app.scenter.cloud';
+  return publicAppUrl();
 }
 
 /** Inbox de suporte que recebe as notificações de novos chamados/respostas. */

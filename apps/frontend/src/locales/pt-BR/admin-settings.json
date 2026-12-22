@@ -59,7 +59,7 @@
   },
   "brand": {
     "title": "Aparência",
-    "intro": "Cor de destaque e fonte de título aplicadas em <mono>app.scenter.cloud</mono> e na landing page pública.",
+    "intro": "Cor de destaque e fonte de título aplicadas no app e na landing page pública.",
     "saved": "aparência salva — favicon e cores atualizados",
     "default_theme": "Tema padrão (novos usuários)",
     "dark": "Escuro",
@@ -67,11 +67,11 @@
     "accent": "Cor de destaque",
     "custom_hex": "hex customizado:",
     "title_font": "Fonte de título",
-    "applies_to": "aplica em <b>app.scenter.cloud</b> + landing"
+    "applies_to": "aplica em <b>app</b> + landing"
   },
   "google": {
     "title": "Login com Google",
-    "intro": "Habilita \"Continuar com Google\" nas telas de login e cadastro. Crie um OAuth 2.0 Client ID (tipo \"Web application\") no <a>Google Cloud Console</a> e cole abaixo. Os Authorized JavaScript Origins precisam incluir o domínio do sCenter (ex. <code>https://app.scenter.cloud</code>).",
+    "intro": "Habilita \"Continuar com Google\" nas telas de login e cadastro. Crie um OAuth 2.0 Client ID (tipo \"Web application\") no <a>Google Cloud Console</a> e cole abaixo. Os Authorized JavaScript Origins precisam incluir o domínio do sCenter (ex. <code>https://scenter.example.com</code>).",
     "active": "Ativo · botão Google aparece no login",
     "inactive": "Inativo · botão escondido",
     "client_id_hint": "Não é segredo — vai exposto no HTML do front (igual qualquer site que use GIS).",

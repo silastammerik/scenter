@@ -1,32 +1,85 @@
 /**
  * Administração → CVE Feeds.
  *
- * Configura a chave do NVD + parâmetros do sync (intervalo, backfill,
- * kill switch). Mostra estatísticas do catálogo (total, severidade,
- * CISA KEV) e log dos últimos syncs.
+ * Liga/desliga cada fonte de vulnerabilidade (NVD, CISA KEV, cve.now,
+ * OSV, GHSA, advisories de distro, MSRC), mostra a última sincronização e o
+ * último erro de cada uma, e guarda as chaves opcionais. Também mostra
+ * estatísticas do catálogo e o log dos últimos syncs.
  *
- * Pattern do form: igual ao SMTP — API key vai como "(deixe em branco
- * pra não alterar)". String vazia explícita = limpa.
+ * Chaves são só de escrita: a API devolve apenas se existe (`has*`).
+ * Campo em branco = não altera; o botão "remover" limpa.
  */
 
 import { useCallback, useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import type { CveCatalogSummary, CveSettingsDTO, CveTestResult } from '@repo/types';
+import type {
+  CveCatalogSummary,
+  CveSettingsDTO,
+  CveSettingsUpdateInput,
+  CveTestResult,
+  VulnSourceKey,
+  VulnSourceStatusDTO,
+} from '@repo/types';
 import { api } from '@/lib/api';
 import { fmtDateTime, fmtNumber } from '@/lib/intl';
 import { Btn, Card } from '@/components/ui';
 import { I } from '@/components/icons';
+
+type SourceFlag =
+  | 'nvdEnabled'
+  | 'kevEnabled'
+  | 'cveNowEnabled'
+  | 'osvEnabled'
+  | 'ghsaEnabled'
+  | 'distroEnabled'
+  | 'msrcEnabled';
+
+const SOURCE_ROWS: Array<{ key: VulnSourceKey; flag: SourceFlag; name: string; url: string }> = [
+  { key: 'nvd', flag: 'nvdEnabled', name: 'NVD', url: 'https://nvd.nist.gov' },
+  {
+    key: 'cisa-kev',
+    flag: 'kevEnabled',
+    name: 'CISA KEV',
+    url: 'https://www.cisa.gov/known-exploited-vulnerabilities-catalog',
+  },
+  { key: 'cve-now', flag: 'cveNowEnabled', name: 'cve.now', url: 'https://cve.now' },
+  { key: 'distro', flag: 'distroEnabled', name: 'USN · RHSA · DSA', url: 'https://ubuntu.com/security/notices' },
+  { key: 'msrc', flag: 'msrcEnabled', name: 'Microsoft MSRC', url: 'https://msrc.microsoft.com/update-guide' },
+  { key: 'osv', flag: 'osvEnabled', name: 'OSV.dev', url: 'https://osv.dev' },
+  { key: 'ghsa', flag: 'ghsaEnabled', name: 'GitHub Advisories', url: 'https://github.com/advisories' },
+];
+
+const ALL_FLAGS_ON: Record<SourceFlag, boolean> = {
+  nvdEnabled: true,
+  kevEnabled: true,
+  cveNowEnabled: true,
+  osvEnabled: true,
+  ghsaEnabled: true,
+  distroEnabled: true,
+  msrcEnabled: true,
+};
+
+function fmtInterval(min: number): string {
+  if (min >= 60 && min % 60 === 0) return `${min / 60} h`;
+  return `${min} min`;
+}
 
 export function CveSettingsScreen() {
   const { t } = useTranslation('ops', { keyPrefix: 'cve_settings' });
   const { t: tOps } = useTranslation('ops');
   const [settings, setSettings] = useState<CveSettingsDTO | null>(null);
   const [summary, setSummary] = useState<CveCatalogSummary | null>(null);
+  const [sources, setSources] = useState<VulnSourceStatusDTO[]>([]);
+  const [syncRunning, setSyncRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Form state
   const [apiKeyInput, setApiKeyInput] = useState('');
+  const [githubTokenInput, setGithubTokenInput] = useState('');
+  const [cveNowKeyInput, setCveNowKeyInput] = useState('');
+  const [flags, setFlags] = useState<Record<SourceFlag, boolean>>(ALL_FLAGS_ON);
+  const [osvIncludeUnfixed, setOsvIncludeUnfixed] = useState(false);
   const [syncEnabled, setSyncEnabled] = useState(true);
   const [syncIntervalMin, setSyncIntervalMin] = useState(60);
   const [initialBackfillDays, setInitialBackfillDays] = useState(365);
@@ -40,6 +93,18 @@ export function CveSettingsScreen() {
       const r = await api.adminGetCve();
       setSettings(r.settings);
       setSummary(r.summary);
+      setSources(r.sources);
+      setSyncRunning(r.syncRunning);
+      setFlags({
+        nvdEnabled: r.settings.nvdEnabled,
+        kevEnabled: r.settings.kevEnabled,
+        cveNowEnabled: r.settings.cveNowEnabled,
+        osvEnabled: r.settings.osvEnabled,
+        ghsaEnabled: r.settings.ghsaEnabled,
+        distroEnabled: r.settings.distroEnabled,
+        msrcEnabled: r.settings.msrcEnabled,
+      });
+      setOsvIncludeUnfixed(r.settings.osvIncludeUnfixed);
       setSyncEnabled(r.settings.syncEnabled);
       setSyncIntervalMin(r.settings.syncIntervalMin);
       setInitialBackfillDays(r.settings.initialBackfillDays);
@@ -64,11 +129,17 @@ export function CveSettingsScreen() {
         // Só envia apiKey se o user digitou algo (vazio = não toca).
         // Pra limpar, ele digita um espaço ou usa o botão "remover".
         ...(apiKeyInput.trim() ? { nvdApiKey: apiKeyInput.trim() } : {}),
+        ...(githubTokenInput.trim() ? { githubToken: githubTokenInput.trim() } : {}),
+        ...(cveNowKeyInput.trim() ? { cveNowApiKey: cveNowKeyInput.trim() } : {}),
+        ...flags,
+        osvIncludeUnfixed,
         syncEnabled,
         syncIntervalMin,
         initialBackfillDays,
       });
       setApiKeyInput('');
+      setGithubTokenInput('');
+      setCveNowKeyInput('');
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -84,6 +155,19 @@ export function CveSettingsScreen() {
     setSaving(true);
     try {
       await api.adminUpdateCve({ nvdApiKey: null });
+      await reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleClearSecret = async (patch: CveSettingsUpdateInput, confirmText: string) => {
+    if (!confirm(confirmText)) return;
+    setSaving(true);
+    try {
+      await api.adminUpdateCve(patch);
       await reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -142,6 +226,8 @@ export function CveSettingsScreen() {
             components={{
               nvd: <a href="https://nvd.nist.gov" target="_blank" rel="noreferrer" className="underline hover:text-zinc-300" />,
               kev: <a href="https://www.cisa.gov/known-exploited-vulnerabilities-catalog" target="_blank" rel="noreferrer" className="underline hover:text-zinc-300" />,
+              osv: <a href="https://osv.dev" target="_blank" rel="noreferrer" className="underline hover:text-zinc-300" />,
+              ghsa: <a href="https://github.com/advisories" target="_blank" rel="noreferrer" className="underline hover:text-zinc-300" />,
             }}
           />
         </p>
@@ -258,6 +344,119 @@ export function CveSettingsScreen() {
                   : t('test_fail', { error: testResult.error })}
               </div>
             )}
+          </div>
+
+          <SecretField
+            label={t('github_token_label')}
+            configuredLabel={t('key_configured')}
+            configured={!!settings?.hasGithubToken}
+            value={githubTokenInput}
+            onChange={setGithubTokenInput}
+            placeholder={settings?.hasGithubToken ? t('key_placeholder_keep') : t('github_token_placeholder')}
+            help={t('github_token_help')}
+            removeTitle={t('remove_key_title')}
+            disabled={saving}
+            onRemove={() => void handleClearSecret({ githubToken: null }, t('confirm_remove_github_token'))}
+          />
+
+          <SecretField
+            label={t('cve_now_key_label')}
+            configuredLabel={t('key_configured')}
+            configured={!!settings?.hasCveNowApiKey}
+            value={cveNowKeyInput}
+            onChange={setCveNowKeyInput}
+            placeholder={settings?.hasCveNowApiKey ? t('key_placeholder_keep') : t('key_placeholder_new')}
+            help={t('cve_now_key_help')}
+            removeTitle={t('remove_key_title')}
+            disabled={saving}
+            onRemove={() => void handleClearSecret({ cveNowApiKey: null }, t('confirm_remove_cve_now_key'))}
+          />
+
+          {/* Fontes */}
+          <div className="pt-2">
+            <div className="flex items-baseline justify-between mb-1">
+              <h3 className="text-[13px] font-medium">{t('sources_title')}</h3>
+              {syncRunning && (
+                <span className="text-[11px] text-amber-300 font-mono">{t('sync_running')}</span>
+              )}
+            </div>
+            <p className="text-[11px] text-zinc-500 mb-2">{t('sources_help')}</p>
+            <div className="rounded-md border hairline overflow-x-auto">
+              <table className="w-full text-[12px]">
+                <thead className="text-[10.5px] uppercase tracking-wider text-zinc-500 bg-white/[.015]">
+                  <tr>
+                    <th className="text-left font-medium px-3 py-2 border-b hairline w-[44px]">{t('src_col_on')}</th>
+                    <th className="text-left font-medium px-3 py-2 border-b hairline">{t('src_col_source')}</th>
+                    <th className="text-left font-medium px-3 py-2 border-b hairline w-[90px]">{t('src_col_interval')}</th>
+                    <th className="text-left font-medium px-3 py-2 border-b hairline w-[150px]">{t('src_col_last_sync')}</th>
+                    <th className="text-left font-medium px-3 py-2 border-b hairline">{t('src_col_last_error')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {SOURCE_ROWS.map((row) => {
+                    const st = sources.find((x) => x.key === row.key);
+                    return (
+                      <tr key={row.key} className="border-b hairline last:border-b-0 align-top">
+                        <td className="px-3 py-2">
+                          <input
+                            type="checkbox"
+                            aria-label={t('src_toggle_aria', { source: row.name })}
+                            checked={flags[row.flag]}
+                            onChange={(e) => setFlags((f) => ({ ...f, [row.flag]: e.target.checked }))}
+                            className="accent-[color:var(--accent)] w-4 h-4 mt-0.5"
+                          />
+                        </td>
+                        <td className="px-3 py-2">
+                          <a
+                            href={row.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-zinc-200 hover:text-zinc-100 underline underline-offset-2"
+                          >
+                            {row.name}
+                          </a>
+                          <div className="text-[11px] text-zinc-500 mt-0.5">{t(`src_desc.${row.key}`)}</div>
+                        </td>
+                        <td className="px-3 py-2 font-mono text-[11.5px] text-zinc-400 tabnum">
+                          {st ? fmtInterval(st.intervalMin) : '—'}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-[11.5px] text-zinc-400">
+                          {st?.lastOkAt ? fmtDateTime(st.lastOkAt) : t('src_never')}
+                        </td>
+                        <td
+                          className="px-3 py-2 text-[11.5px] text-rose-300 break-words max-w-[260px]"
+                          title={st?.lastError ?? ''}
+                        >
+                          {st?.lastError ? (
+                            <>
+                              {st.lastRunAt && (
+                                <span className="font-mono text-zinc-500">{fmtDateTime(st.lastRunAt)} · </span>
+                              )}
+                              {st.lastError.slice(0, 160)}
+                            </>
+                          ) : (
+                            <span className="text-zinc-600">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <label className="inline-flex items-start gap-2 mt-3 text-[12.5px] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={osvIncludeUnfixed}
+                onChange={(e) => setOsvIncludeUnfixed(e.target.checked)}
+                className="accent-[color:var(--accent)] w-4 h-4 mt-0.5"
+              />
+              <span>
+                {t('osv_unfixed_label')}
+                <span className="block text-[11px] text-zinc-500">{t('osv_unfixed_help')}</span>
+              </span>
+            </label>
+            <p className="text-[11px] text-zinc-500 mt-2">{t('privacy_note')}</p>
           </div>
 
           {/* Sync settings */}
@@ -388,6 +587,55 @@ export function CveSettingsScreen() {
           </table>
         </Card>
       )}
+    </div>
+  );
+}
+
+function SecretField({
+  label,
+  configuredLabel,
+  configured,
+  value,
+  onChange,
+  placeholder,
+  help,
+  removeTitle,
+  disabled,
+  onRemove,
+}: {
+  label: string;
+  configuredLabel: string;
+  configured: boolean;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder: string;
+  help: string;
+  removeTitle: string;
+  disabled: boolean;
+  onRemove: () => void;
+}) {
+  return (
+    <div>
+      <label className="block text-[10.5px] uppercase tracking-wider text-zinc-500 mb-1 font-mono">
+        {label}{' '}
+        {configured && <span className="text-emerald-400 normal-case tracking-normal">{configuredLabel}</span>}
+      </label>
+      <div className="flex gap-2">
+        <input
+          type="password"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className="flex-1 h-10 rounded-md border hairline bg-black/20 px-3 text-[13px] font-mono text-zinc-100 ring-accent"
+          autoComplete="off"
+        />
+        {configured && (
+          <Btn type="button" variant="ghost" size="md" disabled={disabled} onClick={onRemove} title={removeTitle}>
+            <I.X size={12} />
+          </Btn>
+        )}
+      </div>
+      <p className="text-[11px] text-zinc-500 mt-1">{help}</p>
     </div>
   );
 }

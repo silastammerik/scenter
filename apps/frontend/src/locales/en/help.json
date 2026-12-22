@@ -155,7 +155,6 @@
     },
     "category": {
       "technical": "Technical",
-      "billing": "Billing",
       "question": "Question",
       "other": "Other"
     },

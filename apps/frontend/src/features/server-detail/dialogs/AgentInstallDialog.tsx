@@ -48,7 +48,7 @@ export function AgentInstallDialog({
     try {
       // Backend returns the raw token; the install URL is built client-side
       // so it always points at the domain the user is actually using
-      // (api.scenter.cloud in prod, localhost via Vite proxy in dev).
+      // (VITE_API_URL or the current origin in prod, Vite proxy in dev).
       const r = await api.getAgentInstall(dto.id);
       setToken(r.agentToken);
     } catch (err) {

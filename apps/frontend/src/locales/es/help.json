@@ -155,7 +155,6 @@
     },
     "category": {
       "technical": "Técnico",
-      "billing": "Facturación",
       "question": "Duda",
       "other": "Otro"
     },

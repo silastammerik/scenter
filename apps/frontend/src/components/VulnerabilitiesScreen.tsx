@@ -24,8 +24,6 @@ import { api } from '@/lib/api';
 import { Btn, Card } from '@/components/ui';
 import { I } from '@/components/icons';
 import { HelpLink } from '@/components/HelpLink';
-import { useEntitlements } from '@/lib/EntitlementsContext';
-import { FeatureLocked } from '@/components/FeatureGate';
 
 type SeverityFilter = 'all' | 'critical' | 'high' | 'medium' | 'low';
 
@@ -54,8 +52,6 @@ export function VulnerabilitiesScreen({
   onOpenServer?: (serverPublicId: string) => void;
 } = {}) {
   const { t } = useTranslation('vulnerabilities');
-  const { has, loading: entLoading } = useEntitlements();
-  const allowed = has('security.read');
 
   const [findings, setFindings] = useState<SecurityFindingDTO[] | null>(null);
   const [summary, setSummary] = useState<SecurityFindingsSummary | null>(null);
@@ -71,10 +67,6 @@ export function VulnerabilitiesScreen({
   const [selected, setSelected] = useState<SecurityFindingDTO | null>(null);
 
   const reload = useCallback(async () => {
-    if (!allowed) {
-      setLoading(false);
-      return;
-    }
     setLoading(true);
     try {
       const [list, sum] = await Promise.all([
@@ -89,7 +81,7 @@ export function VulnerabilitiesScreen({
     } finally {
       setLoading(false);
     }
-  }, [allowed, kevOnly]);
+  }, [kevOnly]);
 
   useEffect(() => {
     void reload();
@@ -150,14 +142,6 @@ export function VulnerabilitiesScreen({
       return next;
     });
   };
-
-  if (entLoading) {
-    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">{t('loading')}</div>;
-  }
-
-  if (!allowed) {
-    return <FeatureLocked feature="security.read" />;
-  }
 
   return (
     <div className="p-5 space-y-5 max-w-[1400px]">
@@ -618,6 +602,24 @@ function FindingDrawer({
             </div>
           )}
 
+          {finding.sources.length > 0 && (
+            <div>
+              <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-mono mb-1">
+                {t('drawer.label_sources')}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {finding.sources.map((s) => (
+                  <span
+                    key={s}
+                    className="text-[10.5px] px-1.5 py-0.5 rounded bg-white/[.05] text-zinc-300 ring-1 ring-white/[.08] font-mono"
+                  >
+                    {sourceLabel(s, t)}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {upgradeCmd && (
             <div>
               <div className="flex items-center justify-between mb-1">
@@ -725,8 +727,19 @@ function DetailRow({
   );
 }
 
+function sourceLabel(
+  source: string,
+  t: (key: string, params?: Record<string, unknown>) => string,
+): string {
+  if (source === 'distro') return t('sources.distro');
+  if (source === 'osv') return t('sources.osv');
+  if (source === 'msrc') return t('sources.msrc');
+  return source;
+}
+
 function makeAdvisoryUrl(source: string | null, id: string | null): string | null {
   if (!source || !id) return null;
+  if (source === 'osv') return `https://osv.dev/vulnerability/${encodeURIComponent(id)}`;
   if (source === 'ubuntu') return `https://ubuntu.com/security/notices/${id}`;
   if (source === 'rhel') return `https://access.redhat.com/errata/${id}`;
   if (source === 'msrc') {

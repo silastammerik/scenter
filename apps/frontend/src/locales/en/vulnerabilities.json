@@ -1,10 +1,5 @@
 {
   "loading": "loading…",
-  "paywall": {
-    "title": "Vulnerabilities · Pro feature",
-    "body": "sCenter cross-references the packages installed on your servers with official CVE feeds (NVD, CISA KEV) and distro advisories (Ubuntu, Debian, RHEL) to warn you what needs patching before the next attack.",
-    "upgrade_hint": "Upgrade to the Pro plan to enable this section."
-  },
   "header": {
     "title": "Vulnerabilities",
     "subtitle": "CVEs in system packages · matched against NVD + CISA KEV + official advisories.",
@@ -69,11 +64,17 @@
     "apply_fail": "✗ failed (exit {{code}})",
     "task_ended_with": "ended with status {{status}}",
     "first_seen": "first seen:",
-    "last_seen": "last collection:"
+    "last_seen": "last collection:",
+    "label_sources": "Confirmed by"
   },
   "upgrade_cmd": {
     "ubuntu_debian": "# as root, or with sudo\napt-get update\napt-get install --only-upgrade {{pkg}}",
     "rhel": "# as root\ndnf upgrade {{pkg}}\n# if the package is the kernel, reboot afterwards:\n#   reboot",
     "msrc": "# install the cumulative update {{kb}} through Windows Update\n# (the server's Updates tab, or the button above)\n# then restart the server in your maintenance window"
+  },
+  "sources": {
+    "distro": "Distro advisory",
+    "osv": "OSV.dev",
+    "msrc": "Microsoft (MSRC)"
   }
 }

@@ -15,8 +15,6 @@ import { Badge, Btn, Card, StatusDot, Tabs, type TabSpec } from '@/components/ui
 import { I } from '@/components/icons';
 import { PanelLogo } from '@/components/PanelLogo';
 import { Modal } from '@/components/Modal';
-import { FeatureGate, FeatureLocked, UpgradeBadge } from '@/components/FeatureGate';
-import { useEntitlements } from '@/lib/EntitlementsContext';
 import { dtoToDisplay } from '@/lib/displayServer';
 import { formatAge, useNowTick } from '@/hooks/useServers';
 // Tabs
@@ -56,7 +54,6 @@ export function ServerDetail({
   const { t } = useTranslation('server');
   const { t: tUp } = useTranslation('ops', { keyPrefix: 'cpanel_upgrade' });
   const { t: tOps } = useTranslation('ops');
-  const { has } = useEntitlements();
   // Mapeia abas antigas (URLs salvos antes da unificação Contas+PHP) para
   // a nova aba "panel". Mantém retrocompat sem precisar de redirect.
   const normalizeTab = (s: string | undefined): string => {
@@ -470,25 +467,19 @@ export function ServerDetail({
                 })}
               </Btn>
             ) : snap?.latestCpanelVersion && dto.agent.installed ? (
-              <FeatureGate
-                code="cpanel.upgrade"
-                serverId={dto.id}
-                fallback={<UpgradeBadge feature="cpanel.upgrade" />}
+              <Btn
+                variant="primary"
+                size="md"
+                disabled={!dto.agent.online || cpanelUpgradeBusy}
+                onClick={() => setCpanelUpgradeConfirmOpen(true)}
+                title={
+                  dto.agent.online
+                    ? t('actions.upgrade_cpanel_tooltip_online', { version: snap.latestCpanelVersion })
+                    : t('actions.upgrade_cpanel_tooltip_offline')
+                }
               >
-                <Btn
-                  variant="primary"
-                  size="md"
-                  disabled={!dto.agent.online || cpanelUpgradeBusy}
-                  onClick={() => setCpanelUpgradeConfirmOpen(true)}
-                  title={
-                    dto.agent.online
-                      ? t('actions.upgrade_cpanel_tooltip_online', { version: snap.latestCpanelVersion })
-                      : t('actions.upgrade_cpanel_tooltip_offline')
-                  }
-                >
-                  <I.Refresh size={13} /> {t('actions.upgrade_cpanel')}
-                </Btn>
-              </FeatureGate>
+                <I.Refresh size={13} /> {t('actions.upgrade_cpanel')}
+              </Btn>
             ) : null}
             {/* "Atualizar agora" dispara coleta via WHM API externa — só faz
                 sentido em servidores que têm credencial WHM. Agent local
@@ -501,17 +492,15 @@ export function ServerDetail({
             <Btn variant="outline" size="md" onClick={() => setEditOpen(true)}>
               <I.Settings size={12} /> {t('actions.edit')}
             </Btn>
-            {has('monitoring.probes') && (
-              <Btn
-                variant="outline"
-                size="md"
-                disabled={proxyProbing}
-                onClick={() => void handleProxyProbe()}
-                title={t('actions.ping_tooltip')}
-              >
-                <I.Activity size={12} /> {proxyProbing ? t('actions.pinging') : t('actions.ping')}
-              </Btn>
-            )}
+            <Btn
+              variant="outline"
+              size="md"
+              disabled={proxyProbing}
+              onClick={() => void handleProxyProbe()}
+              title={t('actions.ping_tooltip')}
+            >
+              <I.Activity size={12} /> {proxyProbing ? t('actions.pinging') : t('actions.ping')}
+            </Btn>
             <Btn variant="danger" size="md" onClick={() => setDeleteOpen(true)}>
               <I.X size={12} /> {t('actions.delete')}
             </Btn>
@@ -626,18 +615,8 @@ export function ServerDetail({
       {snap && tab === 'services' && <ServerServicesTab snap={snap} />}
       {snap && tab === 'ips' && <ServerIPsTab snap={snap} />}
       {snap && tab === 'dns' && <ServerDnsTab snap={snap} />}
-      {tab === 'terminal' &&
-        (has('agent.shell') ? (
-          <ServerTerminalTab dto={dto} />
-        ) : (
-          <FeatureLocked feature="agent.shell" />
-        ))}
-      {tab === 'probes' &&
-        (has('monitoring.probes') ? (
-          <ServerProxyProbesTab dto={dto} />
-        ) : (
-          <FeatureLocked feature="monitoring.probes" />
-        ))}
+      {tab === 'terminal' && <ServerTerminalTab dto={dto} />}
+      {tab === 'probes' && <ServerProxyProbesTab dto={dto} />}
       {tab === 'alerts' && <ServerAlertsTab serverPublicId={dto.id} />}
       {tab === 'activity' && <ServerActivityTab serverPublicId={dto.id} />}
 

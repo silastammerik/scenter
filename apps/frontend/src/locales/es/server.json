@@ -316,7 +316,6 @@
     "apply_one_title": "Aplicar {{name}}",
     "apply_one_body": "Actualizar <strong>{{name}}</strong> a <strong>{{available}}</strong> vía {{manager}}. Corre no-interactivo en el servidor; el output aparece en vivo.",
     "row_security_badge": "sec",
-    "apply_paid_only": "Aplicar updates desde sCenter está disponible en los planes de pago.",
     "table_update": "actualización",
     "table_severity": "gravedad",
     "table_title": "título",

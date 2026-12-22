@@ -19,6 +19,9 @@ import { reconcileAlerts } from '@/lib/alerts';
 import { createActivity } from '@/lib/activities';
 import { findLatestInMajor, getLatestCpanelVersions } from '@/lib/cpanelVersion';
 import { NotFoundError, ValidationError } from '@/lib/errors';
+import { publicAppUrl } from '@/lib/publicUrl';
+import { inventorySchema, storeInventory } from '@/lib/vuln/inventory';
+import { scheduleOsvCheck } from '@/lib/vuln/osvRunner';
 
 const router = Router();
 
@@ -81,8 +84,9 @@ router.post('/device-code', async (req: Request, res: Response, next: NextFuncti
     if (!row) {
       throw new Error('falha ao gerar device-code após 3 tentativas');
     }
-    // URL base do frontend — mesmo padrão usado pelos emails (env var).
-    const frontBase = process.env.PUBLIC_APP_URL || 'https://app.scenter.cloud';
+    // URL base do frontend: env var (mesmo padrão dos emails) ou, sem ela,
+    // a origem por onde o agent chegou (domínio único).
+    const frontBase = publicAppUrl() || `${req.protocol}://${req.get('host') ?? ''}`;
     res.status(201).json({
       code: row.code,
       verificationUrl: `${frontBase}/install/${row.code}`,
@@ -876,6 +880,30 @@ async function claimNextTask(serverId: number): Promise<AgentTaskClaim | null> {
     };
   });
 }
+
+// ─── Inventário completo de pacotes ────────────────────────────────────
+//
+// O heartbeat só leva os updates PENDENTES. Pra cruzar com as bases de
+// vulnerabilidade (OSV) é preciso a lista inteira do que está instalado.
+// Ela vem por aqui, separada do heartbeat, porque:
+//   • é grande (milhares de linhas) e muda pouco — o agent só manda
+//     quando o hash muda;
+//   • agents antigos simplesmente não chamam esta rota e seguem
+//     funcionando com o matcher de advisories.
+// Corpo: ver `inventorySchema`. Aceita `Content-Encoding: gzip`.
+router.post('/inventory', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const server = await authenticateAgent(req);
+    const parsed = inventorySchema.safeParse(req.body);
+    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    const stored = await storeInventory(server.id, parsed.data);
+    // Lista mudou → checa no OSV agora, fora do ciclo da request.
+    if (stored.changed) scheduleOsvCheck(server.id);
+    res.json({ ok: true, hash: parsed.data.hash, packages: stored.packageCount });
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.get('/tasks', async (req: Request, res: Response, next: NextFunction) => {
   try {

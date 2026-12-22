@@ -164,6 +164,9 @@ export async function processServerAutoApply(opts: {
       serverId: srv.id,
       status: 'open',
       fixedVersion: { not: null },
+      // Achado só do OSV não tem update pendente confirmado pelo
+      // gerenciador de pacotes — não entra no auto-update.
+      NOT: { sources: { equals: ['osv'] } },
       OR: [{ severity: { in: severities } }, ...(wantKev ? [{ inCisaKev: true }] : [])],
     },
     select: { packageName: true },

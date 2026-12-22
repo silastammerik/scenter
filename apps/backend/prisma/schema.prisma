@@ -17,7 +17,7 @@ datasource db {
 
 // ─── Workspace (tenant) ───────────────────────────────────────────────
 //
-// Cada workspace = um cliente do sCenter (assinatura). Todo dado
+// Cada workspace = um cliente do sCenter. Todo dado
 // owned-by-tenant carrega `workspaceId`. Pra começar a migração
 // criamos um workspace "default" e atribuímos todos os dados antigos.
 
@@ -26,14 +26,6 @@ model Workspace {
   publicId    String    @unique @default(cuid())
   name        String
   slug        String    @unique
-  /**
-   * Plano contratado — alimenta limites + cobrança no futuro.
-   */
-  plan        String    @default("free")
-  /**
-   * Limite duro de servidores nesse workspace. null = ilimitado.
-   */
-  serverLimit Int?
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
   /**
@@ -81,345 +73,9 @@ model Workspace {
   proxyProbeResults    ProxyProbeResult[]
   backupRuns           BackupRun[]
   backupDestinations   BackupDestination[]
-  subscription         WorkspaceSubscription?
-  serverAddons         ServerAddon[]
   securityFindings     SecurityFinding[]
-  invoices             Invoice[]
   tickets              Ticket[]
-}
-
-// ─── Billing / Plans ─────────────────────────────────────────────────
-//
-// Plan = catálogo (free / pro / founder). Addon = item avulso (cPanel,
-// Plesk) que destrava features extras por-servidor. Subscription liga
-// um Workspace a um Plan com estado de trial/active/etc.
-//
-// Sem integração com gateway ainda — a Fase 3 pluga Stripe/AbacatePay.
-// Por enquanto status é controlado manualmente no banco (ou pelo
-// auto-provisioning do signup público na Fase 2).
-
-/**
- * Catálogo de planos. `features` é a fonte de verdade pro middleware
- * `requireFeature(code)`. Códigos seguem `dominio.acao` (ex:
- * `alerts.read`, `cpanel.upgrade`). `maxServers` null = ilimitado
- * (founder). `monthlyPriceCents` é referência — preço real vem do
- * gateway quando a Fase 3 plugar.
- */
-/**
- * Fatura — uma row por período de cobrança por workspace.
- *
- * Modelo "sCenter owns the ledger": a gateway de pagamento é só um
- * charge processor. A gente decide quando cobrar, quanto, e
- * mantém o histórico aqui. Isso desacopla o sCenter da gateway
- * (trocar de AbacatePay pra Stripe = trocar o adapter, não o modelo).
- *
- * Ciclo de vida:
- *   draft   → criada localmente, ainda não foi enviada pra gateway
- *   open    → checkout criado na gateway, esperando pagamento
- *   paid    → webhook confirmou; `paidAt` setado, `gatewayChargeId` ok
- *   void    → cancelada antes de pagar (substituída/refunded)
- *   uncollectible → tentativas esgotadas; dunning falhou
- */
-model Invoice {
-  id              Int       @id @default(autoincrement())
-  publicId        String    @unique @default(cuid())
-  /** Número humano aleatório de 8 dígitos (ex: "48273915") — pra o cliente
-   *  referenciar a fatura. Único. Nullable só por causa do backfill. */
-  number          String?   @unique
-  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  workspaceId     Int
-  subscription    WorkspaceSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
-  subscriptionId  Int
-  plan            Plan      @relation(fields: [planId], references: [id])
-  planId          Int
-
-  /** Período coberto — semantic: "pelo uso de [periodStart, periodEnd)". */
-  periodStart     DateTime
-  periodEnd       DateTime
-
-  status          String    @default("draft")
-  amountCents     Int
-  currency        String    @default("BRL")
-  /** Quando vence. Após dueDate sem pagamento → past_due/uncollectible. */
-  dueDate         DateTime?
-  paidAt          DateTime?
-  /** Descrição humana — "Pro · 20/05/2026–20/06/2026". */
-  description     String?
-
-  /** Adapter da gateway — preenchidos quando vira `open` ou `paid`. */
-  gatewayProvider    String?  // "abacatepay" | "stripe" | ...
-  gatewayChargeId    String?  // bill_xxx (id da cobrança na gateway)
-  gatewayCheckoutUrl String?  // URL hosted devolvida pelo gateway
-
-  /** Quantidade de retries da cobrança (cartão falhou, etc.). */
-  attempts        Int       @default(0)
-
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
-
-  @@index([workspaceId, status])
-  @@index([subscriptionId])
-  @@index([status, dueDate])
-  @@index([gatewayChargeId])
-}
-
-/**
- * Configuração dos gateways de pagamento. Uma row por gateway:
- *   • provider="abacatepay" — BRL/PIX (Bearer apiKey + HMAC webhook).
- *   • provider="stripe"     — USD/cartão internacional (sk_/pk_ + signing secret).
- *   • provider="_global"    — row reservada que guarda SÓ as configs de
- *     trial (campos de gateway ficam null nela). Trial é global, não
- *     pertence a nenhum gateway.
- *
- *   • `apiKey` — secret key do gateway (Bearer/sk_).
- *   • `publishableKey` — Stripe: chave publicável (pk_...) exposta ao front.
- *   • `webhookSecret` — segredo de verificação do webhook (HMAC query-secret
- *     no AbacatePay; signing secret `whsec_` no Stripe).
- *   • `webhookId` — id do webhook registrado via API (pra unregister).
- *   • `environment` — "live" ou "dev".
- *   • `active` — quando false, checkout daquele gateway devolve 503 e o
- *     webhook responde 503 sem efeitos (modo manutenção).
- */
-model BillingSettings {
-  id             Int      @id @default(autoincrement())
-  provider       String   @unique
-  apiKey         String?
-  publishableKey String?
-  webhookSecret  String?
-  webhookId      String?
-  environment    String   @default("dev")
-  active         Boolean  @default(false)
-  /**
-   * Oferta de trial Pro pós-signup (só na row provider="_global").
-   * `trialEnabled=false` (default) = signup vai direto pro Free e o botão
-   * "Iniciar trial" não aparece. `trialDays` = duração do trial.
-   */
-  trialEnabled   Boolean  @default(false)
-  trialDays      Int      @default(14)
-  updatedAt      DateTime @updatedAt
-  updatedBy      String?
-}
-
-/**
- * Log de chamadas saindo pro gateway de pagamento. Serve pra audit
- * + debug — quando algo falha (ex.: "PIX Automático not available")
- * a gente vê o request exato, resposta e timing sem precisar
- * reproduzir manualmente. Não persiste headers (Authorization expõe
- * a apiKey) — só method, path, body e response.
- */
-model BillingGatewayCall {
-  id           Int      @id @default(autoincrement())
-  publicId     String   @unique @default(cuid())
-  provider     String   @default("abacatepay")
-  method       String
-  path         String
-  requestBody  String?
-  responseBody String?
-  status       Int      // HTTP status; 0 quando timeout/DNS
-  durationMs   Int
-  error        String?
-  /**
-   * Workspace que originou a chamada (quando a chamada veio de uma
-   * rota autenticada). null pra chamadas administrativas (ex.: register
-   * webhook).
-   */
-  workspaceId  Int?
-  createdAt    DateTime @default(now())
-
-  @@index([provider, createdAt])
-  @@index([status])
-}
-
-/**
- * Log de eventos recebidos do webhook do AbacatePay. Serve pra:
- *   • Idempotência — se o mesmo `eventId` chegar 2× (retry), pulamos.
- *   • Auditoria — debug de divergência entre subscription local e gateway.
- *   • Replay manual — em incidentes a gente pode reaplicar a partir do log.
- */
-model BillingWebhookEvent {
-  id          Int      @id @default(autoincrement())
-  publicId    String   @unique @default(cuid())
-  provider    String   @default("abacatepay")
-  eventId     String   @unique
-  eventType   String
-  payloadJson String
-  processedAt DateTime?
-  error       String?
-  receivedAt  DateTime @default(now())
-
-  @@index([eventType])
-  @@index([receivedAt])
-}
-
-model Plan {
-  id                Int      @id @default(autoincrement())
-  /**
-   * Código estável usado pelo backend ("free", "pro", "founder").
-   */
-  code              String   @unique
-  name              String
-  /**
-   * Limite duro de servidores. null = ilimitado.
-   */
-  maxServers        Int?
-  /**
-   * Lista de feature codes desbloqueados nesse plano.
-   */
-  features          String[]
-  monthlyPriceCents Int      @default(0)
-  /**
-   * Visível na página /pricing? founder não é.
-   */
-  publiclyListed    Boolean  @default(true)
-  active            Boolean  @default(true)
-  /**
-   * ID do produto correspondente no AbacatePay (cache do preço BRL).
-   * Mantido por retrocompat; preços de outras moedas/gateways ficam em
-   * `PlanPrice`.
-   */
-  abacateProductId  String?
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-
-  subscriptions        WorkspaceSubscription[] @relation("WorkspaceSubscriptionPlan")
-  pendingSubscriptions WorkspaceSubscription[] @relation("WorkspaceSubscriptionPendingPlan")
-  invoices             Invoice[]
-  prices               PlanPrice[]
-}
-
-/**
- * Preço de um plano em uma moeda específica, com a ref do produto/preço
- * cacheada no gateway correspondente. Permite cobrar BRL via AbacatePay e
- * USD via Stripe pelo mesmo plano.
- *
- *   • (planId, currency) é único — um preço por moeda por plano.
- *   • `gatewayPriceId` — id do Price (Stripe) / Product (AbacatePay) na API.
- */
-model PlanPrice {
-  id             Int      @id @default(autoincrement())
-  plan           Plan     @relation(fields: [planId], references: [id], onDelete: Cascade)
-  planId         Int
-  currency       String   // "BRL" | "USD"
-  amountCents    Int
-  gatewayProvider String  // "abacatepay" | "stripe"
-  gatewayPriceId String?
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
-
-  @@unique([planId, currency])
-  @@index([gatewayProvider])
-}
-
-/**
- * Addons opt-in por workspace OU por servidor (depende de `scope`).
- * Pra Fase 1 só usamos `per_server` (cPanel/Plesk são ativados por
- * server). `scope=workspace` fica reservado pra addons futuros tipo
- * "white-label", "extra-alerts-channel", etc.
- */
-model Addon {
-  id                Int      @id @default(autoincrement())
-  code              String   @unique // "cpanel" | "plesk"
-  name              String
-  scope             String // "per_server" | "workspace"
-  features          String[] // ["cpanel.upgrade", "cpanel.backups", ...]
-  monthlyPriceCents Int      @default(0)
-  active            Boolean  @default(true)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
-
-  serverAddons ServerAddon[]
-}
-
-/**
- * Assinatura ativa de um workspace (1:1). Sem ela o workspace é tratado
- * como `free` pelo `getActiveFeatures()`. status:
- * • trialing  — período de avaliação, features full do plano contratado
- * • active    — pagando (ou founder/manual)
- * • past_due  — falha de pagamento, downgrade ainda não aplicado
- * • canceled  — cancelado; vira free no próximo ciclo
- */
-model WorkspaceSubscription {
-  id                    Int       @id @default(autoincrement())
-  publicId              String    @unique @default(cuid())
-  workspace             Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  workspaceId           Int       @unique
-  plan                  Plan      @relation("WorkspaceSubscriptionPlan", fields: [planId], references: [id])
-  planId                Int
-  status                String    @default("active")
-  trialEndsAt           DateTime?
-  /**
-   * Quando o workspace iniciou seu (único) trial Pro. NULL = nunca usou,
-   * elegível à oferta. Setado por POST /billing/trial/start — guarda
-   * anti-abuso (1 trial por workspace).
-   */
-  trialUsedAt           DateTime?
-  currentPeriodEnd      DateTime?
-  /**
-   * Plano "alvo" de um checkout em curso — preenchido pelo
-   * /checkout/subscription, lido pelo webhook subscription.completed
-   * pra promover `planId = pendingPlanId` só após confirmação real
-   * de pagamento. NULL = sem upgrade pendente. Modelo payment-first:
-   * o plano efetivo nunca muda por clique do usuário.
-   */
-  pendingPlan           Plan?     @relation("WorkspaceSubscriptionPendingPlan", fields: [pendingPlanId], references: [id])
-  pendingPlanId         Int?
-  /** ID da subscription que o gateway acabou de criar mas ainda não confirmou. */
-  pendingAbacateSubscriptionId String?
-  /** Idem, no Stripe (checkout USD em curso). */
-  pendingStripeSubscriptionId  String?
-  invoices              Invoice[]
-  /**
-   * Lifetime/founder — ignora trial e expiração de período.
-   */
-  lifetime              Boolean   @default(false)
-  /**
-   * Qual gateway rege a assinatura vigente ("abacatepay" | "stripe").
-   * Setado na ativação; usado pelo cancelamento pra falar com o gateway
-   * certo.
-   */
-  activeProvider        String?
-  /**
-   * Moeda travada de cobrança ("BRL" | "USD"). Definida no checkout
-   * (país via CF-IPCountry ou override manual) e mantida nas renovações
-   * pra não cobrar em moeda diferente da contratada. null = ainda não
-   * escolhida (resolve por país no próximo checkout).
-   */
-  billingCurrency       String?
-  /**
-   * Refs do gateway.
-   */
-  stripeCustomerId      String?
-  stripeSubscriptionId  String?
-  abacateCustomerId     String?
-  abacateSubscriptionId String?
-  cancelAtPeriodEnd     Boolean   @default(false)
-  canceledAt            DateTime?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
-
-  @@index([status])
-}
-
-/**
- * Addon ativado em um servidor específico (cPanel/Plesk). Únicos por
- * (serverId, addonId). Quando um server é deletado os ServerAddons
- * caem junto via cascade no relation de Workspace + (futuramente)
- * Server.
- */
-model ServerAddon {
-  id          Int       @id @default(autoincrement())
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  workspaceId Int
-  serverId    Int
-  addon       Addon     @relation(fields: [addonId], references: [id])
-  addonId     Int
-  activatedAt DateTime  @default(now())
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-
-  @@unique([serverId, addonId])
-  @@index([workspaceId])
-  @@index([serverId])
+  aiKeys               WorkspaceAiKey[]
 }
 
 /**
@@ -428,7 +84,7 @@ model ServerAddon {
  * imediatamente. A gente persiste todos os campos aqui (com o
  * passwordHash já calculado) + gera um código numérico de 9 dígitos
  * + manda email. Só quando o user posta o código correto em
- * /signup/verify é que a transaction de criar Workspace+User+Subscription
+ * /signup/verify é que a transaction de criar Workspace+User
  * roda.
  * Idempotência: email é UNIQUE — se o user submeter de novo, a row
  * existente é sobrescrita (novo código, novo expiresAt, attempts=0).
@@ -558,6 +214,21 @@ model EmailLog {
 model CveSettings {
   id                  Int       @id @default(1)
   nvdApiKey           String?
+  /// Token do GitHub (opcional) pro feed GHSA — só escrita, a API devolve `hasGithubToken`.
+  githubToken         String?
+  /// Chave do cve.now (opcional) — só escrita, a API devolve `hasCveNowApiKey`.
+  cveNowApiKey        String?
+  /// Liga/desliga por fonte. Fonte desligada não faz nenhuma chamada externa.
+  nvdEnabled          Boolean   @default(true)
+  kevEnabled          Boolean   @default(true)
+  cveNowEnabled       Boolean   @default(true)
+  osvEnabled          Boolean   @default(true)
+  ghsaEnabled         Boolean   @default(true)
+  distroEnabled       Boolean   @default(true)
+  /// MSRC (Windows): só baixa o catálogo quando existe servidor Windows.
+  msrcEnabled         Boolean   @default(true)
+  /// OSV: também abrir achado de vulnerabilidade que a distro ainda não corrigiu.
+  osvIncludeUnfixed   Boolean   @default(false)
   syncEnabled         Boolean   @default(true)
   syncIntervalMin     Int       @default(60)
   initialBackfillDays Int       @default(365)
@@ -644,6 +315,10 @@ model SecurityFinding {
   fixedVersion     String?
   advisorySource   String?
   advisoryId       String?
+  /// Fontes que confirmam o achado AGORA: "distro" (USN/DSA/RHSA) e/ou "osv".
+  /// Vazio em linhas antigas = "distro". O achado só é resolvido quando
+  /// nenhuma fonte o confirma mais.
+  sources          String[]  @default([])
   status           String    @default("open")
   firstSeenAt      DateTime  @default(now())
   lastSeenAt       DateTime  @default(now())
@@ -733,6 +408,8 @@ model Cve {
    * ("apareceu no NVD e no CISA KEV" > "só no NVD").
    */
   sources            String[]
+  /// Ids GHSA (GitHub Advisory Database) que apontam pra este CVE.
+  ghsaIds            String[]  @default([])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -754,7 +431,7 @@ model Cve {
 model CveIngestLog {
   id             Int       @id @default(autoincrement())
   /**
-   * "nvd" | "cisa-kev" | "cve-now" — qual feed.
+   * "nvd" | "cisa-kev" | "cve-now" | "ghsa" | "osv" | "ubuntu" | "rhel" | "debian" — qual feed.
    */
   source         String
   startedAt      DateTime  @default(now())
@@ -773,6 +450,62 @@ model CveIngestLog {
   @@index([source, startedAt])
 }
 
+/// Inventário completo de pacotes instalados, enviado pelo agent em
+/// POST /api/agent/inventory só quando muda. 1 linha por servidor.
+model ServerPackageInventory {
+  id             Int       @id @default(autoincrement())
+  server         Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId       Int       @unique
+  /// sha256 da lista calculado pelo agent — detecta mudança.
+  hash           String
+  /// "dpkg" | "rpm" | "apk"
+  manager        String
+  /// Campos do /etc/os-release (ID, VERSION_ID, PRETTY_NAME).
+  osId           String?
+  osVersionId    String?
+  osPrettyName   String?
+  packageCount   Int       @default(0)
+  /// JSON: [[nome, versão, arch, pacoteFonte?, versãoFonte?], ...]
+  packagesJson   String
+  collectedAt    DateTime  @default(now())
+  /// Última checagem no OSV e o hash que ela cobriu.
+  osvCheckedAt   DateTime?
+  osvCheckedHash String?
+  updatedAt      DateTime  @updatedAt
+}
+
+/// Cache de consulta ao OSV por (ecossistema, pacote, versão): pacotes
+/// iguais em vários servidores custam uma consulta só até o TTL vencer.
+model OsvQueryCache {
+  id        Int      @id @default(autoincrement())
+  ecosystem String
+  name      String
+  version   String
+  /// Ids OSV que afetam essa versão (pode ser vazio).
+  vulnIds   String[]
+  checkedAt DateTime @default(now())
+
+  @@unique([ecosystem, name, version])
+  @@index([checkedAt])
+}
+
+/// Detalhe resumido de um registro OSV (GET /v1/vulns/{id}). Só é buscado
+/// de novo quando o `modified` devolvido pelo querybatch muda.
+model OsvVuln {
+  osvId        String   @id
+  modified     String
+  cveIds       String[]
+  aliases      String[]
+  summary      String?
+  /// Severidade textual derivada (critical/high/medium/low) e score CVSS v3.
+  severity     String?
+  cvss3Score   Float?
+  withdrawn    Boolean  @default(false)
+  /// JSON: [{ e: ecossistema, n: pacote, introduced: [...], fixed: [...], binaries?: [...] }]
+  affectedJson String
+  fetchedAt    DateTime @default(now())
+}
+
 // ─── Globais (singletons) ─────────────────────────────────────────────
 
 model SystemSettings {
@@ -780,7 +513,7 @@ model SystemSettings {
   activityRetentionDays    Int @default(90)
   activityRetentionMaxRows Int @default(5000)
 
-  // Branding global — aplica em app.scenter.cloud + landing.
+  // Branding global — aplica no app + landing.
   // O dono do sCenter (admin) controla; usuários NÃO sobrescrevem.
   brandAccent       String @default("#f97316")
   brandFont         String @default("Lilita One")
@@ -1014,6 +747,38 @@ model User {
 }
 
 /**
+ * Chave de API de um provedor de IA, do próprio workspace (cada cliente usa a
+ * sua). No máximo uma por (workspace, provedor).
+ *
+ * `encryptedKey` é o texto cifrado pelo `lib/secretBox` (AES-256-GCM, formato
+ * `v1.<iv>.<tag>.<ciphertext>`), amarrado a `ws:<workspaceId>:ai:<provider>`.
+ * A chave em claro nunca é gravada nem devolvida por endpoint algum.
+ */
+model WorkspaceAiKey {
+  id           Int       @id @default(autoincrement())
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId  Int
+  /** 'anthropic' | 'openai' | 'gemini' | 'xai' (ver WORKSPACE_AI_PROVIDERS). */
+  provider     String
+  encryptedKey String
+  /** Modelo escolhido; null = padrão do provedor. */
+  model        String?
+  active       Boolean   @default(true)
+  /** Provedor usado quando uma função pede o "padrão" do workspace. */
+  isDefault    Boolean   @default(false)
+  lastTestedAt DateTime?
+  lastTestOk   Boolean?
+  /** Email de quem salvou / alterou por último (audit trail). */
+  createdBy    String?
+  updatedBy    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([workspaceId, provider])
+  @@index([workspaceId])
+}
+
+/**
  * Chave de API pra integrações de terceiros. Diferente do JWT (usado pelo
  * front), a key é longa-duração, revogável por linha, e escopada por workspace.
  *
@@ -1097,6 +862,7 @@ model Server {
   proxyProbeResults    ProxyProbeResult[]
   backupRuns           BackupRun[]
   backupDestinations   BackupDestination[]
+  packageInventory     ServerPackageInventory?
   securityFindings     SecurityFinding[]
   alertRuleOverrides   ServerAlertRuleConfig[]
   tickets              Ticket[]
@@ -1627,8 +1393,7 @@ model LandingContentOverride {
 // o usuário e o staff/admin). Anexos (prints, logs) ficam em
 // TicketAttachment, gravados no object storage configurado no admin.
 //
-// `number` = identificador humano de 8 dígitos (mesmo esquema das
-// faturas) pro cliente referenciar o chamado. URLs continuam por publicId.
+// `number` = identificador humano de 8 dígitos pro cliente referenciar o chamado. URLs continuam por publicId.
 
 /**
  * Um chamado de suporte. Pertence a um workspace e foi aberto por um User.
@@ -1656,7 +1421,7 @@ model Ticket {
   serverId    Int?
 
   subject     String
-  /** technical | billing | question | other */
+  /** technical | question | other */
   category    String    @default("question")
   /** low | normal | high | urgent */
   priority    String    @default("normal")

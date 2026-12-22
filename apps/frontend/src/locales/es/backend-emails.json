@@ -4,14 +4,12 @@
     "greeting": "Hola, {{name}} 👋",
     "intro_html": "Para finalizar tu registro en <strong>sCenter</strong>, ingresa el código de abajo en la pantalla de verificación:",
     "caption_expires": "expira en {{minutes}} minutos",
-    "pro_pitch_html": "Después de confirmar, tu workspace gana <strong>14 días del plan Pro</strong> — hasta 20 servidores, alertas, seguridad y backups incluidos. Sin tarjeta de crédito.",
     "not_you": "¿No fuiste tú? Puedes ignorar este email — no se creó ninguna cuenta y el código expira solo.",
     "tag": "verificación",
     "text_intro": "Para finalizar tu registro en sCenter, ingresa el código de abajo en la pantalla de verificación:",
     "text_expires": "El código expira en {{minutes}} minutos.",
-    "text_pro_pitch": "Después de confirmar, tu workspace gana 14 días del plan Pro — hasta 20 servidores, alertas, seguridad y backups. Sin tarjeta de crédito.",
     "text_not_you": "¿No fuiste tú? Puedes ignorar este email — no se creó ninguna cuenta y el código expira solo.",
-    "text_footer": "sCenter · scenter.cloud"
+    "text_footer": "sCenter"
   },
   "smtp_test": {
     "default_subject": "Prueba SMTP · sCenter",

@@ -5,6 +5,7 @@
 //   • account      → senha + sair de todos os dispositivos
 //   • preferences  → atividade recente + notif browser + alertas CVE
 //   • alerts       → AlertRulesScreen (workspace-level)
+//   • ai           → chaves de IA do workspace (AiKeysScreen)
 //   • api          → API keys
 //
 // Extraído de pages/Dashboard.tsx no slice #15 com TODOS os cards e seus
@@ -24,10 +25,9 @@ import { useAuth } from '@/lib/AuthContext';
 import { api } from '@/lib/api';
 import { AlertRulesScreen } from '@/features/settings/AlertRulesScreen';
 import { CveAutoApplyScreen } from '@/features/settings/CveAutoApplyScreen';
-import { useEntitlements } from '@/lib/EntitlementsContext';
-import { FeatureLocked } from '@/components/FeatureGate';
+import { AiKeysScreen } from '@/features/settings/AiKeysScreen';
 
-type SettingsTab = 'general' | 'account' | 'preferences' | 'alerts' | 'autoupdate' | 'api';
+type SettingsTab = 'general' | 'account' | 'preferences' | 'alerts' | 'autoupdate' | 'ai' | 'api';
 
 export function SettingsScreen({
   prefs,
@@ -39,14 +39,13 @@ export function SettingsScreen({
   resetPrefs: () => void;
 }) {
   const { t } = useTranslation('settings');
-  const { has } = useEntitlements();
   // Tab persistida no hash (#general, #account, ...) pra recarregar
   // mantendo o contexto e pra deep-link funcionar (ex.: link "ver chaves"
   // num email → /settings#api).
   const [tab, setTab] = useState<SettingsTab>(() => {
     if (typeof location === 'undefined') return 'general';
     const h = location.hash.replace(/^#/, '');
-    return (['general', 'account', 'preferences', 'alerts', 'autoupdate', 'api'] as SettingsTab[]).includes(h as SettingsTab)
+    return (['general', 'account', 'preferences', 'alerts', 'autoupdate', 'ai', 'api'] as SettingsTab[]).includes(h as SettingsTab)
       ? (h as SettingsTab)
       : 'general';
   });
@@ -64,6 +63,7 @@ export function SettingsScreen({
     { id: 'preferences', label: t('tabs.preferences') },
     { id: 'alerts', label: t('tabs.alerts') },
     { id: 'autoupdate', label: t('tabs.autoupdate') },
+    { id: 'ai', label: t('tabs.ai') },
     { id: 'api', label: t('tabs.api') },
   ];
 
@@ -138,12 +138,9 @@ export function SettingsScreen({
 
       {tab === 'alerts' && <AlertRulesScreen />}
 
-      {tab === 'autoupdate' &&
-        (has('security.read') ? (
-          <CveAutoApplyScreen embedded />
-        ) : (
-          <FeatureLocked feature="autoupdate" className="" />
-        ))}
+      {tab === 'autoupdate' && <CveAutoApplyScreen embedded />}
+
+      {tab === 'ai' && <AiKeysScreen />}
 
       {tab === 'api' && (
         <div className="space-y-4">

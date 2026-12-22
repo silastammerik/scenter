@@ -32,10 +32,15 @@
  * a parte que fala com a rede e o banco (`syncMsrc`, `matchWindowsServer`).
  */
 
-import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { applyHits, MSRC_SOURCE_KEY } from '@/lib/vuln/findingStore';
+import type { VulnHit } from '@/lib/vuln/types';
 
-export const MSRC_SOURCE = 'msrc';
+/**
+ * Valor de `DistroAdvisory.source` / `CveIngestLog.source` e também a
+ * chave gravada em `SecurityFinding.sources` pelos achados de Windows.
+ */
+export const MSRC_SOURCE = MSRC_SOURCE_KEY;
 /** Nome fixo do "pacote" nos achados de Windows (a correção é o próprio SO). */
 export const WINDOWS_PACKAGE_NAME = 'windows';
 
@@ -483,7 +488,8 @@ export interface WindowsMatchOutcome {
 /**
  * Reconcilia os achados de um servidor Windows com o catálogo MSRC.
  * Idempotente; escreve só o que mudou (um servidor atrasado pode ter
- * centenas de CVEs abertos e o heartbeat chega toda hora).
+ * centenas de CVEs abertos e o heartbeat chega toda hora). Os achados
+ * entram com `sources = ["msrc"]`.
  */
 export async function matchWindowsServer(server: {
   id: number;
@@ -538,111 +544,87 @@ export async function matchWindowsServer(server: {
     }
   });
   const candidates = evaluateWindowsBuild(releaseKey, build, advisories);
-
-  const cves = candidates.length
-    ? await prisma.cve.findMany({
-        where: { cveId: { in: candidates.map((c) => c.cveId) } },
-        select: { cveId: true, severity: true, cvss3Score: true, inCisaKev: true },
-      })
-    : [];
-  const cveById = new Map(cves.map((c) => [c.cveId, c]));
-
-  const existing = await prisma.securityFinding.findMany({
-    where: { serverId: server.id, packageName: WINDOWS_PACKAGE_NAME },
-    select: {
-      id: true,
-      cveId: true,
-      status: true,
-      severity: true,
-      cvss3Score: true,
-      inCisaKev: true,
-      installedVersion: true,
-      fixedVersion: true,
-      advisoryId: true,
-    },
-  });
-  const existingByCve = new Map(existing.map((f) => [f.cveId, f]));
   const now = new Date();
-  const outcome: WindowsMatchOutcome = {
+
+  // Quem grava é o `applyHits`, com a fonte "msrc": ele só mexe na parte
+  // desta fonte, então não resolve nem reabre o que outra fonte sustenta
+  // (e vice-versa). Achado ignorado pelo usuário mantém o status.
+  const hits: VulnHit[] = candidates.map((c) => ({
+    cveId: c.cveId,
+    packageName: WINDOWS_PACKAGE_NAME,
+    installedVersion: build,
+    fixedVersion: c.fixedVersion,
+    severity: c.advisorySeverity,
+    cvss3Score: null,
+    advisorySource: MSRC_SOURCE,
+    advisoryId: c.kb,
+  }));
+  const applied = await applyHits(server.id, MSRC_SOURCE, hits, now);
+  await refreshWindowsSeverities(server.id, candidates);
+
+  return {
     ...empty,
     build,
     releaseKey,
     advisoriesScanned: advisories.length,
+    opened: applied.opened,
+    updated: applied.updated,
+    resolved: applied.resolved,
   };
+}
 
-  const creates: Prisma.SecurityFindingCreateManyInput[] = [];
-  const unchangedIds: number[] = [];
-  const seen = new Set<string>();
-  for (const c of candidates) {
-    seen.add(c.cveId);
-    const cve = cveById.get(c.cveId);
-    const inKev = cve?.inCisaKev ?? false;
-    const severity = inKev ? 'critical' : (cve?.severity ?? c.advisorySeverity ?? 'unknown');
-    const fields = {
-      severity,
-      cvss3Score: cve?.cvss3Score ?? null,
-      inCisaKev: inKev,
-      installedVersion: build,
-      fixedVersion: c.fixedVersion,
-      advisorySource: MSRC_SOURCE,
-      advisoryId: c.kb,
-    };
-    const prev = existingByCve.get(c.cveId);
-    if (!prev) {
-      creates.push({
-        workspaceId: server.workspaceId,
-        serverId: server.id,
-        cveId: c.cveId,
-        packageName: WINDOWS_PACKAGE_NAME,
-        status: 'open',
-        lastSeenAt: now,
-        ...fields,
-      });
+/**
+ * O MSRC publica o CVE antes de o NVD dar nota e de a CISA marcar como
+ * explorado, e o build do servidor não muda até ele ser atualizado. Sem
+ * esta passada, a severidade do achado ficaria parada na do dia em que
+ * ele abriu. Escreve só o que mudou.
+ */
+async function refreshWindowsSeverities(
+  serverId: number,
+  candidates: ReadonlyArray<WindowsFindingCandidate>,
+): Promise<void> {
+  if (candidates.length === 0) return;
+  const cveIds = candidates.map((c) => c.cveId);
+  const cves = new Map<
+    string,
+    { severity: string | null; cvss3Score: number | null; inCisaKev: boolean }
+  >();
+  for (let i = 0; i < cveIds.length; i += 5000) {
+    const rows = await prisma.cve.findMany({
+      where: { cveId: { in: cveIds.slice(i, i + 5000) } },
+      select: { cveId: true, severity: true, cvss3Score: true, inCisaKev: true },
+    });
+    for (const r of rows) cves.set(r.cveId, r);
+  }
+  if (cves.size === 0) return;
+  const advisorySeverity = new Map(candidates.map((c) => [c.cveId, c.advisorySeverity]));
+  const findings = await prisma.securityFinding.findMany({
+    where: {
+      serverId,
+      packageName: WINDOWS_PACKAGE_NAME,
+      status: { not: 'resolved' },
+      sources: { has: MSRC_SOURCE },
+    },
+    select: { id: true, cveId: true, severity: true, cvss3Score: true, inCisaKev: true },
+  });
+  for (const f of findings) {
+    const cve = cves.get(f.cveId);
+    if (!cve || !advisorySeverity.has(f.cveId)) continue;
+    const severity = cve.inCisaKev
+      ? 'critical'
+      : (cve.severity ?? advisorySeverity.get(f.cveId) ?? 'unknown');
+    // Sem nota no catálogo, fica a que o achado já tem.
+    const cvss3Score = cve.cvss3Score ?? f.cvss3Score;
+    if (
+      f.severity === severity &&
+      f.cvss3Score === cvss3Score &&
+      f.inCisaKev === cve.inCisaKev
+    ) {
       continue;
     }
-    // Achado que o usuário marcou (ignorado etc.) mantém o status.
-    const reopen = prev.status === 'resolved';
-    const changed =
-      reopen ||
-      prev.severity !== fields.severity ||
-      prev.cvss3Score !== fields.cvss3Score ||
-      prev.inCisaKev !== fields.inCisaKev ||
-      prev.installedVersion !== fields.installedVersion ||
-      prev.fixedVersion !== fields.fixedVersion ||
-      prev.advisoryId !== fields.advisoryId;
-    if (changed) {
-      await prisma.securityFinding.update({
-        where: { id: prev.id },
-        data: {
-          ...fields,
-          lastSeenAt: now,
-          ...(reopen ? { status: 'open', resolvedAt: null } : {}),
-        },
-      });
-      if (reopen) outcome.opened++;
-      else outcome.updated++;
-    } else {
-      unchangedIds.push(prev.id);
-      outcome.updated++;
-    }
-  }
-  if (creates.length > 0) {
-    await prisma.securityFinding.createMany({ data: creates, skipDuplicates: true });
-    outcome.opened += creates.length;
-  }
-  if (unchangedIds.length > 0) {
-    await prisma.securityFinding.updateMany({
-      where: { id: { in: unchangedIds } },
-      data: { lastSeenAt: now },
+    await prisma.securityFinding.update({
+      where: { id: f.id },
+      data: { severity, cvss3Score, inCisaKev: cve.inCisaKev },
     });
   }
-  const toResolve = existing.filter((f) => f.status === 'open' && !seen.has(f.cveId));
-  if (toResolve.length > 0) {
-    await prisma.securityFinding.updateMany({
-      where: { id: { in: toResolve.map((f) => f.id) } },
-      data: { status: 'resolved', resolvedAt: now },
-    });
-    outcome.resolved = toResolve.length;
-  }
-  return outcome;
 }

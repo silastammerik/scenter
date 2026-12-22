@@ -303,7 +303,7 @@ export interface ServerDTO {
 
 // ── Administration: AI settings ───────────────────────────────────
 
-export type AIProvider = 'ollama' | 'openai' | 'anthropic' | 'vllm' | 'gemini';
+export type AIProvider = 'ollama' | 'openai' | 'anthropic' | 'vllm' | 'gemini' | 'xai';
 
 export interface AIListModelsInput {
   provider?: AIProvider;
@@ -357,6 +357,76 @@ export interface AITestResult {
   latencyMs: number;
   reply: string | null;
   error: string | null;
+}
+
+// ── Workspace: chaves de IA do próprio cliente ─────────────────────
+
+/** Provedores de nuvem que um workspace pode conectar com a própria chave. */
+export const WORKSPACE_AI_PROVIDERS = ['anthropic', 'openai', 'gemini', 'xai'] as const;
+export type WorkspaceAiProvider = (typeof WORKSPACE_AI_PROVIDERS)[number];
+
+/**
+ * Estado de um provedor no workspace. A chave é só de escrita: nenhum campo
+ * daqui carrega a chave, nem parte dela.
+ */
+export interface WorkspaceAiKeyDTO {
+  provider: WorkspaceAiProvider;
+  hasKey: boolean;
+  /** Modelo escolhido; `null` = usa o padrão do provedor (`defaultModel`). */
+  model: string | null;
+  defaultModel: string;
+  active: boolean;
+  /** Provedor usado quando uma função pede o provedor "padrão" do workspace. */
+  isDefault: boolean;
+  lastTestedAt: string | null;
+  lastTestOk: boolean | null;
+  updatedAt: string | null;
+}
+
+export interface WorkspaceAiKeysResponse {
+  providers: WorkspaceAiKeyDTO[];
+  /** O usuário logado pode salvar, testar e remover chaves. */
+  canManage: boolean;
+  /** `false` = o servidor está sem a chave mestra de criptografia. */
+  encryptionReady: boolean;
+}
+
+export interface WorkspaceAiKeySaveInput {
+  apiKey: string;
+  model?: string | null;
+}
+
+export interface WorkspaceAiKeyUpdateInput {
+  model?: string | null;
+  active?: boolean;
+  isDefault?: boolean;
+}
+
+/** Motivo da falha num teste, já classificado (o texto do provedor não sai). */
+export type WorkspaceAiTestErrorCode =
+  | 'invalid_key'
+  | 'rate_limited'
+  | 'provider_unavailable'
+  | 'timeout'
+  | 'network'
+  | 'unknown';
+
+export interface WorkspaceAiKeyTestResult {
+  ok: boolean;
+  provider: WorkspaceAiProvider;
+  latencyMs: number;
+  /** Quantos modelos a chave enxerga (0 quando falhou). */
+  modelCount: number;
+  errorCode: WorkspaceAiTestErrorCode | null;
+  /** Mensagem traduzida do `errorCode`. */
+  error: string | null;
+  key: WorkspaceAiKeyDTO;
+}
+
+export interface WorkspaceAiModelsResult {
+  provider: WorkspaceAiProvider;
+  models: string[];
+  defaultModel: string;
 }
 
 export interface AIChatMessage {
@@ -1489,51 +1559,7 @@ export interface AgentTaskCompletion {
 }
 
 
-// ─── Entitlements / Plans ────────────────────────────────────────────
-//
-// Espelha o struct `Entitlements` da lib backend. O frontend usa via
-// hook `useEntitlements()` pra decidir o que renderizar/desabilitar.
-
-export interface EntitlementsDTO {
-  workspaceId: number;
-  plan: {
-    code: string;        // "free" | "pro" | "founder"
-    name: string;
-    maxServers: number | null;
-    monthlyPriceCents: number;
-  };
-  status: 'trialing' | 'active' | 'past_due' | 'canceled' | 'none';
-  trialEndsAt: string | null;
-  lifetime: boolean;
-  /** Códigos de feature do plano atual. Wildcard `*` = tudo. */
-  features: string[];
-  /** Map server.publicId → feature codes vindos de addons ativos nele. */
-  addonsByServer: Record<string, string[]>;
-  /** Codes dos addons ativos no workspace (cpanel/plesk). */
-  activeAddonCodes: string[];
-}
-
-export interface PlanDTO {
-  code: string;
-  name: string;
-  maxServers: number | null;
-  features: string[];
-  /** Preço mensal em BRL (centavos) — cobrado via AbacatePay. */
-  monthlyPriceCents: number;
-  /** Preço mensal em USD (centavos) — cobrado via Stripe; null se não configurado. */
-  usdPriceCents: number | null;
-  publiclyListed: boolean;
-}
-
-export interface AddonDTO {
-  code: string;
-  name: string;
-  scope: 'per_server' | 'workspace';
-  features: string[];
-  monthlyPriceCents: number;
-}
-
-// ─── Signup ──────────────────────────────────────────────────────────
+// ─── Signup verification ─────────────────────────────────────────────
 
 export interface SignupInput {
   name: string;
@@ -1541,45 +1567,6 @@ export interface SignupInput {
   email: string;
   password: string;
 }
-
-// ─── Billing API ─────────────────────────────────────────────────────
-
-export interface SubscriptionDTO {
-  status: 'trialing' | 'active' | 'past_due' | 'canceled' | 'none';
-  trialEndsAt: string | null;
-  currentPeriodEnd: string | null;
-  lifetime: boolean;
-  cancelAtPeriodEnd: boolean;
-  canceledAt: string | null;
-}
-
-export interface BillingMeResponse {
-  subscription: SubscriptionDTO | null;
-  entitlements: EntitlementsDTO;
-  usage: {
-    servers: number;
-    maxServers: number | null;
-  };
-  /**
-   * Oferta de trial Pro pós-signup. `available=true` → mostrar botão
-   * "Iniciar trial Pro de N dias" (workspace no Free, nunca usou trial,
-   * e admin habilitou). `days` = duração configurada.
-   */
-  trial: {
-    available: boolean;
-    days: number;
-  };
-  /** Moeda de cobrança resolvida (país via IP + override + gateway ativo). */
-  currency: 'BRL' | 'USD';
-}
-
-export interface StartTrialResponse {
-  ok: true;
-  status: 'trialing';
-  trialEndsAt: string;
-}
-
-// ─── Signup verification ─────────────────────────────────────────────
 
 export interface SignupStartResponse {
   ok: true;
@@ -1636,8 +1623,24 @@ export interface EmailLogsQuery {
 
 // ─── CVE settings + sync status (admin) ──────────────────────────────
 
+/** Fontes de vulnerabilidade que o admin liga/desliga. */
+export type VulnSourceKey = 'nvd' | 'cisa-kev' | 'cve-now' | 'osv' | 'ghsa' | 'distro' | 'msrc';
+
 export interface CveSettingsDTO {
+  /** Chave do NVD configurada. Segredos nunca voltam pela API — só o `has*`. */
   hasApiKey: boolean;
+  hasGithubToken: boolean;
+  hasCveNowApiKey: boolean;
+  nvdEnabled: boolean;
+  kevEnabled: boolean;
+  cveNowEnabled: boolean;
+  osvEnabled: boolean;
+  ghsaEnabled: boolean;
+  distroEnabled: boolean;
+  /** MSRC: catálogo da Microsoft que sustenta os achados de Windows. */
+  msrcEnabled: boolean;
+  /** OSV: também abrir achado sem correção disponível na distro. */
+  osvIncludeUnfixed: boolean;
   syncEnabled: boolean;
   syncIntervalMin: number;
   initialBackfillDays: number;
@@ -1649,9 +1652,35 @@ export interface CveSettingsDTO {
 export interface CveSettingsUpdateInput {
   /** Vazio = limpar. Omitido = não alterar. */
   nvdApiKey?: string | null;
+  /** Vazio = limpar. Omitido = não alterar. */
+  githubToken?: string | null;
+  /** Vazio = limpar. Omitido = não alterar. */
+  cveNowApiKey?: string | null;
+  nvdEnabled?: boolean;
+  kevEnabled?: boolean;
+  cveNowEnabled?: boolean;
+  osvEnabled?: boolean;
+  ghsaEnabled?: boolean;
+  distroEnabled?: boolean;
+  msrcEnabled?: boolean;
+  osvIncludeUnfixed?: boolean;
   syncEnabled?: boolean;
   syncIntervalMin?: number;
   initialBackfillDays?: number;
+}
+
+/** Estado de uma fonte na tela de admin. */
+export interface VulnSourceStatusDTO {
+  key: VulnSourceKey;
+  enabled: boolean;
+  /** Intervalo efetivo entre sincronizações, em minutos. */
+  intervalMin: number;
+  /** Início da última execução (com ou sem erro). */
+  lastRunAt: string | null;
+  /** Última execução que terminou bem. */
+  lastOkAt: string | null;
+  /** Erro da última execução; null quando ela terminou bem. */
+  lastError: string | null;
 }
 
 export interface CveTestResult {
@@ -1662,17 +1691,12 @@ export interface CveTestResult {
   error?: string;
 }
 
-// ─── Admin: Users + Plans (Fase 5a) ──────────────────────────────────
+// ─── Admin: Users ────────────────────────────────────────────────────
 //
-// Telas Administração → Usuários e Administração → Planos. Ambas
-// admin-only (requireRole('admin')). A página de planos NÃO faz cobrança
-// — só edita o catálogo (preço, features, limite). A integração com
-// gateway é uma fase à parte.
+// Tela Administração → Usuários, admin-only (requireRole('admin')).
 
 /**
  * Linha da listagem global de usuários (admin vê de TODOS os workspaces).
- * `subscriptionStatus` é o status da assinatura do workspace, útil pra
- * filtrar "quem tá em trial expirado", "quem cancelou", etc.
  */
 export interface AdminUserDTO {
   id: number;
@@ -1688,17 +1712,8 @@ export interface AdminUserDTO {
     publicId: string;
     name: string;
     slug: string;
-    planCode: string;
-    serverLimit: number | null;
     deletedAt: string | null;
   };
-  subscription: {
-    planCode: string;
-    status: 'trialing' | 'active' | 'past_due' | 'canceled' | 'none';
-    trialEndsAt: string | null;
-    currentPeriodEnd: string | null;
-    lifetime: boolean;
-  } | null;
   /** Contagem de servidores no workspace — sinal de uso. */
   serverCount: number;
   locale: Locale | null;
@@ -1708,8 +1723,6 @@ export interface AdminUsersQuery {
   /** Busca em email/name/workspace name (icontains). */
   q?: string;
   role?: UserRole;
-  /** Filtra por status da subscription. */
-  subscriptionStatus?: 'trialing' | 'active' | 'past_due' | 'canceled' | 'none';
   /** Filtra por workspace.deletedAt: true = só ativos, false = só deletados. */
   activeOnly?: boolean;
   limit?: number;
@@ -1726,300 +1739,23 @@ export interface AdminUserUpdateInput {
   role?: UserRole;
 }
 
-/**
- * Catálogo de features (server-side). O admin usa essa lista pra montar
- * o checklist de features de cada plano sem chutar códigos. `wildcard`
- * é o `*` do founder — desbloqueia tudo, não pode coexistir com codes
- * específicos.
- */
-export interface FeatureCatalogEntry {
-  code: string;
-  /** Domínio agrupador na UI (monitoring/agent/alerts/security/cpanel/...). */
-  category: string;
-  /** Curtinho — vai virar tooltip/legend. */
-  description: string;
-  /** Vem de addon? então o plano não pode incluir direto — só per-server. */
-  fromAddon: boolean;
-}
-
-export interface AdminPlanDTO {
-  id: number;
-  code: string;
-  name: string;
-  maxServers: number | null;
-  features: string[];
-  /** Preço mensal em BRL (centavos) — AbacatePay. */
-  monthlyPriceCents: number;
-  /** Preço mensal em USD (centavos) — Stripe; null se não configurado. */
-  usdPriceCents: number | null;
-  publiclyListed: boolean;
-  active: boolean;
-  createdAt: string;
-  updatedAt: string;
-  /** Quantas subscriptions ativas usam esse plano. */
-  subscriberCount: number;
-  /**
-   * Plano "core" — não pode ser deletado/inativado (free/pro/founder).
-   * O backend marca via lookup de `code`.
-   */
-  isCore: boolean;
-}
-
-export interface AdminPlansResponse {
-  plans: AdminPlanDTO[];
-  features: FeatureCatalogEntry[];
-}
-
-export interface AdminPlanCreateInput {
-  code: string;
-  name: string;
-  maxServers: number | null;
-  features: string[];
-  monthlyPriceCents: number;
-  /** Preço USD (centavos) — cria PlanPrice USD pro Stripe. 0/omitido = sem USD. */
-  usdPriceCents?: number;
-  publiclyListed?: boolean;
-  active?: boolean;
-}
-
-export interface AdminPlanUpdateInput {
-  name?: string;
-  maxServers?: number | null;
-  features?: string[];
-  monthlyPriceCents?: number;
-  /** Preço USD (centavos). 0 = remove o preço USD. */
-  usdPriceCents?: number;
-  publiclyListed?: boolean;
-  active?: boolean;
-  abacateProductId?: string | null;
-}
-
-// ─── Admin: cancelar assinatura ──────────────────────────────────────
-export interface AdminCancelPlanInput {
-  /** immediate = volta pro Free agora; period_end = até o fim do período pago. */
-  mode: 'immediate' | 'period_end';
-}
-
-export interface AdminCancelPlanResponse {
-  ok: true;
-  mode: 'immediate' | 'period_end';
-  /** Quantas faturas em aberto foram anuladas. */
-  voidedInvoices: number;
-  /** ISO do fim do período (só no modo period_end); null no immediate. */
-  effectiveUntil: string | null;
-}
-
-// ─── Billing settings (admin) ────────────────────────────────────────
-export type BillingProvider = 'abacatepay' | 'stripe';
-
-/**
- * Configuração de UM gateway de pagamento. `apiKey`/`publishableKey`/
- * `webhookSecret` chegam mascarados pra UI (`***`); o backend rejeita PUT
- * que tente sobrescrever com `***`.
- */
-export interface BillingSettingsDTO {
-  provider: BillingProvider;
-  apiKey: string | null; // mascarado quando vem do GET
-  apiKeySet: boolean;
-  /** Stripe: chave publicável (pk_...). null/ausente no AbacatePay. */
-  publishableKey: string | null;
-  publishableKeySet: boolean;
-  webhookSecret: string | null; // mascarado quando vem do GET
-  webhookSecretSet: boolean;
-  webhookId: string | null;
-  environment: 'dev' | 'live';
-  active: boolean;
-  webhookEndpointUrl: string; // URL pública pra registrar no dashboard do gateway
-  updatedAt: string | null;
-  updatedBy: string | null;
-}
-
-/**
- * Resposta de `GET /api/admin/billing-settings` — todos os gateways +
- * configs globais de trial.
- */
-export interface BillingSettingsResponse {
-  gateways: BillingSettingsDTO[];
-  trialEnabled: boolean; // oferta de trial Pro pós-signup ligada/desligada
-  trialDays: number; // duração do trial em dias
-}
-
-export interface BillingSettingsUpdateInput {
-  provider: BillingProvider;
-  apiKey?: string | null;
-  publishableKey?: string | null;
-  webhookSecret?: string | null;
-  webhookId?: string | null;
-  environment?: 'dev' | 'live';
-  active?: boolean;
-}
-
-/** PUT `/api/admin/billing-settings/trial` — configs globais de trial. */
-export interface BillingTrialUpdateInput {
-  trialEnabled?: boolean;
-  trialDays?: number;
-}
-
-// ─── Billing checkout (workspace user) ───────────────────────────────
-/**
- * Resposta de `POST /api/billing/checkout/subscription` — frontend
- * abre `url` em nova aba (ou redireciona) pra o usuário concluir o
- * pagamento no checkout hospedado do AbacatePay.
- */
-export interface CheckoutSubscriptionResponse {
-  url: string;
-  subscriptionId: string;
-}
-
-export interface CheckoutSubscriptionInput {
-  /** Código do plano local (ex.: "pro"). */
-  planCode: string;
-  /** Métodos aceitos. Default: ["CARD"]. */
-  methods?: ('PIX' | 'CARD')[];
-  /** URL absoluta pra onde redirecionar após sucesso. */
-  returnUrl?: string;
-  /** Moeda do checkout. BRL → AbacatePay; USD → Stripe. Default BRL. */
-  currency?: 'BRL' | 'USD';
-}
-
-// ─── Billing events log (admin) ──────────────────────────────────────
-/**
- * Row da listagem unificada em `/api/admin/billing-events`. `kind`
- * discrimina webhook recebido vs chamada saindo pro gateway.
- */
-export type BillingEventRow =
-  | {
-      kind: 'webhook';
-      id: number;
-      publicId: string;
-      when: string;
-      eventId: string;
-      eventType: string;
-      ok: boolean;
-      summary: string;
-    }
-  | {
-      kind: 'outgoing';
-      id: number;
-      publicId: string;
-      when: string;
-      method: string;
-      path: string;
-      status: number;
-      durationMs: number;
-      ok: boolean;
-      summary: string;
-      workspaceId: number | null;
-    };
-
-export interface BillingEventsResponse {
-  rows: BillingEventRow[];
-  total: number;
-}
-
-/** Resposta de `/api/admin/billing-events/:publicId` — detalhes. */
-export type BillingEventDetail =
-  | {
-      kind: 'webhook';
-      eventId: string;
-      eventType: string;
-      receivedAt: string;
-      processedAt: string | null;
-      error: string | null;
-      payload: unknown;
-    }
-  | {
-      kind: 'outgoing';
-      method: string;
-      path: string;
-      status: number;
-      durationMs: number;
-      error: string | null;
-      workspaceId: number | null;
-      createdAt: string;
-      requestBody: unknown;
-      responseBody: unknown;
-    };
-
-// ── Invoices / Faturas ──────────────────────────────────────────────
-export type InvoiceStatus = 'draft' | 'open' | 'paid' | 'void' | 'uncollectible';
-
-/** Fatura no histórico do usuário (ou no admin, com workspace/usuário). */
-export interface InvoiceDTO {
-  publicId: string;
-  /** Número humano de 8 dígitos (fallback p/ publicId em faturas antigas sem número). */
-  number: string;
-  status: InvoiceStatus;
-  amountCents: number;
-  currency: string;
-  description: string | null;
-  periodStart: string;
-  periodEnd: string;
-  dueDate: string | null;
-  paidAt: string | null;
-  createdAt: string;
-  planName: string | null;
-  /** Só presente nas respostas admin. */
-  workspaceName?: string | null;
-  workspaceId?: number;
-  userEmail?: string | null;
-}
-
-export interface InvoiceListResponse {
-  invoices: InvoiceDTO[];
-  total: number;
-}
-
-/** Filtro/paginação da listagem admin de faturas. */
-export interface AdminInvoicesQuery {
-  status?: InvoiceStatus;
-  workspaceId?: number;
-  limit?: number;
-  offset?: number;
-}
-
-/** Dashboard financeiro do admin (`/api/admin/billing/dashboard`). */
 /** Estatísticas globais do sistema (admin overview). Tudo agregado, read-only. */
 export interface AdminStatsDTO {
   users: { total: number; admins: number; new7d: number };
   workspaces: { total: number };
   servers: { total: number; online: number; offline: number; new7d: number };
-  /** Distribuição por plano (workspaces + servidores). */
-  byPlan: { code: string; name: string; workspaces: number; servers: number }[];
   /** Clientes (dono do workspace) ordenados por nº de servidores (top N). */
-  topCustomers: { name: string; email: string; plan: string; servers: number }[];
+  topCustomers: { name: string; email: string; servers: number }[];
   security: { cveOpen: number; cveCritical: number; cveKev: number };
   alerts: { open: number; critical: number };
   collection: { heartbeat24h: number; lastCollectedAt: string | null };
   activity: { last24h: number };
-  subscriptions: { active: number; trialing: number };
   /** Momento da consulta (ISO). */
   generatedAt: string;
 }
 
-export interface AdminFinanceDashboard {
-  /** Receita recorrente mensal estimada (soma dos planos das subs ativas). */
-  mrrCents: number;
-  /** Soma de todas as faturas pagas (lifetime). */
-  totalRevenueCents: number;
-  /** Receita de faturas pagas no mês corrente. */
-  monthRevenueCents: number;
-  subscriptions: {
-    active: number;
-    trialing: number;
-    pastDue: number;
-    canceled: number;
-  };
-  /** Contagem de workspaces por código de plano (ativos). */
-  planBreakdown: { code: string; name: string; count: number; mrrCents: number }[];
-  /** Série de receita paga por mês (YYYY-MM), últimos 12 meses. */
-  revenueByMonth: { month: string; cents: number }[];
-  /** Faturas pagas mais recentes. */
-  recentInvoices: InvoiceDTO[];
-}
-
 export interface CveIngestLogDTO {
-  source: 'nvd' | 'cisa-kev' | 'cve-now' | string;
+  source: 'nvd' | 'cisa-kev' | 'cve-now' | 'ghsa' | 'osv' | 'ubuntu' | 'rhel' | 'debian' | string;
   startedAt: string;
   finishedAt: string | null;
   ok: boolean;
@@ -2066,6 +1802,8 @@ export interface SecurityFindingDTO {
   fixedVersion: string | null;
   advisorySource: string | null;
   advisoryId: string | null;
+  /** Fontes que confirmam o achado: "distro" (advisory da distro) e/ou "osv". */
+  sources: string[];
   status: 'open' | 'resolved' | 'ignored' | string;
   firstSeenAt: string;
   lastSeenAt: string;
@@ -2088,7 +1826,7 @@ export interface SecurityFindingsSummary {
 
 export type TicketStatus = 'open' | 'pending' | 'answered' | 'resolved' | 'closed';
 export type TicketPriority = 'low' | 'normal' | 'high' | 'urgent';
-export type TicketCategory = 'technical' | 'billing' | 'question' | 'other';
+export type TicketCategory = 'technical' | 'question' | 'other';
 
 export interface TicketAttachmentDTO {
   /** publicId do anexo — usado pra montar a URL de download. */

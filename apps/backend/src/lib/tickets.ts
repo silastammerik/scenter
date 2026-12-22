@@ -17,7 +17,7 @@ import type {
 
 /**
  * Gera um número humano de 8 dígitos único pro ticket (10000000–99999999).
- * `randomInt` é CSPRNG. Retry em colisão (mesmo esquema das faturas).
+ * `randomInt` é CSPRNG. Retry em colisão.
  */
 export async function generateTicketNumber(): Promise<string> {
   for (let i = 0; i < 10; i++) {
@@ -102,7 +102,8 @@ export function toTicketDTO(
     id: t.publicId,
     number: t.number,
     subject: t.subject,
-    category: t.category as TicketCategory,
+    // 'billing' é categoria legada (removida): tickets antigos caem em 'other'.
+    category: (t.category === 'billing' ? 'other' : t.category) as TicketCategory,
     priority: t.priority as TicketPriority,
     status: t.status as TicketStatus,
     serverId: t.server?.publicId ?? null,

@@ -63,8 +63,6 @@
     "monitoring": "Monitoramento",
     "alerts": "Alertas",
     "settings": "Configurações",
-    "billing": "Plano e cobrança",
-    "invoices": "Faturas",
     "help": "Ajuda",
     "roadmap": "Roadmap",
     "tickets": "Meus chamados",
@@ -80,9 +78,6 @@
     "admin_cve": "CVE Feeds",
     "admin_system": "Sistema",
     "admin_users": "Usuários",
-    "admin_plans": "Planos",
-    "admin_billing": "Gateway de pagamento",
-    "admin_finance": "Financeiro",
     "changelog": "Changelog",
     "admin_overview": "Visão geral",
     "admin_google_oauth": "Login Google"
@@ -91,12 +86,7 @@
     "home_aria": "Início",
     "close_mobile_aria": "Fechar menu",
     "collapse": "Recolher",
-    "expand": "Expandir",
-    "locked_tooltip": "Disponível em planos pagos · clique pra ver opções",
-    "locked_short": "Disponível em planos pagos",
-    "plan_label": "Plano {{plan}}",
-    "plan_usage": "{{used}}/{{quota}} servidores",
-    "plan_usage_unlimited": "{{used}} servidores · ilimitado"
+    "expand": "Expandir"
   },
   "footer": {
     "version": "v{{version}}",

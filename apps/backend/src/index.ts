@@ -8,9 +8,7 @@ import serversRouter from '@/routes/servers';
 import agentRouter from '@/routes/agent';
 import agentAssetsRouter from '@/routes/agent-assets';
 import authRouter, { bootstrapAdmin } from '@/routes/auth';
-import { ensureBillingCatalog } from '@/scripts/seedPlans';
 import { startCveSyncLoop } from '@/jobs/cveSync';
-import { startExpireTrialsLoop } from '@/jobs/expireTrials';
 import { startPurgeSignupVerificationsLoop } from '@/jobs/purgeSignupVerifications';
 import adminRouter from '@/routes/admin';
 import eventsRouter from '@/routes/events';
@@ -22,8 +20,6 @@ import activitiesRouter from '@/routes/activities';
 import monitoringRouter from '@/routes/monitoring';
 import backupsRouter from '@/routes/backups';
 import findingsRouter from '@/routes/findings';
-import billingRouter from '@/routes/billing';
-import billingWebhookRouter from '@/routes/billing-webhook';
 import ticketsRouter from '@/routes/tickets';
 import adminTicketsRouter from '@/routes/adminTickets';
 import roadmapRouter from '@/routes/roadmap';
@@ -37,6 +33,9 @@ import { landingSsrRouter } from '@/routes/landingSsr';
 import { searchRouter } from '@/routes/search';
 import { cveAutoApplyRouter } from '@/routes/cveAutoApply';
 import { changelogRouter } from '@/routes/changelog';
+import { prisma } from '@/lib/prisma';
+import { createWorkspaceAiRouter } from '@/routes/workspaceAi';
+import { workspaceAi } from '@/lib/workspaceAiStore';
 import {
   collectionQueue,
   proxyProbeQueue,
@@ -104,16 +103,6 @@ app.use((req, res, next) => {
 });
 
 app.set('trust proxy', 1);
-
-// Webhook do AbacatePay tem que ler o body raw antes de qualquer
-// JSON-middleware (precisamos da string exata pra computar HMAC).
-// Por isso a rota é montada ANTES do `express.json()` global, com
-// um body parser local em modo `raw`.
-app.use(
-  '/api/billing/webhook',
-  express.raw({ type: 'application/json', limit: '1mb' }),
-  billingWebhookRouter,
-);
 
 // Heartbeats do agent podem ser grandes (whmRaw com 100+ contas + lista de
 // pacotes pode passar de 1MB). Default do body-parser é 100KB — aumentamos
@@ -187,9 +176,6 @@ app.use('/api/findings', findingsRouter);
 app.use('/api/activities', activitiesRouter);
 app.use('/api/monitoring', requireAuth, monitoringRouter);
 app.use('/api/backups', requireAuth, backupsRouter);
-// /plans e /addons são públicos (página de pricing sem login); /me é
-// gated dentro do router. Sem requireAuth aqui.
-app.use('/api/billing', billingRouter);
 // Tickets de suporte (usuário) — todos os endpoints exigem login.
 app.use('/api/tickets', requireAuth, ticketsRouter);
 // Roadmap público — board global votável. Todos os endpoints exigem login;
@@ -207,6 +193,23 @@ app.use('/api/v1', v1Router);
 // workspace + permite criar/revogar.
 app.use('/api/account/api-keys', requireAuth, apiKeysRouter);
 
+// Chaves de IA do próprio workspace (cada cliente usa a sua). Escrita só
+// pra quem gerencia o workspace — checado dentro do router.
+app.use(
+  '/api/workspace/ai-keys',
+  requireAuth,
+  createWorkspaceAiRouter({
+    service: workspaceAi,
+    getUserRole: async (userId, wid) => {
+      const user = await prisma.user.findFirst({
+        where: { id: userId, workspaceId: wid },
+        select: { role: true },
+      });
+      return user?.role ?? null;
+    },
+  }),
+);
+
 
 // Bull Board — operational view of the queue. Atrás de login admin
 // (obrigatório: o pacote tem CSRF conhecido — CVE-2025-24897 — que
@@ -223,15 +226,6 @@ app.use(errorHandler);
 
 app.listen(PORT, async () => {
   console.log(`✓ sCenter backend listening on http://localhost:${PORT}`);
-  // Garante que o catálogo de planos/addons existe + DDBR está como
-  // founder. Idempotente — pode rodar a cada boot sem efeito colateral.
-  // ANTES do bootstrapAdmin: em banco novo, o bootstrap precisa do plano
-  // 'free' existir pra criar a subscription do admin.
-  try {
-    await ensureBillingCatalog();
-  } catch (err) {
-    console.warn('[boot] ensureBillingCatalog falhou:', err);
-  }
   await bootstrapAdmin();
   await startCollectionWorker();
   await startProxyProbeWorker();
@@ -240,7 +234,6 @@ app.listen(PORT, async () => {
   startAgentOfflineSweepLoop();
   startCveAutoApplyEngineLoop();
   startCveSyncLoop();
-  startExpireTrialsLoop();
   startPurgeSignupVerificationsLoop();
 });
 

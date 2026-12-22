@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { fmtCurrency } from '@/lib/intl';
 import { I } from '@/components/icons';
 import {
   Badge,
@@ -19,7 +18,6 @@ import { PanelBrandLogo } from '@/components/PanelBrandLogo';
 import { useSeoHead, jsonLd } from '@/lib/seo';
 import { api, heroInstallCommand, heroInstallCommandFor, type InstallOs } from '@/lib/api';
 import { OsToggle } from '@/components/OsToggle';
-import { IS_SELF_HOSTED } from '@/lib/selfHosted';
 
 /**
  * Converte `{"hero.headline_l1": "Foo", "seo.title": "Bar"}` em
@@ -462,7 +460,7 @@ function FeaturesSection() {
 //
 // Estilo: mesmo "card com browser bar" do HeroVisual — coerência visual.
 // Layout: 3 blocos alternados (texto esquerda/direita) pra criar ritmo
-// visual e quebrar a parede de texto entre Features e Pricing.
+// visual e quebrar a parede de texto depois de Features.
 function ShowcaseSection() {
   const { t } = useTranslation('landing');
   const blocks = t('showcase.blocks', { returnObjects: true }) as Array<{
@@ -700,132 +698,6 @@ function UtilPill({ pct }: { pct: number }) {
   );
 }
 
-// ── Pricing section (NEW) — three plan cards ─────────────────────────
-interface PlanCopy {
-  code: string;
-  name: string;
-  price_cents: number | null;
-  price_label: string;
-  highlight: string;
-  badge?: string;
-  features: string[];
-  cta: string;
-}
-
-function PricingSection({ onSignup }: { onSignup: () => void }) {
-  const { t } = useTranslation('landing');
-  const copyPlans = t('pricing.plans', { returnObjects: true }) as PlanCopy[];
-
-  // Preço vem do banco (fonte de verdade) — o copy do JSON só carrega a
-  // estrutura/bullets. Sobrescrevemos `price_cents` pelo valor de
-  // /api/billing/plans casando por `code`, mas só quando o copy tem preço
-  // numérico (cards "sob consulta" com price_cents:null seguem intactos).
-  const [dbPrices, setDbPrices] = useState<Record<string, number>>({});
-  useEffect(() => {
-    let cancelled = false;
-    void api
-      .billingPlans()
-      .then((rows) => {
-        if (cancelled) return;
-        const map: Record<string, number> = {};
-        for (const r of rows) map[r.code] = r.monthlyPriceCents;
-        setDbPrices(map);
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const plans = copyPlans.map((p) =>
-    p.price_cents != null && dbPrices[p.code] != null
-      ? { ...p, price_cents: dbPrices[p.code]! }
-      : p,
-  );
-  return (
-    <section id="precos" className="border-t hairline">
-      <div className="max-w-6xl mx-auto px-6 py-24">
-        <div className="text-center max-w-2xl mx-auto mb-12">
-          <div className="text-[12px] uppercase tracking-[.2em] text-[color:var(--accent)] font-mono mb-3">
-            {t('pricing.eyebrow')}
-          </div>
-          <h2 className="display text-5xl lg:text-6xl leading-[1.05]">
-            {t('pricing.headline_l1')}
-            <br />
-            <span className="display-em">{t('pricing.headline_l2')}</span>
-          </h2>
-          <p className="mt-5 text-zinc-400 text-[15px] leading-relaxed">{t('pricing.subline')}</p>
-        </div>
-
-        <div className="grid md:grid-cols-2 gap-3 max-w-2xl mx-auto">
-          {plans.map((p) => {
-            const highlighted = p.code === 'pro';
-            return (
-              <div
-                key={p.code}
-                className={`rounded-xl border p-6 surface-1 flex flex-col ${
-                  highlighted
-                    ? 'border-[color:var(--accent)]/40 shadow-[0_0_0_1px_var(--accent-soft)] relative'
-                    : 'hairline'
-                }`}
-              >
-                {p.badge && (
-                  <span
-                    className="absolute -top-3 left-1/2 -translate-x-1/2 inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-mono uppercase tracking-wider"
-                    style={{ background: 'var(--accent)', color: 'var(--accent-foreground)' }}
-                  >
-                    {p.badge}
-                  </span>
-                )}
-
-                <h3 className="text-[22px] font-medium text-zinc-100">{p.name}</h3>
-                <div className="text-[11px] text-zinc-500 font-mono uppercase tracking-wider mt-0.5">
-                  {p.highlight}
-                </div>
-
-                <div className="mt-5 flex items-baseline gap-1.5">
-                  {p.price_cents == null ? (
-                    <span className="text-[28px] font-semibold tabnum text-zinc-100">{p.price_label}</span>
-                  ) : p.price_cents === 0 ? (
-                    <span className="text-[28px] font-semibold tabnum text-zinc-100">{p.price_label}</span>
-                  ) : (
-                    <>
-                      <span className="text-[36px] font-semibold tabnum text-zinc-100">
-                        {fmtCurrency(p.price_cents / 100, 'BRL')}
-                      </span>
-                      <span className="text-[13px] text-zinc-500 font-mono">{p.price_label}</span>
-                    </>
-                  )}
-                </div>
-
-                <ul className="mt-5 space-y-1.5 text-[13px] flex-1">
-                  {p.features.map((f) => (
-                    <li key={f} className="flex items-baseline gap-2 text-zinc-300">
-                      <span className="text-emerald-400 shrink-0">✓</span>
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                <div className="mt-6">
-                  <Btn
-                    variant={highlighted ? 'primary' : 'outline'}
-                    size="md"
-                    onClick={onSignup}
-                    className="w-full justify-center"
-                  >
-                    {p.cta} <I.ArrowR size={13} />
-                  </Btn>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </section>
-  );
-}
-
 // ── Stack section (NEW) — small tech credentials grid ────────────────
 function StackSection() {
   const { t } = useTranslation('landing');
@@ -862,8 +734,7 @@ function StackSection() {
 
 function CtaSection({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void }) {
   const { t } = useTranslation('landing');
-  // Resolve pro domínio atual: em *.scenter.cloud → api.scenter.cloud;
-  // self-hosted (mesma origem) → a própria URL onde a landing está.
+  // Resolve pro domínio atual: a própria URL onde a landing está.
   const [os, setOs] = useState<InstallOs>('linux');
   const installCmd = heroInstallCommandFor(os);
   return (
@@ -926,9 +797,6 @@ function goLandingHome(e: MouseEvent) {
 function Footer() {
   const { t } = useTranslation('landing');
   const cols = t('footer.cols', { returnObjects: true }) as Array<{ h: string; items: string[] }>;
-  // Self-hosted: não existe seção de preços nesse build — remove o item do
-  // footer (a topbar já filtra; o footer vem do JSON dos locales).
-  const hiddenItem = IS_SELF_HOSTED ? t('nav.pricing') : null;
   return (
     <footer className="border-t hairline">
       <div className="max-w-6xl mx-auto px-6 py-12 grid grid-cols-2 md:grid-cols-5 gap-8">
@@ -945,15 +813,13 @@ function Footer() {
           <div key={c.h}>
             <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-3">{c.h}</div>
             <ul className="space-y-2 text-[13px] text-zinc-300">
-              {c.items
-                .filter((i) => i !== hiddenItem)
-                .map((i) => (
-                  <li key={i}>
-                    <a className="hover:text-[color:var(--accent)]" href="#">
-                      {i}
-                    </a>
-                  </li>
-                ))}
+              {c.items.map((i) => (
+                <li key={i}>
+                  <a className="hover:text-[color:var(--accent)]" href="#">
+                    {i}
+                  </a>
+                </li>
+              ))}
             </ul>
           </div>
         ))}
@@ -981,7 +847,6 @@ function LandingNav({ theme, setTheme, onEnter, onSignup }: { theme: Theme; setT
           <a href="#como-funciona" className="hover:text-zinc-100">{t('nav.how')}</a>
           <a href="#security" className="hover:text-zinc-100">{t('nav.security')}</a>
           {/* Self-hosted: sem seção de preços. */}
-          {!IS_SELF_HOSTED && <a href="#precos" className="hover:text-zinc-100">{t('nav.pricing')}</a>}
           <a href="#" className="hover:text-zinc-100">{t('nav.docs')}</a>
         </nav>
         <div className="ml-auto flex items-center gap-2">
@@ -1000,7 +865,7 @@ function LandingNav({ theme, setTheme, onEnter, onSignup }: { theme: Theme; setT
 }
 
 // Comando da hero — resolve o domínio em runtime (mesma regra do
-// agentInstallCommand: SaaS → api.scenter.cloud; self-hosted → origem atual).
+// agentInstallCommand: VITE_API_URL quando definido, senão a origem atual).
 export const HERO_INSTALL_CMD = heroInstallCommand();
 
 // ── HERO ATIVO: Variante B (compact, mockup peekando) ────────────────
@@ -1033,7 +898,7 @@ function Hero({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void
       {/* Topo: texto compacto + CTAs. Padding reduzido pro mockup peekar. */}
       <div className="relative max-w-6xl mx-auto px-6 pt-16 pb-6 text-center">
         <a
-          href={IS_SELF_HOSTED ? '#features' : '#precos'}
+          href="#features"
           className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border hairline text-[12px] text-zinc-400 hover:text-zinc-200 mb-6 bg-white/[.02]"
         >
           <Badge tone="accent">{t('hero.badge_new')}</Badge>
@@ -1139,7 +1004,7 @@ export function HeroLegacyA({ onEnter, onSignup }: { onEnter: () => void; onSign
 
       <div className="relative max-w-6xl mx-auto px-6 pt-20 pb-12 text-center">
         <a
-          href={IS_SELF_HOSTED ? '#features' : '#precos'}
+          href="#features"
           className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border hairline text-[12px] text-zinc-400 hover:text-zinc-200 mb-8 bg-white/[.02]"
         >
           <Badge tone="accent">{t('hero.badge_new')}</Badge>
@@ -1245,7 +1110,7 @@ export function Landing({
   // Canonical = origin sem trailing slash. Como sCenter não usa prefixo
   // de idioma na URL, a mesma URL serve os 3 locales (hreflang no head).
   const origin =
-    typeof window !== 'undefined' ? window.location.origin : 'https://scenter.cloud';
+    typeof window !== 'undefined' ? window.location.origin : '';
   useSeoHead({
     title: t('seo.title'),
     description: t('seo.description'),
@@ -1254,24 +1119,19 @@ export function Landing({
     locale: lang,
     jsonLd: [
       jsonLd.organization({
-        url: 'https://scenter.cloud',
-        logoUrl: 'https://scenter.cloud/favicon.svg',
+        url: origin,
+        logoUrl: `${origin}/favicon.svg`,
       }),
       jsonLd.website({
-        url: 'https://scenter.cloud',
+        url: origin,
         inLanguage: lang,
       }),
       jsonLd.softwareApplication({
         name: 'sCenter',
         description: t('seo.description'),
-        url: 'https://scenter.cloud',
+        url: origin,
         operatingSystem: 'Linux (cPanel, Plesk, DirectAdmin)',
         applicationCategory: 'BusinessApplication',
-        // Preço "entry paid" pro rich snippet — manter alinhado ao preço do
-        // plano Pro no banco (hoje R$99,90). Estático de propósito: JSON-LD
-        // é gerado no head, não vale acoplar à chamada de /api/billing/plans.
-        price: '99.90',
-        priceCurrency: 'BRL',
       }),
     ],
   });
@@ -1294,8 +1154,6 @@ export function Landing({
       <SecuritySection />
       <FeaturesSection />
       <ShowcaseSection />
-      {/* Self-hosted (open source): sem seção de preços/paywall. */}
-      {!IS_SELF_HOSTED && <PricingSection onSignup={onSignup} />}
       <StackSection />
       <CtaSection onEnter={onEnter} onSignup={onSignup} />
       </main>

@@ -20,8 +20,6 @@ import { api } from '@/lib/api';
 import { formatAge, useNowTick } from '@/hooks/useServers';
 import { HelpLink } from '@/components/HelpLink';
 import { MonitoringResourcesView } from '@/features/monitoring/MonitoringResourcesView';
-import { useEntitlements } from '@/lib/EntitlementsContext';
-import { FeatureLocked } from '@/components/FeatureGate';
 
 type MonitoringTab = 'resources' | 'probes';
 
@@ -29,7 +27,6 @@ type MonitoringRow = Awaited<ReturnType<typeof api.getMonitoringProxyProbes>>['r
 
 export function MonitoringScreen() {
   const { t } = useTranslation('hubs', { keyPrefix: 'monitoring' });
-  const { has, loading: entLoading } = useEntitlements();
   // Default na aba "Recursos" — é o que cobre a maioria dos casos de
   // monitoramento (CPU/RAM/disco/network). Probes ficam pra checks
   // específicos de conectividade externa (HTTP, SSL expiry, etc).
@@ -56,12 +53,10 @@ export function MonitoringScreen() {
   useEffect(() => {
     // Não desperdiça request quando a aba probes não está visível.
     if (tab !== 'probes') return;
-    // Sem a feature de probes → não chama a API (evita 402).
-    if (entLoading || !has('monitoring.probes')) return;
     void load();
     const ti = window.setInterval(() => void load(), 15_000);
     return () => window.clearInterval(ti);
-  }, [load, tab, has, entLoading]);
+  }, [load, tab]);
 
 
   const q = filter.trim().toLowerCase();
@@ -114,12 +109,7 @@ export function MonitoringScreen() {
 
       {tab === 'resources' && <MonitoringResourcesView />}
 
-      {/* Probes é feature de plano superior (monitoring.probes). */}
-      {tab === 'probes' && !entLoading && !has('monitoring.probes') && (
-        <FeatureLocked feature="monitoring.probes" className="max-w-2xl" />
-      )}
-
-      {tab === 'probes' && has('monitoring.probes') && (
+      {tab === 'probes' && (
         <>
           <div className="flex items-center gap-2 justify-end">
             <select

@@ -23,8 +23,6 @@ import type {
 import { api } from '@/lib/api';
 import { Btn, Card } from '@/components/ui';
 import { I } from '@/components/icons';
-import { useEntitlements } from '@/lib/EntitlementsContext';
-import { FeatureLocked } from '@/components/FeatureGate';
 import { Modal } from '@/components/Modal';
 import { SECURITY_STATUS_STYLES } from '@/lib/securityStyles';
 import { detectOsFamily, getFix } from '@/lib/securityFixes';
@@ -43,7 +41,6 @@ export function ServerSecurityTab({
   isWindows?: boolean;
 }) {
   const { t } = useTranslation('server', { keyPrefix: 'security_tab' });
-  const { has, loading: entLoading } = useEntitlements();
   const [report, setReport] = useState<SecurityAuditReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -99,19 +96,9 @@ export function ServerSecurityTab({
   }, [serverId, report?.collectedAt, t]);
 
   useEffect(() => {
-    if (entLoading) return; // espera entitlements pra não chamar API à toa
-    if (!has('security.read')) {
-      setLoading(false);
-      return;
-    }
     setLoading(true);
     void load();
-  }, [load, has, entLoading]);
-
-  // Sem a feature no plano → estado de upgrade (não chama a API, sem erro cru).
-  if (!entLoading && !has('security.read')) {
-    return <FeatureLocked feature="security.read" />;
-  }
+  }, [load]);
 
   if (loading) {
     return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">{t('loading')}</div>;

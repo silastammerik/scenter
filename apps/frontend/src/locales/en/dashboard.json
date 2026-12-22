@@ -63,8 +63,6 @@
     "monitoring": "Monitoring",
     "alerts": "Alerts",
     "settings": "Settings",
-    "billing": "Plan & billing",
-    "invoices": "Invoices",
     "help": "Help",
     "roadmap": "Roadmap",
     "tickets": "My tickets",
@@ -80,9 +78,6 @@
     "admin_cve": "CVE Feeds",
     "admin_system": "System",
     "admin_users": "Users",
-    "admin_plans": "Plans",
-    "admin_billing": "Payment gateway",
-    "admin_finance": "Finance",
     "changelog": "Changelog",
     "admin_overview": "Overview",
     "admin_google_oauth": "Google Login"
@@ -91,12 +86,7 @@
     "home_aria": "Home",
     "close_mobile_aria": "Close menu",
     "collapse": "Collapse",
-    "expand": "Expand",
-    "locked_tooltip": "Available on paid plans · click to see options",
-    "locked_short": "Available on paid plans",
-    "plan_label": "{{plan}} plan",
-    "plan_usage": "{{used}}/{{quota}} servers",
-    "plan_usage_unlimited": "{{used}} servers · unlimited"
+    "expand": "Expand"
   },
   "footer": {
     "version": "v{{version}}",
