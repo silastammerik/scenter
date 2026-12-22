@@ -108,7 +108,7 @@ Depois é só apontar o domínio pra porta exposta (padrão `80`). Pronto:
 Variáveis do `.env` completas: veja [`.env.example`](.env.example)
 (`NVD_API_KEY` e `CVE_NOW_API_KEY` opcionais aceleram/ampliam o sync de CVEs).
 
-## Capacidades
+## Features
 
 ### Detectar
 - Recursos a cada 60s: CPU, RAM, disco, network, load (histórico 90 dias com sparklines)
