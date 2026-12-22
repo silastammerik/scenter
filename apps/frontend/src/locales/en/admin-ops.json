@@ -1,42 +1,4 @@
 {
-  "finance": {
-    "title": "Finance",
-    "subtitle": "Revenue, subscriptions and invoices across all workspaces.",
-    "loading": "loading…",
-    "revenue_chart_title": "Revenue per month (12 months)",
-    "kpi_mrr_hint": "monthly recurring",
-    "kpi_month_revenue": "Revenue this month",
-    "kpi_total_revenue": "Total revenue",
-    "kpi_total_hint": "since the beginning",
-    "kpi_active_subs": "Active subscriptions",
-    "kpi_subs_hint": "{{trialing}} trial · {{past_due}} past due · {{canceled}} canceled",
-    "by_plan": "By plan (active)",
-    "no_active_subs": "no active subscriptions",
-    "invoices": "Invoices",
-    "filter": {
-      "all": "all",
-      "paid": "paid",
-      "open": "open",
-      "void": "void"
-    },
-    "col_number": "No.",
-    "col_date": "Date",
-    "col_plan": "Plan",
-    "col_amount": "Amount",
-    "col_status": "Status",
-    "no_invoices": "no invoices",
-    "generating": "generating…",
-    "download": "Download"
-  },
-  "billing_settings": {
-    "gateway_active": "active",
-    "gateway_inactive": "inactive",
-    "status_error": "error"
-  },
-  "plans": {
-    "price_usd": "Price (USD)",
-    "price_usd_help": "Charged via Stripe. Empty = no USD option."
-  },
   "email_logs": {
     "title": "Email logs",
     "subtitle": "Audit of SMTP sends · raw provider response + the UUID shown in the email footer.",
@@ -71,7 +33,6 @@
     "title": "System overview",
     "subtitle": "Global statistics · updated {{date}}",
     "refresh": "Refresh",
-    "donut_servers": "servers",
     "kpi": {
       "users": "Users",
       "users_sub": "{{admins}} admin(s) · +{{new_7d}} in 7d",
@@ -85,11 +46,8 @@
       "collection": "Collection (24h)",
       "collection_sub": "last collection: {{date}}",
       "activity": "Activity (24h)",
-      "activity_sub": "events in the feed",
-      "subscriptions": "Subscriptions",
-      "subscriptions_sub": "{{trialing}} on trial"
+      "activity_sub": "events in the feed"
     },
-    "servers_by_plan": "Servers by plan",
     "no_data": "no data",
     "customers_by_servers": "Customers by number of servers",
     "no_customers": "no customers"

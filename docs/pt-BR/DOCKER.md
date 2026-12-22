@@ -33,7 +33,7 @@ manifests — cada `service` aqui vira `Deployment + Service` lá.
         │       Cloudflare Tunnel (token)       │
         └────┬─────────────────────────────┬────┘
              │                             │
-      app.scenter.cloud            api.scenter.cloud
+     app.your-domain.com          api.your-domain.com
 ```
 
 Postgres e Redis ficam **fora** dos containers nessa fase. O backend é um
@@ -164,6 +164,24 @@ docker run --rm --network host \
 O `db push` para quando uma mudança apagaria dados. Revise a mudança antes de
 rodar de novo com `--accept-data-loss`.
 
+### Atualizando de uma versão que tinha billing
+
+O módulo de billing foi removido, e as tabelas dele (`Plan`, `PlanPrice`, `Addon`,
+`WorkspaceSubscription`, `ServerAddon`, `Invoice`, `BillingSettings`,
+`BillingGatewayCall`, `BillingWebhookEvent`) e as colunas
+`Workspace.plan` e `Workspace.serverLimit` deixam de existir. Como algumas
+têm linhas, o `db push` sozinho para com aviso de perda de dados. Rode antes
+o script de limpeza (idempotente, só mexe nessas tabelas e colunas):
+
+```bash
+pnpm --filter @scenter/backend exec prisma db execute \
+  --file prisma/drop-billing.sql --schema prisma/schema.prisma
+pnpm --filter @scenter/backend exec prisma db push
+```
+
+O compose self-hosted já roda isso no `db-init`. Faça backup do banco antes
+se quiser guardar as faturas antigas.
+
 ## Próximo passo — k8s
 
 Quando bater o momento de migrar, a conversão é mecânica:
@@ -179,5 +197,5 @@ Quando bater o momento de migrar, a conversão é mecânica:
 | `build`                | CI/CD pushando pra registry         |
 
 Postgres e Redis decidem na hora: managed (Cloud SQL/ElastiCache/Upstash) ou
-StatefulSet no cluster. Pra um produto SaaS com poucos workspaces, managed
+StatefulSet no cluster. Pra uma instalação com poucos workspaces, managed
 costuma sair mais barato (operação zero) que rodar o próprio.

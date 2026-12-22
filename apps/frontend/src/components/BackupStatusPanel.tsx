@@ -5,10 +5,6 @@
  * Agrega as `cells` da matriz por dia: `ok` vs (`late`+`partial`+`fail`)
  * → vira input do `<BarStack>`. Stats abaixo derivam do mesmo payload
  * (sucesso médio, tamanho total dos últimos backups, última coleta).
- *
- * Wrap externo (Home) já cuida do FeatureGate de `backups.read` — esse
- * componente assume que o caller permite renderizar (no Free a Home
- * pula o card inteiro).
  */
 
 import { useEffect, useMemo, useState } from 'react';

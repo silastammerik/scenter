@@ -23,6 +23,7 @@
  */
 
 import { intlTag, SOURCE_LOCALE, tr } from '@/lib/i18n';
+import { publicAppUrl } from '@/lib/publicUrl';
 
 /** Escape mínimo pra HTML — só os 5 chars que importam. */
 export function escapeHtml(s: string): string {
@@ -135,6 +136,15 @@ export function renderBrandedEmail(opts: BrandedEmailOpts): string {
   const D = t.dark;
   const L = t.light;
 
+  // Link do rodapé: aponta pra própria instalação (PUBLIC_APP_URL). Sem URL
+  // configurada, o rodapé fica só com a tagline.
+  const appUrl = publicAppUrl();
+  const footerLink = appUrl
+    ? `                  <td align="right" style="font-size:11px;font-family:'SF Mono',Menlo,Consolas,monospace;">
+                    <a href="${escapeHtml(appUrl)}" class="e-link" style="color:${D.textMute};text-decoration:none;">${escapeHtml(appUrl.replace(/^https?:\/\//, ''))}</a>
+                  </td>`
+    : '';
+
   const uuidLine = opts.uuid
     ? `<div class="e-meta" style="margin-top:8px;font-size:10px;color:${D.textMute};font-family:'SF Mono',Menlo,Consolas,monospace;letter-spacing:0.04em;line-height:1.5;word-break:break-all;">
         id: <span class="e-text-sec" style="color:${D.textSec};">${escapeHtml(opts.uuid)}</span>
@@ -210,9 +220,7 @@ export function renderBrandedEmail(opts: BrandedEmailOpts): string {
                   <td class="e-text-mute" style="font-size:11px;color:${D.textMute};font-family:'SF Mono',Menlo,Consolas,monospace;letter-spacing:0.04em;">
                     ${escapeHtml(e('footer_tagline'))}
                   </td>
-                  <td align="right" style="font-size:11px;font-family:'SF Mono',Menlo,Consolas,monospace;">
-                    <a href="https://scenter.cloud" class="e-link" style="color:${D.textMute};text-decoration:none;">scenter.cloud</a>
-                  </td>
+${footerLink}
                 </tr>
               </table>
               ${uuidLine}

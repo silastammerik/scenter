@@ -23,7 +23,7 @@ Include, if possible:
 
 - what the flaw allows an attacker to do (impact);
 - step-by-step instructions to reproduce it, or a proof of concept;
-- sCenter version and installation type (self-hosted or scenter.cloud);
+- sCenter version and how it is installed (Docker Compose, manual);
 - affected component (backend, frontend, agent, Docker image);
 - how you would like to be credited, if you want credit.
 
@@ -45,8 +45,7 @@ ask that the flaw be kept confidential until the fix is out.
 
 - code in this repository (backend, frontend, agent, types);
 - installation files (`docker-compose*.yml`, Dockerfiles, agent install
-  script);
-- the [scenter.cloud](https://scenter.cloud) service.
+  script).
 
 **Out of scope**
 
@@ -58,9 +57,8 @@ ask that the flaw be kept confidential until the fix is out.
 
 ## Testing
 
-Test only on your own installations. On scenter.cloud, do not access data
-from other accounts, do not degrade the service, and stop once you have
-confirmed the flaw.
+Test only on your own installations. Do not access data that belongs to
+other people, and stop once you have confirmed the flaw.
 
 ## For those who install it (self-hosted)
 

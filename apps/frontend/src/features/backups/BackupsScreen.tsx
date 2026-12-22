@@ -19,8 +19,6 @@ import { I } from '@/components/icons';
 import { api } from '@/lib/api';
 import { HelpLink } from '@/components/HelpLink';
 import { KpiBox } from '@/components/KpiBox';
-import { useEntitlements } from '@/lib/EntitlementsContext';
-import { FeatureLocked } from '@/components/FeatureGate';
 
 const STATUS_COLOR: Record<string, string> = {
   ok: '#10b981',
@@ -32,7 +30,6 @@ const STATUS_COLOR: Record<string, string> = {
 
 export function BackupsScreen() {
   const { t } = useTranslation('backups');
-  const { has, loading: entLoading } = useEntitlements();
   const STATUS_LABEL: Record<string, string> = {
     ok: t('status_label.ok'),
     partial: t('status_label.partial'),
@@ -58,15 +55,10 @@ export function BackupsScreen() {
   }, [days]);
 
   useEffect(() => {
-    if (entLoading) return;
-    if (!has('backups.read')) {
-      setLoading(false);
-      return;
-    }
     void load();
     const ti = window.setInterval(() => void load(), 60_000);
     return () => window.clearInterval(ti);
-  }, [load, has, entLoading]);
+  }, [load]);
 
   const totals = useMemo(() => {
     if (!matrix) return { servers: 0, withBackup: 0, lastOk: 0, lastFail: 0, lastLate: 0 };
@@ -79,11 +71,6 @@ export function BackupsScreen() {
     const lastLate = matrix.rows.filter((r) => r.lastStatus === 'late').length;
     return { servers, withBackup, lastOk, lastFail, lastLate };
   }, [matrix]);
-
-  // Sem a feature no plano → estado de upgrade (sem chamar a API).
-  if (!entLoading && !has('backups.read')) {
-    return <FeatureLocked feature="backups.read" />;
-  }
 
   return (
     <div className="p-5 space-y-4 max-w-7xl mx-auto w-full">

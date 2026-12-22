@@ -18,14 +18,9 @@ import { api } from '@/lib/api';
 import { useAuth } from '@/lib/AuthContext';
 import type { ServerDTO, UserPreferences } from '@repo/types';
 import { useRouter, type Route } from '@/lib/router';
-import { BillingScreen } from '@/components/BillingScreen';
-import { InvoicesScreen } from '@/components/InvoicesScreen';
-import { AdminFinanceScreen } from '@/components/AdminFinanceScreen';
 import { AdminOverviewScreen } from '@/features/admin/AdminOverviewScreen';
 import { EmailLogsScreen } from '@/components/EmailLogsScreen';
 import { AdminUsersScreen } from '@/components/AdminUsersScreen';
-import { AdminPlansScreen } from '@/components/AdminPlansScreen';
-import { AdminBillingSettingsScreen } from '@/components/AdminBillingSettingsScreen';
 // Server detail (orquestrador) + tabs + dialogs vivem todos em
 // features/server-detail/ — Dashboard só faz dispatch pra ServerDetail.
 // As tabs e dialogs são importadas internamente pelo ServerDetail.
@@ -63,21 +58,6 @@ import { useToast } from '@/components/Toast';
 // das tabs extraídas (Security/Updates) — removidos do scope do Dashboard.
 import { CveSettingsScreen } from '@/components/CveSettingsScreen';
 import { VulnerabilitiesScreen } from '@/components/VulnerabilitiesScreen';
-import { useEntitlements } from '@/lib/EntitlementsContext';
-import { PlanRibbon } from '@/components/FeatureGate';
-import { IS_SELF_HOSTED } from '@/lib/selfHosted';
-
-/**
- * Seções comerciais do SaaS — removidas da sidebar no build self-hosted
- * (sem paywall: o backend libera tudo e não existe tela de cobrança).
- */
-const SELF_HOSTED_HIDDEN_SECTIONS: ReadonlySet<string> = new Set([
-  'billing',
-  'invoices',
-  'admin-plans',
-  'admin-billing',
-  'admin-finance',
-]);
 
 export type DashboardSection =
   | 'home'
@@ -97,13 +77,10 @@ export type DashboardSection =
   | 'admin-tickets'
   | 'settings'
   | 'cve-policy'
-  | 'billing'
-  | 'invoices'
   | 'changelog'
   | 'roadmap'
   | 'admin-ai'
   | 'admin-users'
-  | 'admin-plans'
   | 'admin-system'
   | 'admin-brand'
   | 'admin-smtp'
@@ -111,8 +88,6 @@ export type DashboardSection =
   | 'admin-object-storage'
   | 'admin-email-logs'
   | 'admin-cve'
-  | 'admin-billing'
-  | 'admin-finance'
   | 'admin-google-oauth'
   | 'admin-landing'
   | 'admin-overview'
@@ -130,16 +105,6 @@ interface SidebarItem {
   indent?: number;
   /** Section header (non-clickable). */
   header?: boolean;
-  /** Feature code que destrava esse item. Sem isso = aberto a todos. */
-  feature?: string;
-  /**
-   * Quando true, esconde o item da sidebar se o user não tem a
-   * feature (ao invés de mostrar com o chip 🔒). Use pra entradas que
-   * não fazem sentido nem visualmente no plano Free — ex: Backups,
-   * onde a página inteira é uma coleção de dados que o agent só
-   * coleta com addon.
-   */
-  hideWhenLocked?: boolean;
 }
 
 function Sidebar({
@@ -183,44 +148,15 @@ function Sidebar({
 }) {
   const { t } = useTranslation('dashboard');
   const { user } = useAuth();
-  const { has, data: entitlements } = useEntitlements();
-
-  // Card de plano no rodapé do sidebar — usa o `EntitlementsDTO` real do
-  // workspace logado (nome do plano + limite de servidores). Quando o
-  // plano não tem limite (founder, custom com `*`), mostra "ilimitado"
-  // e omite a barra de progresso.
-  const planName = entitlements?.plan.name ?? '—';
-  const planMax = entitlements?.plan.maxServers ?? null;
-  const planUsed = serversCount;
-  const planPct = planMax && planMax > 0 ? Math.min(100, Math.round((planUsed / planMax) * 100)) : 0;
-  // Cor da barra escala de âmbar (saudável) → vermelho (quase no limite).
-  const planBarColor =
-    planMax == null
-      ? 'bg-emerald-400/70'
-      : planPct >= 95
-        ? 'bg-rose-400'
-        : planPct >= 80
-          ? 'bg-amber-400/80'
-          : 'bg-emerald-400/70';
-  const planDotColor =
-    planMax == null
-      ? 'bg-emerald-400'
-      : planPct >= 95
-        ? 'bg-rose-400'
-        : planPct >= 80
-          ? 'bg-amber-400'
-          : 'bg-emerald-400';
-  const allItems: SidebarItem[] = [
+  const items: SidebarItem[] = [
     { id: 'home', label: t('nav.home'), icon: <I.Dashboard size={15} /> },
     { id: 'servers', label: t('nav.servers'), icon: <I.Server size={15} />, count: serversCount },
-    { id: 'backups', label: t('nav.backups'), icon: <I.CloudUp size={15} />, badge: 'ok', feature: 'backups.read', hideWhenLocked: true },
-    { id: 'vulnerabilities', label: t('nav.vulnerabilities'), icon: <I.Shield size={15} />, count: vulnsCount, feature: 'security.read' },
-    { id: 'security', label: t('nav.security'), icon: <I.Lock size={15} />, count: hardeningCount, feature: 'security.read' },
-    { id: 'monitoring', label: t('nav.monitoring'), icon: <I.Activity size={15} />, feature: 'monitoring.probes' },
-    { id: 'alerts', label: t('nav.alerts'), icon: <I.Bell size={15} />, count: monitoringAlertsCount, feature: 'alerts.read' },
+    { id: 'backups', label: t('nav.backups'), icon: <I.CloudUp size={15} />, badge: 'ok' },
+    { id: 'vulnerabilities', label: t('nav.vulnerabilities'), icon: <I.Shield size={15} />, count: vulnsCount },
+    { id: 'security', label: t('nav.security'), icon: <I.Lock size={15} />, count: hardeningCount },
+    { id: 'monitoring', label: t('nav.monitoring'), icon: <I.Activity size={15} /> },
+    { id: 'alerts', label: t('nav.alerts'), icon: <I.Bell size={15} />, count: monitoringAlertsCount },
     { id: 'settings', label: t('nav.settings'), icon: <I.Settings size={15} /> },
-    { id: 'billing', label: t('nav.billing'), icon: <I.CreditCard size={15} /> },
-    { id: 'invoices', label: t('nav.invoices', { defaultValue: 'Faturas' }), icon: <I.Tag size={15} /> },
     {
       id: 'changelog',
       label: t('nav.changelog'),
@@ -234,9 +170,6 @@ function Sidebar({
     { id: 'admin-overview', label: t('nav.admin_overview'), icon: <I.Dashboard size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-users', label: t('nav.admin_users'), icon: <I.Users size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-tickets', label: t('nav.admin_tickets', { defaultValue: 'Suporte' }), icon: <I.Bell size={15} />, indent: 1, roles: ['admin'] },
-    { id: 'admin-plans', label: t('nav.admin_plans'), icon: <I.CreditCard size={15} />, indent: 1, roles: ['admin'] },
-    { id: 'admin-billing', label: t('nav.admin_billing'), icon: <I.CreditCard size={15} />, indent: 1, roles: ['admin'] },
-    { id: 'admin-finance', label: t('nav.admin_finance', { defaultValue: 'Financeiro' }), icon: <I.Activity size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-ai', label: t('nav.admin_ai'), icon: <I.Sparkles size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-brand', label: t('nav.admin_brand'), icon: <I.Sun size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-landing', label: t('nav.admin_landing', { defaultValue: 'Landing' }), icon: <I.Layers size={15} />, indent: 1, roles: ['admin'] },
@@ -248,10 +181,6 @@ function Sidebar({
     { id: 'admin-cve', label: t('nav.admin_cve'), icon: <I.Shield size={15} />, indent: 1, roles: ['admin'] },
     { id: 'admin-system', label: t('nav.admin_system'), icon: <I.Settings size={15} />, indent: 1, roles: ['admin'] },
   ];
-  // Self-hosted: remove as seções comerciais (sem paywall nesse build).
-  const items = IS_SELF_HOSTED
-    ? allItems.filter((it) => !SELF_HOSTED_HIDDEN_SECTIONS.has(it.id))
-    : allItems;
   // Largura: mobile sempre 240px (drawer); desktop colapsa entre 56/212.
   const desktopW = collapsed ? 'md:w-14' : 'md:w-[212px]';
   // Mobile: drawer fixo `inset-y-0 left-0` que entra com translate-x.
@@ -325,7 +254,6 @@ function Sidebar({
       <nav className="flex-1 p-2 space-y-0.5">
         {items
           .filter((it) => !it.roles || (user?.role && it.roles.includes(user.role)))
-          .filter((it) => !(it.hideWhenLocked && it.feature && !has(it.feature)))
           .map((it, idx) => {
             // Header rows are non-interactive separators with a tiny label.
             if (it.header) {
@@ -344,38 +272,25 @@ function Sidebar({
             }
             const active = section === it.id;
             const indentPx = (it.indent ?? 0) * 14;
-            // Item bloqueado quando exige feature que o plano não tem.
-            // Não escondemos: deixa o user ver o que falta + clicar pra
-            // ir pra /billing. Hide-vs-show é dor de cabeça com user
-            // descobrindo features só após upgrade.
-            const locked = !!it.feature && !has(it.feature);
             return (
               <button
                 key={`${it.id}-${idx}`}
                 type="button"
-                onClick={() => (locked ? setSection('billing') : setSection(it.id))}
+                onClick={() => setSection(it.id)}
                 style={!collapsed ? { paddingLeft: 8 + indentPx } : undefined}
-                title={locked ? t('sidebar.locked_tooltip') : undefined}
                 className={`w-full h-8 flex items-center gap-2.5 px-2 rounded-md text-[13px] transition-colors ${
                   active
                     ? 'text-[color:var(--accent)] bg-[color:var(--accent-soft)]'
-                    : locked
-                      ? 'text-zinc-500 hover:text-zinc-300 hover:bg-white/[.03]'
-                      : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[.04]'
+                    : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[.04]'
                 }`}
               >
                 <span className="shrink-0">{it.icon}</span>
                 {!collapsed && (
                   <>
                     <span className="flex-1 text-left">{it.label}</span>
-                    {locked && (
-                      <span className="text-[9.5px] font-mono text-amber-300/80" title={t('sidebar.locked_short')}>
-                        🔒
-                      </span>
-                    )}
-                    {!locked && it.count != null && <span className="font-mono text-[10.5px] text-zinc-500">{it.count}</span>}
-                    {!locked && it.badge === 'warn' && <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />}
-                    {!locked && it.badge === 'ok' && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />}
+                    {it.count != null && <span className="font-mono text-[10.5px] text-zinc-500">{it.count}</span>}
+                    {it.badge === 'warn' && <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />}
+                    {it.badge === 'ok' && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />}
                   </>
                 )}
               </button>
@@ -396,34 +311,6 @@ function Sidebar({
         </div>
       )}
 
-      {!collapsed && (
-        <div className="p-3 border-t hairline">
-          <button
-            type="button"
-            // Self-hosted não tem tela de billing — card é informativo.
-            onClick={IS_SELF_HOSTED ? undefined : () => setSection('billing')}
-            className="w-full text-left rounded-md border hairline p-3 bg-white/[.02] hover:bg-white/[.04] transition-colors"
-            title={t('sidebar.plan_label', { plan: planName })}
-          >
-            <div className="flex items-center gap-2 text-[12px] mb-1">
-              <span className={`w-1.5 h-1.5 rounded-full ${planDotColor}`} />
-              <span className="text-zinc-200 truncate">
-                {t('sidebar.plan_label', { plan: planName })}
-              </span>
-            </div>
-            <div className="text-[11px] text-zinc-500 tabnum">
-              {planMax == null
-                ? t('sidebar.plan_usage_unlimited', { used: planUsed })
-                : t('sidebar.plan_usage', { used: planUsed, quota: planMax })}
-            </div>
-            {planMax != null && (
-              <div className="mt-2 h-1 rounded-full bg-white/[.06] overflow-hidden">
-                <div className={`h-full ${planBarColor}`} style={{ width: `${planPct}%` }} />
-              </div>
-            )}
-          </button>
-        </div>
-      )}
       </aside>
     </>
   );
@@ -771,12 +658,9 @@ export function Dashboard({
 
   // Política de auto-update de CVEs: busca o estado pra exibir o banner
   // (dispensável) quando ainda não foi configurada. SEM redirect forçado —
-  // pós-login cai na home; configurar é opcional. O banner só aparece pra
-  // quem tem `security.read` (Pro+); Free não lida com CVEs.
+  // pós-login cai na home; configurar é opcional.
   const [cveConfigured, setCveConfigured] = useState<boolean | null>(null);
   const [cveBannerDismissed, setCveBannerDismissed] = useState(false);
-  // `has` pra gatear o banner de CVE por feature (security.read = Pro+).
-  const { has } = useEntitlements();
   useEffect(() => {
     let cancelled = false;
     void api
@@ -913,9 +797,8 @@ export function Dashboard({
           onClose={() => setPaletteOpen(false)}
           onNavigate={(r) => navigate(r)}
         />
-        <PlanRibbon />
         <main className="flex-1 min-h-0 overflow-auto nice-scroll">
-          {cveConfigured === false && !cveBannerDismissed && section !== 'cve-policy' && has('security.read') && (
+          {cveConfigured === false && !cveBannerDismissed && section !== 'cve-policy' && (
             <div className="m-5 mb-0 rounded-lg border border-[color:var(--accent)]/30 bg-[color:var(--accent-soft)] px-4 py-3 flex items-center gap-3 flex-wrap">
               <I.Shield size={18} className="text-[color:var(--accent)] shrink-0" />
               <div className="flex-1 min-w-0">
@@ -1012,10 +895,6 @@ export function Dashboard({
               }}
             />
           )}
-          {/* Self-hosted: telas comerciais desligadas no build (backend
-              libera tudo; ver SELF_HOSTED_HIDDEN_SECTIONS). */}
-          {section === 'billing' && !IS_SELF_HOSTED && <BillingScreen />}
-          {section === 'invoices' && !IS_SELF_HOSTED && <InvoicesScreen />}
           {section === 'changelog' && (
             <WhatsNewScreen
               lastSeenVersion={prefs.changelogLastSeenVersion}
@@ -1034,9 +913,6 @@ export function Dashboard({
           {section === 'admin-cve' && <CveSettingsScreen />}
           {section === 'admin-overview' && <AdminOverviewScreen />}
           {section === 'admin-users' && <AdminUsersScreen />}
-          {section === 'admin-plans' && !IS_SELF_HOSTED && <AdminPlansScreen />}
-          {section === 'admin-billing' && !IS_SELF_HOSTED && <AdminBillingSettingsScreen />}
-          {section === 'admin-finance' && !IS_SELF_HOSTED && <AdminFinanceScreen />}
           {section === 'vulnerabilities' && (
             <VulnerabilitiesScreen
               onOpenServer={(publicId) =>

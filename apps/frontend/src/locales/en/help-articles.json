@@ -380,7 +380,7 @@
       "title": "Agent offline but the server is up",
       "status": "SSH into the server → <mono>systemctl status scenter-agent</mono>",
       "log": "Check the log: <mono>journalctl -u scenter-agent -n 100</mono>",
-      "outbound": "Outbound connectivity: <mono>curl -v https://app.scenter.cloud/api/health</mono>",
+      "outbound": "Outbound connectivity: <mono>curl -v https://scenter.example.com/api/health</mono>",
       "token": "Token broken? The <strong>Reinstall</strong> button regenerates the agent with a new token."
     },
     "claimed": {

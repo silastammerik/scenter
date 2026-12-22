@@ -24,10 +24,14 @@ export default defineConfig({
   server: {
     host: true,
     port: 5174,
+    // Hosts extras pro dev server (ex.: túnel com domínio próprio):
+    // VITE_ALLOWED_HOSTS=meu-dominio.com,app.meu-dominio.com
     allowedHosts: [
-      'scenter.cloud',
-      'app.scenter.cloud',
       'localhost',
+      ...(process.env.VITE_ALLOWED_HOSTS ?? '')
+        .split(',')
+        .map((h) => h.trim())
+        .filter(Boolean),
     ],
     proxy: {
       '/api': {

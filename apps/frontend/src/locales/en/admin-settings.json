@@ -59,7 +59,7 @@
   },
   "brand": {
     "title": "Appearance",
-    "intro": "Accent color and heading font applied on <mono>app.scenter.cloud</mono> and on the public landing page.",
+    "intro": "Accent color and heading font applied on the app and on the public landing page.",
     "saved": "appearance saved — favicon and colors updated",
     "default_theme": "Default theme (new users)",
     "dark": "Dark",
@@ -67,11 +67,11 @@
     "accent": "Accent color",
     "custom_hex": "custom hex:",
     "title_font": "Heading font",
-    "applies_to": "applies to <b>app.scenter.cloud</b> + landing"
+    "applies_to": "applies to <b>app</b> + landing"
   },
   "google": {
     "title": "Sign in with Google",
-    "intro": "Enables \"Continue with Google\" on the login and sign-up screens. Create an OAuth 2.0 Client ID (type \"Web application\") in the <a>Google Cloud Console</a> and paste it below. The Authorized JavaScript Origins must include the sCenter domain (e.g. <code>https://app.scenter.cloud</code>).",
+    "intro": "Enables \"Continue with Google\" on the login and sign-up screens. Create an OAuth 2.0 Client ID (type \"Web application\") in the <a>Google Cloud Console</a> and paste it below. The Authorized JavaScript Origins must include the sCenter domain (e.g. <code>https://scenter.example.com</code>).",
     "active": "Active · the Google button shows on login",
     "inactive": "Inactive · button hidden",
     "client_id_hint": "Not a secret — it is exposed in the frontend HTML (like on any site that uses GIS).",

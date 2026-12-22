@@ -13,9 +13,9 @@
 [![node](https://img.shields.io/badge/node-22.x-success)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-10.x-orange)](https://pnpm.io)
 [![license](https://img.shields.io/badge/license-MIT-green)](#licencia)
-[![X](https://img.shields.io/badge/X-%40silastisilva-000000?logo=x&logoColor=white)](https://x.com/silastisilva)
+[![Sigue a @silastisilva en X](https://img.shields.io/badge/Sigue-%40silastisilva-000000?logo=x&logoColor=white)](https://x.com/silastisilva)
 
-**Self-hosted (open source)** o **[SaaS en scenter.cloud](https://scenter.cloud)**.
+**Self-hosted y open source.** Novedades y releases: sigue a **[@silastisilva en X](https://x.com/silastisilva)**.
 
 ![Dashboard de sCenter: servidores, CVEs críticas, alertas y actividad reciente](../dashboard.png)
 
@@ -24,8 +24,7 @@
 ## Qué es
 
 sCenter es un **monitor de flota Linux** para SysAdmins y equipos DevOps,
-que ejecutas **en tu propio servidor** (este repositorio) o usas como
-servicio alojado en [scenter.cloud](https://scenter.cloud).
+que ejecutas **en tu propio servidor**.
 
 En lugar de darte un feed genérico más de CVEs o un dashboard más de
 uptime, sCenter **cruza las vulnerabilidades con tu inventario** (kernel,
@@ -99,8 +98,8 @@ Después solo apunta el dominio al puerto expuesto (por defecto `80`). Listo:
   y lo persiste en el volumen de datos (mismo secret en cada restart).
 - **Actualizar**: `git pull` + `up -d --build`. El schema de la base de
   datos se vuelve a aplicar solo en el boot (declarativo, idempotente).
-- **Sin paywall**: todas las features quedan habilitadas y no existe
-  pantalla de billing, invoices, upgrade ni trial. Eso es exclusivo del SaaS.
+- **Sin paywall**: todas las features quedan habilitadas para todos. No
+  existen planes, límites ni billing.
 
 ### Usuarios adicionales
 
@@ -152,8 +151,6 @@ CVEs).
 - **Tickets de soporte** con adjuntos y notificaciones por email
 - **Email** vía SMTP propio, mail.baby o Amazon SES (un proveedor activo,
   definido en el admin)
-- **Solo SaaS**: billing vía AbacatePay (BRL: PIX y tarjeta) y Stripe
-  (USD: tarjeta), trial Pro, plan gratuito permanente
 
 ### Performance & SEO (landing)
 - **SSR liviano del hero**: el backend renderiza el hero (LCP) como HTML
@@ -167,7 +164,7 @@ CVEs).
 - **Fuentes self-hosted** (Geist woff2 variable), non-blocking, consistentes
   cross-OS; tema/accent aplicados de forma síncrona en el boot (sin flashes).
 - SEO: `<noscript>` con jerarquía textual, JSON-LD (Organization/WebSite/
-  SoftwareApplication), canonical + hreflang, og:image PNG, robots, sitemap.
+  SoftwareApplication), canonical + hreflang, og:image PNG, robots.
 - **PageSpeed:** Rendimiento 100 (desktop) / 99 (mobile), SEO 100/100.
 
 ## Tech stack
@@ -180,7 +177,7 @@ CVEs).
 | Frontend | React 19 · Vite · TailwindCSS 4 · TypeScript strict · i18next |
 | Tipos | `@repo/types` (workspace package compartido) |
 | Agent | Bash puro (sin dependencias exóticas), funciona en cualquier distro Linux |
-| Deploy | Docker Compose (self-hosted: todo en contenedores; variante SaaS: Postgres/Redis en el host) |
+| Deploy | Docker Compose (todo en contenedores; variante de VM: Postgres/Redis en el host) |
 | Auth | Cookies HttpOnly (access 15min + refresh 7d con rotación de jti) · blacklist/cutoff en Redis · "cerrar sesión en todos los dispositivos" · auto-logout por inactividad · Google OAuth opcional |
 | Email | SMTP (cualquier servidor), mail.baby o Amazon SES, con templates i18n. Se usa en el registro de usuarios y en las alertas |
 
@@ -193,14 +190,14 @@ scenter/
 │   │   ├── prisma/      # schema declarativo (db push, sin migration files)
 │   │   ├── src/
 │   │   │   ├── assets/  # agent.sh, install.sh, uninstall.sh (servidos por la API)
-│   │   │   ├── jobs/    # CVE sync, CVE auto-apply, agent offline sweep, expiración de trials, purges, scheduled shell
-│   │   │   ├── lib/     # core: alerts, CVEs, backups, probes, gateways de billing, email, tickets, roadmap, landingHtml (SSR)
+│   │   │   ├── jobs/    # CVE sync, CVE auto-apply, agent offline sweep, purges, scheduled shell
+│   │   │   ├── lib/     # core: alerts, CVEs, backups, probes, email, tickets, roadmap, landingHtml (SSR)
 │   │   │   ├── routes/  # REST endpoints + /v1 público + /_render/landing (SSR)
-│   │   │   └── scripts/ # CVE backfill, seed/reconcile de planes, replay de webhook
+│   │   │   └── scripts/ # CVE backfill
 │   │   ├── Dockerfile
 │   │   └── .env.example
 │   └── frontend/        # React + Vite + Tailwind
-│       ├── public/      # favicon, robots, sitemap, logos de paneles
+│       ├── public/      # favicon, robots, logos de paneles
 │       ├── src/
 │       │   ├── components/  # ui compartida
 │       │   ├── features/    # screens separados del Dashboard
@@ -209,14 +206,14 @@ scenter/
 │       │   ├── lib/         # AuthContext, api client, router, helpers de locale
 │       │   └── i18n.ts      # setup de i18next (idiomas descubiertos por carpeta)
 │       ├── Dockerfile
-│       ├── nginx.conf             # SaaS
+│       ├── nginx.conf             # variante de VM
 │       └── nginx.selfhosted.conf  # self-hosted (proxy de /api y /agent hacia el backend)
 ├── packages/
 │   └── types/           # tipos compartidos entre front y back
 ├── scripts/             # i18n-check.mjs, i18n-new.mjs (pnpm i18n:check / i18n:new)
 ├── docs/                # traducciones pt-BR/ y es/, TRANSLATING.md
 ├── .env.example                     # self-hosted (docker-compose.selfhosted.yml)
-├── docker-compose.yml               # variante SaaS/VM
+├── docker-compose.yml               # variante de VM (Postgres/Redis en el host)
 ├── docker-compose.selfhosted.yml    # self-hosted (open source)
 ├── DOCKER.md            # operación en contenedores
 ├── LICENSE              # MIT
@@ -248,18 +245,14 @@ pnpm dev
 
 Backend en `:3010` (default del `.env.example`; ajústalo con `PORT`),
 frontend en `:5174` (Vite hace el proxy de `/api` y `/agent` hacia el
-backend). El catálogo de planes se carga solo en el boot del backend.
-
-> Para correr el **build self-hosted** localmente (sin paywall): levanta el
-> backend con `SELF_HOSTED=true` y el frontend con `VITE_SELF_HOSTED=true`
-> (el compose self-hosted ya lo hace en los contenedores).
+backend).
 
 ## Docker
 
 - **Self-hosted**: [docker-compose.selfhosted.yml](../../docker-compose.selfhosted.yml),
   sección [Primeros pasos](#primeros-pasos-self-hosted).
-- **Variante SaaS/VM**: `docker-compose.yml` (Postgres/Redis en el host,
-  detrás de Cloudflare Tunnel), consulta [DOCKER.md](DOCKER.md).
+- **Variante de VM con Postgres/Redis en el host**: `docker-compose.yml`,
+  consulta [DOCKER.md](DOCKER.md).
 
 ## Instalación del agent
 
@@ -290,7 +283,6 @@ pnpm --filter @scenter/frontend exec tsc --noEmit  # type-check solo del front
 - [x] i18n en 3 idiomas (pt-BR / en / es)
 - [x] Device-code install flow
 - [x] Self-hosted en contenedores (1 dominio, sin paywall)
-- [x] Billing SaaS (AbacatePay + Stripe) + entitlements
 - [ ] Imágenes de contenedor publicadas (GHCR) + CI
 - [ ] Firma del agent (ed25519)
 - [ ] API v1 pública estable + SDK
@@ -323,9 +315,8 @@ la comunidad son bienvenidos, aunque estén incompletos.
 - **Sin garantía**: el software se entrega "tal cual".
 
 Las contribuciones son bienvenidas: abre un issue o un pull request (consulta
-el [CONTRIBUTING](CONTRIBUTING.md)). Si prefieres no operar tu propia
-instalación, puedes usar el SaaS en [scenter.cloud](https://scenter.cloud).
+el [CONTRIBUTING](CONTRIBUTING.md)).
 
 ---
 
-**Contacto:** [silas@tammerik.com](mailto:silas@tammerik.com) · [@silastisilva en X](https://x.com/silastisilva) · [issues en GitHub](https://github.com/silastammerik/scenter/issues) · [scenter.cloud](https://scenter.cloud)
+**Contacto:** [silas@tammerik.com](mailto:silas@tammerik.com) · [@silastisilva en X](https://x.com/silastisilva) · [issues en GitHub](https://github.com/silastammerik/scenter/issues)

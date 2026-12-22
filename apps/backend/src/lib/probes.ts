@@ -73,7 +73,7 @@ export interface SslExpiryProbeParams {
   serverName?: string;
 }
 
-const HTTP_DEFAULT_USER_AGENT = 'sCenter-Monitor/1.0 (+https://scenter.cloud)';
+const HTTP_DEFAULT_USER_AGENT = 'sCenter-Monitor/1.0 (+https://github.com/silastammerik/scenter)';
 
 // ─── HTTP ─────────────────────────────────────────────────────────────
 

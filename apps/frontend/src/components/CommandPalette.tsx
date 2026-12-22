@@ -8,7 +8,6 @@ import { useTranslation } from 'react-i18next';
 import { I } from '@/components/icons';
 import { api, type SearchResults } from '@/lib/api';
 import type { Route } from '@/lib/router';
-import { IS_SELF_HOSTED } from '@/lib/selfHosted';
 
 interface FlatItem {
   key: string;
@@ -38,8 +37,6 @@ export function CommandPalette({
   const navItems = useMemo(
     () =>
       [
-        // Self-hosted: sem paywall — item de billing não existe.
-        ...(IS_SELF_HOSTED ? [] : [{ label: t('nav.billing'), route: { section: 'billing' } as Route }]),
         { label: t('nav.home'), route: { section: 'home' } as Route },
         { label: t('nav.servers'), route: { section: 'servers' } as Route },
         { label: t('nav.vulnerabilities'), route: { section: 'vulnerabilities' } as Route },

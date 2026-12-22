@@ -35,8 +35,3 @@ export function fmtTime(d: DateInput, opts?: Intl.DateTimeFormatOptions): string
 export function fmtNumber(n: number, opts?: Intl.NumberFormatOptions): string {
   return n.toLocaleString(activeIntlTag(), opts);
 }
-
-/** Valor monetário (o valor já deve estar na unidade da moeda, não em centavos). */
-export function fmtCurrency(n: number, currency: string, opts?: Intl.NumberFormatOptions): string {
-  return n.toLocaleString(activeIntlTag(), { style: 'currency', currency, ...opts });
-}

@@ -67,26 +67,6 @@
       "days": "días"
     }
   },
-  "features": {
-    "agent_read": "Ver los datos recopilados por el agent (CPU/RAM/disco/procesos).",
-    "agent_install": "Instalar el agent en un servidor.",
-    "agent_shell": "Ejecutar comandos shell ad hoc a través del agent.",
-    "agent_shell_schedule": "Programar comandos shell recurrentes con el cron de sCenter.",
-    "monitoring_read": "Ver métricas históricas (load, CPU, RAM, disco).",
-    "monitoring_probes": "Proxy probes externos (ICMP/HTTP) con ventana y uptime.",
-    "alerts_read": "Alertas/umbrales (load, RAM, disco, ping, agent sin conexión).",
-    "security_read": "Auditoría de hardening + vulnerabilidades (CVE) por servidor.",
-    "backups_read": "Vista consolidada de backups (cPanel/JetBackup, retención, jobs).",
-    "cpanel_whm": "WHM API: versión, cuentas, certificados SSL, DNS, IPs.",
-    "cpanel_upgrade": "Botón \"Actualizar cPanel\" (upcp a través del agent).",
-    "cpanel_backups": "Recopilación de backups de JetBackup + nativos de cPanel.",
-    "plesk_api": "Plesk REST API: dominios, cuentas, enlace SSO.",
-    "plesk_upgrade": "Actualización de Plesk a través del agent.",
-    "plesk_backups": "Recopilación de backups de Plesk.",
-    "directadmin_api": "DirectAdmin API: dominios, cuentas, SSL.",
-    "directadmin_upgrade": "Actualizar DirectAdmin a través del agent.",
-    "directadmin_backups": "Recopilación de backups de DirectAdmin."
-  },
   "landing_keys": {
     "hero_badge_new": {
       "label": "Badge — etiqueta",
@@ -134,11 +114,6 @@
       "label": "Description (meta description + SERP)",
       "hint": "Google lo corta en ~155-160 caracteres. Incluye un CTA y un beneficio."
     }
-  },
-  "alerts": {
-    "masked_title": "🔒 Problema de seguridad detectado",
-    "masked_message": "Encontramos un problema de seguridad en este servidor, pero los detalles no se muestran en el plan Free. Mejora tu plan para ver exactamente qué es y cómo corregirlo.",
-    "masked_resolved_title": "🔒 Problema de seguridad resuelto"
   },
   "signup": {
     "no_pending": "no hay ningún registro pendiente para este email",

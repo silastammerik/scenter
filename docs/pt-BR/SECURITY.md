@@ -23,7 +23,7 @@ Inclua, se possível:
 
 - o que a falha permite fazer (impacto);
 - passo a passo para reproduzir, ou uma prova de conceito;
-- versão do sCenter e tipo de instalação (self-hosted ou scenter.cloud);
+- versão do sCenter e como foi instalado (Docker Compose, manual);
 - componente afetado (backend, frontend, agent, imagem Docker);
 - como prefere ser creditado, se quiser crédito.
 
@@ -45,8 +45,7 @@ Pedimos que a falha fique em sigilo até a correção sair.
 
 - código deste repositório (backend, frontend, agent, tipos);
 - arquivos de instalação (`docker-compose*.yml`, Dockerfiles, script de
-  instalação do agent);
-- o serviço [scenter.cloud](https://scenter.cloud).
+  instalação do agent).
 
 **Fora do escopo**
 
@@ -58,8 +57,8 @@ Pedimos que a falha fique em sigilo até a correção sair.
 
 ## Testes
 
-Teste apenas em instalações suas. No scenter.cloud, não acesse dados de
-outras contas, não degrade o serviço e pare ao confirmar a falha.
+Teste apenas em instalações suas. Não acesse dados de outras pessoas e
+pare ao confirmar a falha.
 
 ## Para quem instala (self-hosted)
 

@@ -28,7 +28,6 @@ import {
 } from '@/lib/sessionStore';
 import { ConflictError, HttpError, ValidationError } from '@/lib/errors';
 import { requireAuth } from '@/middlewares/requireAuth';
-import { getEntitlements } from '@/lib/entitlements';
 import {
   resendVerification,
   sendVerificationEmail,
@@ -171,8 +170,7 @@ router.get('/google/config', async (_req: Request, res: Response, next: NextFunc
 //   2. Match por `googleSub` → login direto.
 //   3. Senão match por `email` (só se email_verified=true do Google)
 //      → vincula `googleSub` ao user existente e loga.
-//   4. Senão → auto-signup: cria Workspace + User role=owner +
-//      WorkspaceSubscription Pro trialing 14d (mesmo SLA do /signup/verify).
+//   4. Senão → auto-signup: cria Workspace + User role=owner.
 //
 // Não emite código de verificação por email — o próprio Google já
 // confirmou a posse do email (`email_verified`).
@@ -219,16 +217,12 @@ router.post('/google', async (req: Request, res: Response, next: NextFunction) =
       }
     }
 
-    // 3) Auto-signup — cria Workspace + User + Subscription Free.
-    //    Sem trial automático: o usuário entra no Free e pode iniciar um
-    //    trial Pro depois (POST /billing/trial/start), se o admin habilitou.
+    // 3) Auto-signup — cria Workspace + User.
     let workspaceId: number;
     if (!user) {
       if (!profile.emailVerified) {
         throw new HttpError(400, t('backend-api:auth.google_email_unverified'));
       }
-      const freePlan = await prisma.plan.findUnique({ where: { code: 'free' } });
-      if (!freePlan) throw new HttpError(500, t('backend-api:common.plan_catalog_not_initialized'));
 
       const workspaceName = profile.name || profile.email.split('@')[0] || 'Workspace';
       const slug = await uniqueSlug(slugify(workspaceName));
@@ -238,8 +232,6 @@ router.post('/google', async (req: Request, res: Response, next: NextFunction) =
           data: {
             name: workspaceName,
             slug,
-            plan: 'free',
-            serverLimit: freePlan.maxServers,
           },
         });
         const newUser = await tx.user.create({
@@ -252,14 +244,6 @@ router.post('/google', async (req: Request, res: Response, next: NextFunction) =
             role: 'owner',
             googleSub: profile.sub,
             avatarUrl: profile.picture,
-          },
-        });
-        await tx.workspaceSubscription.create({
-          data: {
-            workspaceId: workspace.id,
-            planId: freePlan.id,
-            status: 'active',
-            lifetime: false,
           },
         });
         return { workspace, user: newUser };
@@ -431,13 +415,11 @@ router.post('/logout-all', requireAuth, async (req: Request, res: Response, next
 //      SignupVerification + envia código 9 dígitos por email. NÃO cria
 //      User/Workspace ainda.
 //   2. POST /signup/verify → valida o código, e SÓ AÍ cria Workspace +
-//      User (role=owner) + WorkspaceSubscription Pro trialing 14d numa
-//      transaction. Retorna AuthResponse (token + user) → auto-login.
+//      User (role=owner) numa transaction. Retorna AuthResponse (token + user) → auto-login.
 //   3. POST /signup/resend → regera código + reenvia (limite 3x).
 //
 // Pré-checagens em /signup:
 //   • email já cadastrado como User? 409.
-//   • catálogo de planos não inicializado? 500.
 //   • SMTP desativado? 503 (não persiste — sem email não vai chegar).
 
 const signupSchema = z.object({
@@ -476,11 +458,6 @@ router.post('/signup', async (req: Request, res: Response, next: NextFunction) =
 
     const existing = await prisma.user.findUnique({ where: { email: emailLower } });
     if (existing) throw new ConflictError(t('backend-api:auth.email_taken'));
-
-    const proPlan = await prisma.plan.findUnique({ where: { code: 'pro' } });
-    if (!proPlan) {
-      throw new HttpError(500, t('backend-api:common.plan_catalog_not_initialized'));
-    }
 
     const passwordHash = await hashPassword(password);
     const ip =
@@ -536,12 +513,6 @@ router.post('/signup/verify', async (req: Request, res: Response, next: NextFunc
     const existingUser = await prisma.user.findUnique({ where: { email: emailLower } });
     if (existingUser) throw new ConflictError(t('backend-api:auth.email_taken'));
 
-    // Signup entra no Free. Sem trial automático — a oferta de trial Pro
-    // é opcional (admin habilita) e disparada depois via
-    // POST /billing/trial/start. Upgrade pago continua via checkout.
-    const freePlan = await prisma.plan.findUnique({ where: { code: 'free' } });
-    if (!freePlan) throw new HttpError(500, t('backend-api:common.plan_catalog_not_initialized'));
-
     let rec;
     try {
       rec = await verifyAndConsume(emailLower, code);
@@ -557,8 +528,6 @@ router.post('/signup/verify', async (req: Request, res: Response, next: NextFunc
         data: {
           name: rec.workspaceName,
           slug,
-          plan: 'free',
-          serverLimit: freePlan.maxServers,
         },
       });
       const user = await tx.user.create({
@@ -568,14 +537,6 @@ router.post('/signup/verify', async (req: Request, res: Response, next: NextFunc
           passwordHash: rec.passwordHash,
           name: rec.name,
           role: 'owner',
-        },
-      });
-      await tx.workspaceSubscription.create({
-        data: {
-          workspaceId: workspace.id,
-          planId: freePlan.id,
-          status: 'active',
-          lifetime: false,
         },
       });
       return { workspace, user };
@@ -632,40 +593,6 @@ router.get('/me', requireAuth, async (req: Request, res: Response, next: NextFun
     const user = await prisma.user.findUnique({ where: { id: req.user!.uid } });
     if (!user) throw new InvalidCredentialsError();
     res.json(toUserDTO(user));
-  } catch (err) {
-    next(err);
-  }
-});
-
-/**
- * Plano + features ativas do workspace logado. Lido pelo hook
- * `useEntitlements` no frontend a cada login + a cada N min via
- * polling. Pra invalidar imediatamente após mudança de subscription,
- * chame `invalidate(wid)` na lib + force refetch no client.
- */
-router.get('/me/entitlements', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    const ent = await getEntitlements(req.user!.wid);
-    // Internal struct usa server.id (int). Pra UI, converte pra
-    // publicId (string) — é o que o frontend tem em ServerDTO.id.
-    const internalIds = Object.keys(ent.addonsByServer).map((k) => Number(k));
-    let pidByInternal: Record<number, string> = {};
-    if (internalIds.length > 0) {
-      const rows = await prisma.server.findMany({
-        where: { workspaceId: req.user!.wid, id: { in: internalIds } },
-        select: { id: true, publicId: true },
-      });
-      pidByInternal = Object.fromEntries(rows.map((r) => [r.id, r.publicId]));
-    }
-    const addonsByServer: Record<string, string[]> = {};
-    for (const [intId, features] of Object.entries(ent.addonsByServer)) {
-      const pid = pidByInternal[Number(intId)];
-      if (pid) addonsByServer[pid] = features;
-    }
-    res.json({
-      ...ent,
-      addonsByServer,
-    });
   } catch (err) {
     next(err);
   }
@@ -810,21 +737,9 @@ export async function bootstrapAdmin(): Promise<void> {
     return;
   }
 
-  const freePlan = await prisma.plan.findUnique({ where: { code: 'free' } });
-  if (!freePlan) {
-    // Catálogo de planos não inicializado (1º boot: o boot roda
-    // ensureBillingCatalog antes do bootstrap — se falhou, retry no
-    // próximo boot). Não criar admin sem subscription: /me/entitlements
-    // e o admin de billing esperam o registro.
-    console.error(
-      '[auth] bootstrap pulado: catálogo de planos ainda não inicializado',
-    );
-    return;
-  }
-
   const passwordHash = await hashPassword(password);
-  // Workspace próprio + subscription, no MESMO padrão do signup
-  // (Workspace + User + WorkspaceSubscription em 1 transação). Em banco
+  // Workspace próprio, no MESMO padrão do signup
+  // (Workspace + User em 1 transação). Em banco
   // novo não existe workspace id=1 (default do workspaceId do User) —
   // criar o admin sem workspace dava P2003 na FK User_workspaceId_fkey.
   await prisma.$transaction(async (tx) => {
@@ -832,8 +747,6 @@ export async function bootstrapAdmin(): Promise<void> {
       data: {
         name: 'sCenter',
         slug: await uniqueSlug(slugify('scenter')),
-        plan: 'free',
-        serverLimit: freePlan.maxServers,
       },
     });
     await tx.user.create({
@@ -843,14 +756,6 @@ export async function bootstrapAdmin(): Promise<void> {
         passwordHash,
         name,
         role: 'admin',
-      },
-    });
-    await tx.workspaceSubscription.create({
-      data: {
-        workspaceId: workspace.id,
-        planId: freePlan.id,
-        status: 'active',
-        lifetime: false,
       },
     });
   });

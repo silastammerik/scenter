@@ -10,7 +10,6 @@
  */
 import type { AlertRuleId, AlertSeverity } from '@repo/types';
 import { prisma } from '@/lib/prisma';
-import { t } from '@/lib/i18n';
 import type { RuleViolation } from '@/lib/alertRules';
 
 export interface ReconcileResult {
@@ -127,47 +126,16 @@ interface DbAlert {
   server?: { label: string; publicId: string } | null;
 }
 
-/**
- * ruleIds cujos alertas expõem detalhe de segurança. Pra workspaces sem
- * `security.read` (Free), esses alertas são mascarados: o usuário vê que
- * HÁ uma questão de segurança (+ severidade), mas não o que é. `category`
- * do registry não basta — `updates_security` é categoria 'updates'.
- */
-export const SECURITY_RULE_IDS = new Set<string>([
-  'security_fail',
-  'security_warn',
-  'updates_security',
-]);
-
-/** Título/mensagem do alerta de segurança mascarado (pt-BR, coerente com o
- *  resto do sistema de alertas, armazenado em pt-BR). Tom provocador: deixa
- *  claro que há um problema e que o detalhe está bloqueado no Free, pra
- *  estimular o upgrade. Reusado no feed de Atividade. */
-export const MASKED_SECURITY_TITLE = '🔒 Questão de segurança detectada';
-export const MASKED_SECURITY_MESSAGE =
-  'Encontramos uma questão de segurança neste servidor, mas os detalhes não aparecem no plano Free. Faça upgrade pra ver exatamente o que é e como corrigir.';
-/** Título mascarado pra atividade de alerta de segurança resolvido. */
-export const MASKED_SECURITY_RESOLVED_TITLE = '🔒 Questão de segurança resolvida';
-
-/**
- * Textos do alerta mascarado no idioma do request (a máscara é aplicada na
- * leitura, então dá pra traduzir). Fora de request cai no idioma padrão.
- */
-export function maskedSecurityText(which: 'title' | 'message' | 'resolved_title'): string {
-  return t(`backend-core:alerts.masked_${which}`);
-}
-
-export function toAlertDTO(row: DbAlert, opts?: { maskSecurity?: boolean }) {
-  const mask = opts?.maskSecurity === true && SECURITY_RULE_IDS.has(row.ruleId);
+export function toAlertDTO(row: DbAlert) {
   return {
     id: row.publicId,
     serverId: row.server?.publicId ?? '',
     serverLabel: row.server?.label ?? '',
     ruleId: row.ruleId as AlertRuleId,
     severity: row.severity as AlertSeverity,
-    title: mask ? maskedSecurityText('title') : row.title,
-    message: mask ? maskedSecurityText('message') : row.message,
-    found: mask ? null : row.found,
+    title: row.title,
+    message: row.message,
+    found: row.found,
     triggeredAt: row.triggeredAt.toISOString(),
     resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,
   };

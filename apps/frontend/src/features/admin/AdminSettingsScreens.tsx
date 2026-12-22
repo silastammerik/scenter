@@ -452,7 +452,7 @@ export function SystemSettingsScreen() {
 
 /**
  * Tela admin "Aparência" — branding global do sCenter. Define accent +
- * font usados em app.scenter.cloud E na landing. Usuários ainda podem
+ * font usados no app E na landing. Usuários ainda podem
  * sobrescrever dark/light no settings deles (acessibilidade), mas a
  * cor de destaque e a fonte são uniformes no produto.
  */
@@ -1144,14 +1144,8 @@ function GoogleOAuthUrlsHelp() {
   const [copied, setCopied] = useState<string | null>(null);
   const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '';
 
-  // Origens canônicas de produção do sCenter + a origem atual (cobre dev local,
-  // staging e qualquer URL custom). Dedup mantendo ordem.
-  const candidates = [
-    currentOrigin,
-    'https://app.scenter.cloud',
-    'https://scenter.cloud',
-    'http://localhost:5173',
-  ].filter(Boolean);
+  // Origem atual (o domínio da instalação) + dev local. Dedup mantendo ordem.
+  const candidates = [currentOrigin, 'http://localhost:5173'].filter(Boolean);
   const origins = Array.from(new Set(candidates));
 
   const copy = async (text: string) => {

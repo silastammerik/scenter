@@ -21,8 +21,7 @@ const API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 function eventsUrl(token: string): string {
   let base = API_BASE;
   if (!base && typeof location !== 'undefined') {
-    const onScenterCloud = /^(?:[a-z0-9-]+\.)?scenter\.cloud$/i.test(location.hostname);
-    base = onScenterCloud ? 'https://api.scenter.cloud' : location.origin;
+    base = location.origin;
   }
   return `${base}/api/events?token=${encodeURIComponent(token)}`;
 }
@@ -226,7 +225,7 @@ export function useFindingsSummary(): {
       const data = await api.findingsSummary();
       setSummary(data);
     } catch {
-      // silencioso — sem feature `security.read` (free plan) o 402 vira null
+      // silencioso: o resumo fica null e a UI mostra o estado vazio
     } finally {
       setLoading(false);
       inFlight.current = false;

@@ -4,14 +4,12 @@
     "greeting": "Hi, {{name}} 👋",
     "intro_html": "To finish signing up for <strong>sCenter</strong>, enter the code below on the verification screen:",
     "caption_expires": "expires in {{minutes}} minutes",
-    "pro_pitch_html": "After confirmation, your workspace gets a <strong>14-day Pro trial</strong> — up to 20 servers, alerts, security and backups included. No credit card required.",
     "not_you": "Didn't request this? You can ignore this email — no account was created and the code expires on its own.",
     "tag": "verification",
     "text_intro": "To finish signing up for sCenter, enter the code below on the verification screen:",
     "text_expires": "The code expires in {{minutes}} minutes.",
-    "text_pro_pitch": "After confirmation, your workspace gets a 14-day Pro trial — up to 20 servers, alerts, security and backups. No credit card required.",
     "text_not_you": "Didn't request this? You can ignore this email — no account was created and the code expires on its own.",
-    "text_footer": "sCenter · scenter.cloud"
+    "text_footer": "sCenter"
   },
   "smtp_test": {
     "default_subject": "SMTP Test · sCenter",

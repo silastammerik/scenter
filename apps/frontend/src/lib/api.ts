@@ -35,9 +35,7 @@ import type {
   ScheduledShellTaskCreateInput,
   ScheduledShellTaskUpdateInput,
   UpdateServerInput,
-  AddonDTO,
   AuthResponse,
-  BillingMeResponse,
   CreateServerInput,
   CveCatalogSummary,
   CveSettingsDTO,
@@ -47,29 +45,9 @@ import type {
   SecurityFindingsSummary,
   AdminUsersQuery,
   AdminUsersResponse,
-  AdminCancelPlanInput,
-  AdminCancelPlanResponse,
   AdminUserUpdateInput,
-  AdminPlansResponse,
-  AdminPlanDTO,
-  AdminPlanCreateInput,
-  AdminPlanUpdateInput,
-  BillingSettingsResponse,
-  BillingSettingsUpdateInput,
-  BillingTrialUpdateInput,
-  BillingProvider,
-  BillingEventsResponse,
-  BillingEventDetail,
-  CheckoutSubscriptionInput,
-  CheckoutSubscriptionResponse,
-  StartTrialResponse,
-  InvoiceListResponse,
-  AdminFinanceDashboard,
-  AdminInvoicesQuery,
   EmailLogDTO,
   EmailLogsQuery,
-  EntitlementsDTO,
-  PlanDTO,
   SignupInput,
   SignupResendResponse,
   SignupStartResponse,
@@ -122,18 +100,14 @@ const BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
 /**
  * Base URL where /agent/install.sh lives. Resolution order:
  *   1) VITE_API_URL (production builds bake this in)
- *   2) If we're on any *.scenter.cloud (or the apex) host, force the install
- *      URL to api.scenter.cloud — that subdomain is where /agent lives
- *      regardless of which front host (app., or apex) the user came from
- *   3) Fallback: current origin (local dev via Vite proxy /agent, and
- *      self-hosted — where the reverse proxy serves /agent on the same
+ *   2) Fallback: current origin (local dev via Vite proxy /agent, and
+ *      production, where the reverse proxy serves /agent on the same
  *      domain, so the origin IS the API).
  */
 function resolveAgentBase(): string {
   let base = BASE;
   if (!base && typeof location !== 'undefined') {
-    const onScenterCloud = /^(?:[a-z0-9-]+\.)?scenter\.cloud$/i.test(location.hostname);
-    base = onScenterCloud ? 'https://api.scenter.cloud' : location.origin;
+    base = location.origin;
   }
   return base;
 }
@@ -204,28 +178,6 @@ async function doFetch(path: string, init?: RequestInit): Promise<Response> {
       ...(init?.headers ?? {}),
     },
   });
-}
-
-/**
- * Baixa um arquivo binário (ex.: PDF de fatura) respeitando auth por
- * cookie/Bearer. Faz 1 retry com refresh em 401. Dispara o download via
- * <a download> a partir de um object URL temporário.
- */
-async function downloadFile(path: string, filename: string): Promise<void> {
-  let res = await doFetch(path);
-  if (res.status === 401 && (await tryRefresh())) {
-    res = await doFetch(path);
-  }
-  if (!res.ok) throw new Error(i18n.t('common:api_errors.download_failed', { status: res.status }));
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
 }
 
 /**
@@ -613,7 +565,6 @@ export const api = {
     return request<SecurityFindingDTO[]>(`/api/findings${qs ? `?${qs}` : ''}`);
   },
   me: () => request<UserDTO>('/api/auth/me'),
-  myEntitlements: () => request<EntitlementsDTO>('/api/auth/me/entitlements'),
   signupStart: (input: SignupInput) =>
     request<SignupStartResponse>('/api/auth/signup', { method: 'POST', body: JSON.stringify(input) }),
   signupVerify: (input: SignupVerifyInput) =>
@@ -623,75 +574,6 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ email }),
     }),
-
-  // Billing
-  billingPlans: () => request<PlanDTO[]>('/api/billing/plans'),
-  billingGateways: () => request<{ currencies: ('BRL' | 'USD')[] }>('/api/billing/gateways'),
-  billingSetCurrency: (currency: 'BRL' | 'USD') =>
-    request<{ ok: true; currency: 'BRL' | 'USD' }>('/api/billing/currency', {
-      method: 'POST',
-      body: JSON.stringify({ currency }),
-    }),
-  billingAddons: () => request<AddonDTO[]>('/api/billing/addons'),
-  billingMe: () => request<BillingMeResponse>('/api/billing/me'),
-  billingCheckoutSubscription: (input: CheckoutSubscriptionInput) =>
-    request<CheckoutSubscriptionResponse>('/api/billing/checkout/subscription', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  billingCheckoutCancel: () =>
-    request<{ ok: true }>('/api/billing/checkout/cancel', { method: 'POST' }),
-  billingStartTrial: () =>
-    request<StartTrialResponse>('/api/billing/trial/start', { method: 'POST' }),
-  billingInvoices: () => request<InvoiceListResponse>('/api/billing/invoices'),
-  billingInvoicePdf: (publicId: string) =>
-    downloadFile(`/api/billing/invoices/${encodeURIComponent(publicId)}/pdf`, `fatura-${publicId}.pdf`),
-
-  // Admin · Billing (AbacatePay + Stripe)
-  adminGetBilling: () => request<BillingSettingsResponse>('/api/admin/billing-settings'),
-  adminUpdateBilling: (patch: BillingSettingsUpdateInput) =>
-    request<BillingSettingsResponse>('/api/admin/billing-settings', {
-      method: 'PUT',
-      body: JSON.stringify(patch),
-    }),
-  adminUpdateBillingTrial: (input: BillingTrialUpdateInput) =>
-    request<BillingSettingsResponse>('/api/admin/billing-settings/trial', {
-      method: 'PUT',
-      body: JSON.stringify(input),
-    }),
-  adminRegisterBillingWebhook: (provider: BillingProvider) =>
-    request<BillingSettingsResponse>('/api/admin/billing-settings/register-webhook', {
-      method: 'POST',
-      body: JSON.stringify({ provider }),
-    }),
-  adminListBillingEvents: (opts: { type?: 'webhook' | 'outgoing'; status?: 'ok' | 'error'; limit?: number } = {}) => {
-    const q = new URLSearchParams();
-    if (opts.type) q.set('type', opts.type);
-    if (opts.status) q.set('status', opts.status);
-    if (opts.limit != null) q.set('limit', String(opts.limit));
-    const qs = q.toString();
-    return request<BillingEventsResponse>(`/api/admin/billing-events${qs ? `?${qs}` : ''}`);
-  },
-  adminGetBillingEvent: (publicId: string) =>
-    request<BillingEventDetail>(`/api/admin/billing-events/${publicId}`),
-
-  // Admin · Financeiro (dashboard + faturas)
-  adminFinanceDashboard: () =>
-    request<AdminFinanceDashboard>('/api/admin/billing/dashboard'),
-  adminInvoices: (q: AdminInvoicesQuery = {}) => {
-    const p = new URLSearchParams();
-    if (q.status) p.set('status', q.status);
-    if (q.workspaceId != null) p.set('workspaceId', String(q.workspaceId));
-    if (q.limit != null) p.set('limit', String(q.limit));
-    if (q.offset != null) p.set('offset', String(q.offset));
-    const qs = p.toString();
-    return request<InvoiceListResponse>(`/api/admin/billing/invoices${qs ? `?${qs}` : ''}`);
-  },
-  adminInvoicePdf: (publicId: string) =>
-    downloadFile(
-      `/api/admin/billing/invoices/${encodeURIComponent(publicId)}/pdf`,
-      `fatura-${publicId}.pdf`,
-    ),
 
   // Admin · CVE feeds (NVD + CISA KEV)
   adminGetCve: () =>
@@ -726,7 +608,6 @@ export const api = {
     const params = new URLSearchParams();
     if (q.q) params.set('q', q.q);
     if (q.role) params.set('role', q.role);
-    if (q.subscriptionStatus) params.set('subscriptionStatus', q.subscriptionStatus);
     if (q.activeOnly != null) params.set('activeOnly', String(q.activeOnly));
     if (q.limit != null) params.set('limit', String(q.limit));
     if (q.offset != null) params.set('offset', String(q.offset));
@@ -740,32 +621,6 @@ export const api = {
     }),
   adminDeleteUser: (id: number) =>
     request<{ ok: true }>(`/api/admin/users/${id}`, { method: 'DELETE' }),
-  adminUpdateUserPlan: (id: number, planCode: string) =>
-    request<{ ok: true }>(`/api/admin/users/${id}/plan`, {
-      method: 'PATCH',
-      body: JSON.stringify({ planCode }),
-    }),
-  adminCancelUserPlan: (id: number, mode: AdminCancelPlanInput['mode']) =>
-    request<AdminCancelPlanResponse>(`/api/admin/users/${id}/plan/cancel`, {
-      method: 'POST',
-      body: JSON.stringify({ mode }),
-    }),
-
-  // Admin · Plans
-  adminListPlans: () => request<AdminPlansResponse>('/api/admin/plans'),
-  adminCreatePlan: (input: AdminPlanCreateInput) =>
-    request<AdminPlanDTO>('/api/admin/plans', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  adminUpdatePlan: (id: number, patch: AdminPlanUpdateInput) =>
-    request<AdminPlanDTO>(`/api/admin/plans/${id}`, {
-      method: 'PATCH',
-      body: JSON.stringify(patch),
-    }),
-  adminDeletePlan: (id: number) =>
-    request<{ ok: true }>(`/api/admin/plans/${id}`, { method: 'DELETE' }),
-
   getPreferences: () => request<UserPreferences>('/api/auth/me/preferences'),
   updatePreferences: (patch: Partial<UserPreferences>) =>
     request<UserPreferences>('/api/auth/me/preferences', {

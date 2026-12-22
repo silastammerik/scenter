@@ -90,7 +90,7 @@ async function fetchFromSource(): Promise<CpanelVersionMap> {
   try {
     const resp = await fetch(SOURCE_URL, {
       signal: ctrl.signal,
-      headers: { 'User-Agent': 'scenter/1.0 (+https://scenter.cloud)' },
+      headers: { 'User-Agent': 'scenter/1.0 (+https://github.com/silastammerik/scenter)' },
     });
     if (!resp.ok) throw new Error(`cpanelsync index HTTP ${resp.status}`);
     const html = await resp.text();

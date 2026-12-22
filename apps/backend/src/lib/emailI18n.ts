@@ -5,7 +5,7 @@
  * Diferente do frontend (que usa i18next), aqui é tudo strings em TS:
  *
  *   • Só temos um punhado de textos (verificação, smtp-test, eventuais
- *     alertas/trial-ending no futuro). Não vale o overhead de carregar
+ *     alertas no futuro). Não vale o overhead de carregar
  *     i18next no backend.
  *   • Locale chega por 3 canais (em ordem de precedência):
  *       1. Pref explícita do user (UserPreferences.locale) — quando há
@@ -91,13 +91,11 @@ export interface VerificationEmailStrings {
   greeting: (firstName: string) => string;
   introHtml: string; // pode conter <strong>
   captionExpires: (mins: number) => string;
-  proPitchHtml: string; // pode conter <strong>
   notYou: string;
   tag: string;
   // Texto puro fallback
   textIntro: string;
   textExpires: (mins: number) => string;
-  textProPitch: string;
   textNotYou: string;
   textFooter: string;
 }
@@ -110,12 +108,10 @@ export function verificationStrings(locale: EmailLocale): VerificationEmailStrin
     greeting: (name) => e('greeting', { name }),
     introHtml: e('intro_html'),
     captionExpires: (minutes) => e('caption_expires', { minutes }),
-    proPitchHtml: e('pro_pitch_html'),
     notYou: e('not_you'),
     tag: e('tag'),
     textIntro: e('text_intro'),
     textExpires: (minutes) => e('text_expires', { minutes }),
-    textProPitch: e('text_pro_pitch'),
     textNotYou: e('text_not_you'),
     textFooter: e('text_footer'),
   };

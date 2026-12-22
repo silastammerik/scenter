@@ -16,7 +16,7 @@ import {
   type LandingLocale,
 } from '@/lib/landingContent';
 import { getLandingDefault } from '@/lib/landingDefaults';
-import { renderLandingHtml } from '@/lib/landingHtml';
+import { applyPublicUrls, renderLandingHtml } from '@/lib/landingHtml';
 
 export const landingSsrRouter = Router();
 
@@ -37,6 +37,17 @@ function assetHashOf(template: string): string {
   return m?.[1] ?? 'nohash';
 }
 
+/**
+ * Origem pública da requisição (proto + host vindos do proxy). Vazio se o
+ * Host não for um hostname simples: nada de refletir header arbitrário.
+ */
+function publicOrigin(req: Request, host: string): string {
+  if (!/^[a-z0-9.-]+(?::\d{1,5})?$/i.test(host)) return '';
+  const fwd = (req.headers['x-forwarded-proto'] ?? '').toString().split(',')[0]?.trim();
+  const proto = fwd === 'http' || fwd === 'https' ? fwd : req.protocol;
+  return `${proto}://${host.toLowerCase()}`;
+}
+
 async function fetchTemplate(): Promise<string> {
   const res = await fetch(`${FRONTEND_ORIGIN}/index.html`, {
     headers: { 'user-agent': 'scenter-ssr' },
@@ -55,11 +66,12 @@ landingSsrRouter.get('/', async (req: Request, res: Response) => {
     return;
   }
 
-  // App host (app.scenter.cloud) → serve o SPA cru (sem hero pré-pintado).
+  // App host (subdomínio `app.`) → serve o SPA cru (sem hero pré-pintado).
   // Só o marketing host recebe o SSR do hero. O Host vem do nginx (proxy).
   const host = (req.headers['x-forwarded-host'] ?? req.headers.host ?? '').toString();
+  const origin = publicOrigin(req, host);
   if (host.startsWith('app.')) {
-    res.set('Cache-Control', 'no-store').type('text/html').send(template);
+    res.set('Cache-Control', 'no-store').type('text/html').send(applyPublicUrls(template, origin));
     return;
   }
 
@@ -74,9 +86,9 @@ landingSsrRouter.get('/', async (req: Request, res: Response) => {
     // no-store: edição no admin (que invalida o Redis) aparece na hora; o
     // Cloudflare/edge não segura HTML estático.
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
-    res.type('text/html').send(html);
+    res.type('text/html').send(applyPublicUrls(html, origin));
   } catch (err) {
     console.error('[landingSsr] render falhou, servindo template cru:', (err as Error).message);
-    res.set('Cache-Control', 'no-store').type('text/html').send(template);
+    res.set('Cache-Control', 'no-store').type('text/html').send(applyPublicUrls(template, origin));
   }
 });

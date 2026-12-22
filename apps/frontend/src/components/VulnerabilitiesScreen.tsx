@@ -24,8 +24,6 @@ import { api } from '@/lib/api';
 import { Btn, Card } from '@/components/ui';
 import { I } from '@/components/icons';
 import { HelpLink } from '@/components/HelpLink';
-import { useEntitlements } from '@/lib/EntitlementsContext';
-import { FeatureLocked } from '@/components/FeatureGate';
 
 type SeverityFilter = 'all' | 'critical' | 'high' | 'medium' | 'low';
 
@@ -54,8 +52,6 @@ export function VulnerabilitiesScreen({
   onOpenServer?: (serverPublicId: string) => void;
 } = {}) {
   const { t } = useTranslation('vulnerabilities');
-  const { has, loading: entLoading } = useEntitlements();
-  const allowed = has('security.read');
 
   const [findings, setFindings] = useState<SecurityFindingDTO[] | null>(null);
   const [summary, setSummary] = useState<SecurityFindingsSummary | null>(null);
@@ -71,10 +67,6 @@ export function VulnerabilitiesScreen({
   const [selected, setSelected] = useState<SecurityFindingDTO | null>(null);
 
   const reload = useCallback(async () => {
-    if (!allowed) {
-      setLoading(false);
-      return;
-    }
     setLoading(true);
     try {
       const [list, sum] = await Promise.all([
@@ -89,7 +81,7 @@ export function VulnerabilitiesScreen({
     } finally {
       setLoading(false);
     }
-  }, [allowed, kevOnly]);
+  }, [kevOnly]);
 
   useEffect(() => {
     void reload();
@@ -150,14 +142,6 @@ export function VulnerabilitiesScreen({
       return next;
     });
   };
-
-  if (entLoading) {
-    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">{t('loading')}</div>;
-  }
-
-  if (!allowed) {
-    return <FeatureLocked feature="security.read" />;
-  }
 
   return (
     <div className="p-5 space-y-5 max-w-[1400px]">

@@ -2,12 +2,10 @@
  * Cadastro público em 2 etapas:
  *
  *   1. Form  → POST /api/auth/signup    → backend manda email com código
- *   2. Code  → POST /api/auth/signup/verify → cria Workspace+User no Free,
+ *   2. Code  → POST /api/auth/signup/verify → cria Workspace+User,
  *               token volta e o auto-login acontece.
  *
  * Resend disponível com countdown (anti-abuse) — limite 3x server-side.
- * Signup entra no Free (sem trial automático). Trial Pro é opt-in pós-signup
- * via /billing, quando o admin habilita.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -168,10 +166,6 @@ export function Signup({ onGoToLogin, onHome, theme, setTheme }: SignupProps) {
 
         {step === 'form' && (
           <>
-            <div className="rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 mb-5 text-[11.5px] text-emerald-200 font-mono leading-relaxed">
-              {t('signup.trial_banner')}
-            </div>
-
             <div className="space-y-3.5">
               <Field label={t('fields.name')}>
                 <input

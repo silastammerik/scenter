@@ -1,16 +1,14 @@
-# sCenter — docker-compose pra dev/staging na VM.
+# sCenter — variante de VM com Postgres/Redis no host.
 #
 # Decisões pra essa primeira iteração:
 #   • Backend + frontend em container; Postgres + Redis no HOST (rolando
 #     como serviços já instalados na VM). O container alcança o host via
 #     `host.docker.internal` graças ao `extra_hosts: host-gateway`.
-#   • Cloudflare Tunnel continua mapeando api.scenter.cloud → :3010 e
-#     app.scenter.cloud → :8080 do host. Portas dos containers ficam
-#     expostas pra `localhost` apenas.
+#   • Um reverse proxy/túnel no host publica :3010 (API) e :8080
+#     (app). Portas dos containers ficam expostas pra `localhost` apenas.
 #   • Restart `unless-stopped`: bate em crash, recupera no boot, mas
 #     respeita `docker compose down` (você manda parar, fica parado).
-#   • Migrations rodam no entrypoint do backend (`prisma migrate deploy`).
-#     Idempotente, sem race aqui porque é instância única.
+#   • O schema é aplicado à mão com `prisma db push` (ver DOCKER.md).
 #
 # Para subir:
 #   docker compose up -d --build
@@ -56,7 +54,8 @@ services:
       args:
         # URL pública da API — baked no bundle no build time. Pra mudar,
         # rebuilda passando outro valor.
-        VITE_API_URL: ${VITE_API_URL:-https://api.scenter.cloud}
+        VITE_API_URL: ${VITE_API_URL:-}
+        VITE_APP_URL: ${VITE_APP_URL:-}
     image: scenter/frontend:local
     container_name: scenter-frontend
     restart: unless-stopped
@@ -65,7 +64,7 @@ services:
       # Backend roda no HOST (:3010), então o container o alcança via host-gateway.
       - 'host.docker.internal:host-gateway'
     ports:
-      # Cloudflare Tunnel mapeia app.scenter.cloud → :8080 do host.
+      # O reverse proxy/túnel do host publica a :8080.
       # 5174 fica livre pro vite dev rodar paralelamente quando você
       # quiser hot-reload local.
       - '127.0.0.1:8080:80'

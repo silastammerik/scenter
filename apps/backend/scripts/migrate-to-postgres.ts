@@ -73,7 +73,6 @@ async function main() {
         id: 1,
         name: WORKSPACE_NAME,
         slug: WORKSPACE_SLUG,
-        plan: 'pro',
       },
     });
     await setval(pg, 'Workspace');
