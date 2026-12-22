@@ -102,9 +102,10 @@ languages. The steps to add or fix a language are in the
 ```bash
 pnpm type-check
 pnpm build
+pnpm i18n:check
 ```
 
-Both must pass. In the PR, tell us:
+All three must pass. In the PR, tell us:
 
 - what changes and why;
 - how you tested it;

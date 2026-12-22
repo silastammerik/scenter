@@ -10,83 +10,75 @@ manifests — cada `service` aqui vira `Deployment + Service` lá.
 ## Arquitetura atual
 
 ```
-┌────────────────────── VM ──────────────────────┐
-│                                                │
-│  ┌─────────────┐         ┌──────────────────┐  │
-│  │ Postgres    │◄────────┤ scenter-backend  │  │
-│  │ (host)      │         │ (container :3000)│  │
-│  └─────────────┘         │                  │  │
-│  ┌─────────────┐         │  ↑               │  │
-│  │ Redis (host)│◄────────┤  │ host.docker.  │  │
-│  └─────────────┘         │  │ internal      │  │
-│                          └──────────────────┘  │
-│                                  │             │
-│  ┌──────────────────┐            │             │
-│  │ scenter-frontend │            │             │
-│  │ (nginx :80)      │            │             │
-│  └──────────────────┘            │             │
-│            │                     │             │
-│  127.0.0.1:8080            127.0.0.1:3010     │
-│            │                     │             │
-└────────────┼─────────────────────┼─────────────┘
-             │                     │
-        ┌────▼─────────────────────▼────┐
-        │   Cloudflare Tunnel (token)   │
-        └────┬─────────────────────┬────┘
-             │                     │
-        app.scenter.cloud   api.scenter.cloud
+┌──────────────────────── VM ────────────────────────┐
+│                                                    │
+│  ┌──────────────┐       ┌───────────────────────┐  │
+│  │ Postgres     │◄──────┤ scenter-backend       │  │
+│  │ (host :5432) │       │ (container,           │  │
+│  └──────────────┘       │  network_mode: host)  │  │
+│  ┌──────────────┐       │                       │  │
+│  │ Redis        │◄──────┤ localhost:3010        │  │
+│  │ (host :6379) │       └──────▲─────────┬──────┘  │
+│  └──────────────┘              │         │         │
+│  ┌──────────────────┐          │         │         │
+│  │ scenter-frontend ├──────────┘         │         │
+│  │ (nginx :80)      │ host.docker.       │         │
+│  └─────────┬────────┘ internal:3010      │         │
+│            │                             │         │
+│     127.0.0.1:8080                  host :3010     │
+│            │                             │         │
+└────────────┼─────────────────────────────┼─────────┘
+             │                             │
+        ┌────▼─────────────────────────────▼────┐
+        │       Cloudflare Tunnel (token)       │
+        └────┬─────────────────────────────┬────┘
+             │                             │
+      app.scenter.cloud            api.scenter.cloud
 ```
 
-Postgres e Redis ficam **fora** dos containers nessa fase — o backend conecta
-neles via `host.docker.internal:5432` / `host.docker.internal:6379`. Migração pra
-Postgres/Redis em container (ou managed) entra numa fase futura.
+Postgres e Redis ficam **fora** dos containers nessa fase. O backend é um
+container, mas roda com `network_mode: host`: ele compartilha a rede do host,
+então alcança os dois em `localhost:5432` / `localhost:6379` e escuta direto
+na porta **3010** do host (`PORT` no `apps/backend/.env`; o healthcheck do
+compose espera 3010 e, sem `PORT`, o processo cai no padrão 3000). Ele escuta
+em todas as interfaces do host, então mantenha a 3010 fechada no firewall.
+
+O frontend (nginx) é um container comum em bridge, publicado em
+`127.0.0.1:8080`. Ele alcança o backend por `host.docker.internal:3010` pra
+servir a landing renderizada no servidor. A migração pra Postgres/Redis em
+container (ou managed) entra numa fase futura.
 
 ## Pré-requisitos
 
 - Docker Engine ≥ 24
 - `docker compose` (plugin v2)
-- `apps/backend/.env` preenchido (já existe)
+- `apps/backend/.env` preenchido (parta do `apps/backend/.env.example`, que
+  já traz `PORT=3010`)
 
-> **⚠️ `JWT_SECRET` é obrigatório.** O backend agora **falha no boot** se
-> `JWT_SECRET` estiver vazio (segurança: chave vazia = qualquer um forja
-> login). Se a sua VM ainda roda sem, gere antes de deployar:
+> **⚠️ `JWT_SECRET` é obrigatório.** O backend se recusa a subir quando
+> `JWT_SECRET` está vazio: registra um erro fatal e encerra, porque uma chave
+> vazia permitiria a qualquer um forjar um login. Gere um:
 >
 > ```bash
-> # gera e injeta no .env (apenas na 1ª vez)
 > openssl rand -hex 32
 > ```
 >
-> edite `apps/backend/.env` e preencha `JWT_SECRET=<o valor gerado>`.
-> Trocar o secret invalida as sessões ativas (todos logam de novo) — esperado
-> quando ele era vazio. No **self-hosted** (`docker-compose.selfhosted.yml`)
-> isso é automático: o compose gera e persiste o secret no volume de dados.
+> e preencha `JWT_SECRET=<o valor gerado>` no `apps/backend/.env`.
+> Trocar o secret invalida as sessões ativas (todos logam de novo).
+> No **self-hosted** (`docker-compose.selfhosted.yml`) isso é automático: o
+> compose gera o secret e persiste no volume de dados.
 
-## Override de `DATABASE_URL` para container
+## Conexão com o banco e o Redis
 
-O `.env` do backend atual aponta pra `localhost:5432` (Postgres no host). Dentro
-do container, `localhost` é o PRÓPRIO container — quebra. A solução é criar um
-**`apps/backend/.env.docker`** ao lado do `.env`, com só as vars que precisam
-mudar:
+Como o backend compartilha a rede do host, `localhost` dentro do container é
+o próprio host. O `DATABASE_URL` e o `REDIS_URL` do `apps/backend/.env`
+(apontando pra `localhost:5432` e `localhost:6379`) funcionam sem alteração,
+e o compose carrega só esse arquivo.
 
-```bash
-cp apps/backend/.env.docker.example apps/backend/.env.docker
-# Edita pra preencher usuário/senha do Postgres.
-```
-
-O compose carrega `.env` PRIMEIRO, depois `.env.docker` — o segundo sobrescreve
-as keys repetidas. `.env.docker` está no `.gitignore` (segredos não entram no
-repo). Quando rodar dev local sem container, esse arquivo é ignorado e o
-`.env` original vale.
-
-> **Atenção** — o Postgres do host precisa aceitar conexões da subnet do Docker.
-> Edite `/etc/postgresql/16/main/pg_hba.conf` (ajuste versão) pra incluir:
->
-> ```
-> host    scenter    scenter    172.17.0.0/16    md5
-> ```
->
-> e em `postgresql.conf` ative `listen_addresses = '*'` (ou pelo menos
-> `'localhost,172.17.0.1'`). Restart Postgres.
+Não é preciso criar um override `apps/backend/.env.docker` nem mexer em
+`pg_hba.conf` ou `listen_addresses`: Postgres e Redis podem continuar
+escutando só em `127.0.0.1`. O arquivo `apps/backend/.env.docker.example` vem
+da configuração anterior, com rede bridge, e não é lido pelo compose atual.
 
 ## Comandos básicos
 
@@ -112,9 +104,6 @@ docker compose stop
 # Derrubar tudo (apaga containers — não toca volumes)
 docker compose down
 
-# Rodar migrations manualmente (já roda no entrypoint, mas se precisar)
-docker compose exec backend pnpm prisma migrate deploy
-
 # Shell dentro do backend pra debug
 docker compose exec backend sh
 ```
@@ -135,8 +124,45 @@ docker compose up -d --build --no-deps --scale backend=2 backend
 docker compose up -d --no-deps --scale backend=1 backend
 ```
 
-…mas só quando o Cloudflare Tunnel souber load-balancear entre dois. Por ora os
-~3s de gap não importam.
+…mas só quando o Cloudflare Tunnel souber load-balancear entre dois (e, com
+`network_mode: host`, dois backends não podem dividir a porta 3010). Por ora
+os ~3s de gap não importam.
+
+## Atualizações do schema do banco
+
+Não existem migration files do Prisma: `apps/backend/prisma/` tem só o
+`schema.prisma`, e o schema é aplicado com `prisma db push`. O container do
+backend **não** mexe no schema no boot, ele só sobe o servidor.
+
+- **Self-hosted** (`docker-compose.selfhosted.yml`): o serviço one-shot
+  `db-init` roda `prisma db push` a cada `up`, antes do backend subir. Não há
+  nada pra rodar na mão.
+- **Este compose** (`docker-compose.yml`): nada aplica o schema por você.
+  Quando uma atualização muda o `schema.prisma`, aplique antes de reiniciar o
+  backend:
+
+```bash
+git pull
+pnpm install
+# lê o DATABASE_URL do apps/backend/.env
+pnpm --filter @scenter/backend exec prisma db push
+docker compose up -d --build backend frontend
+```
+
+A imagem de runtime não traz o CLI do Prisma (é dependência de dev), então
+`docker compose exec backend` não consegue rodá-lo. Se o host não tem
+Node/pnpm, use o estágio `builder` do mesmo Dockerfile:
+
+```bash
+docker build --target builder -t scenter/backend:builder -f apps/backend/Dockerfile .
+docker run --rm --network host \
+  -e DATABASE_URL="postgresql://USUARIO:SENHA@localhost:5432/scenter" \
+  scenter/backend:builder \
+  sh -c 'cd apps/backend && pnpm exec prisma db push --skip-generate'
+```
+
+O `db push` para quando uma mudança apagaria dados. Revise a mudança antes de
+rodar de novo com `--accept-data-loss`.
 
 ## Próximo passo — k8s
 

@@ -102,9 +102,10 @@ comunidade. O passo a passo para adicionar ou corrigir um idioma está no
 ```bash
 pnpm type-check
 pnpm build
+pnpm i18n:check
 ```
 
-Os dois precisam passar. No PR, conte:
+Os três precisam passar. No PR, conte:
 
 - o que muda e por quê;
 - como você testou;

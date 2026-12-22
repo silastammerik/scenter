@@ -5,10 +5,11 @@
 > **Retome o controle de seus servidores.**
 >
 > Um painel pra toda a frota: CPU, disco e load em tempo real, CVEs cruzadas
-> com NVD + CISA KEV, backups auditados e alertas que disparam antes do
-> incidente. Módulos opcionais pra cPanel, Plesk e DirectAdmin.
+> com NVD, CISA KEV, cve.now e advisories das distros, backups auditados e
+> alertas que disparam antes do incidente. Módulos opcionais pra cPanel,
+> Plesk e DirectAdmin.
 
-[![status](https://img.shields.io/badge/status-MVP-blue)](https://github.com/silastammerik/scenter)
+[![version](https://img.shields.io/badge/version-1.3.0-blue)](https://github.com/silastammerik/scenter)
 [![node](https://img.shields.io/badge/node-22.x-success)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-10.x-orange)](https://pnpm.io)
 [![license](https://img.shields.io/badge/license-MIT-green)](#licença)
@@ -39,12 +40,13 @@ painel — mas **o produto não depende disso**: roda em qualquer distro Linux.
 
 Um agent em bash roda em cada servidor Linux e manda pro painel, a cada 60s,
 o que está acontecendo lá. O painel cruza esses dados com os feeds de
-vulnerabilidade (NVD + CISA KEV) e te mostra o que precisa de atenção:
+vulnerabilidade (NVD, CISA KEV, cve.now e os advisories de Ubuntu, Debian e
+Red Hat) e te mostra o que precisa de atenção:
 
 ```mermaid
 flowchart LR
     A["Agent bash<br/>(no servidor)"] -->|"metrics + inventário<br/>via HTTPS, a cada 60s"| B["sCenter<br/>(no seu domínio)"]
-    C["NVD + CISA KEV"] -->|"sync contínuo"| B
+    C["NVD · CISA KEV · cve.now<br/>distro advisories"] -->|"sync contínuo"| B
     B --> D["Painel web: frota, CVEs,<br/>hardening, backups, terminal"]
 ```
 
@@ -119,7 +121,8 @@ Variáveis do `.env` completas: veja [`.env.example`](../../.env.example)
 - Inventário completo: OS, kernel, MySQL/MariaDB, MTA, systemd, módulos PHP, IPs, network
 
 ### Proteger
-- **Monitor de CVEs** com sync contínuo NVD + CISA KEV, cruzado com inventário
+- **Monitor de CVEs** com sync contínuo de NVD, CISA KEV, cve.now e advisories das distros (Ubuntu USN, Debian DSA, Red Hat), cruzado com o inventário
+- **Auto-apply de CVEs** (opcional): uma política por workspace, por severidade, instala os updates de segurança numa janela diária ou logo após a detecção; a 1ª execução em cada servidor é um dry-run
 - ~30 checks de hardening por servidor (SSH, SSL, sysctl, fail2ban) com fixes aplicáveis pela UI
 - Backups consolidados em uma única view, com alertas de falha em 24h
 
@@ -128,6 +131,7 @@ Variáveis do `.env` completas: veja [`.env.example`](../../.env.example)
 - Notificações nativas no browser (dispara E resolve) + digest diário pra críticos antigos
 - Shell scheduling via cron na UI com dry-run e audit
 - Terminal in-browser + login WHM/Plesk em 1 clique — tudo auditado
+- Desinstalação do agent com um comando: `sudo /opt/scenter/agent.sh --uninstall`
 
 ### Outros
 - Multi-tenant (workspaces isolados por signup, RBAC owner/admin/user)
@@ -136,17 +140,22 @@ Variáveis do `.env` completas: veja [`.env.example`](../../.env.example)
 - API v1 com OpenAPI spec + API keys
 - **Editor de textos da landing no admin** — overrides por idioma sobre os
   defaults dos JSONs, refletidos na hora (inclusive no HTML server-rendered)
-- **SaaS apenas**: billing AbacatePay (PIX e cartão), trial Pro, plano
-  gratuito permanente
+- **Board de roadmap**: usuários logados sugerem e votam em features; um
+  admin modera
+- **Tickets de suporte** com anexos e notificações por email
+- **Email** via SMTP próprio, mail.baby ou Amazon SES (um provedor ativo,
+  definido no admin)
+- **SaaS apenas**: billing via AbacatePay (BRL: PIX e cartão) e Stripe
+  (USD: cartão), trial Pro, plano gratuito permanente
 
 ### Performance & SEO (landing)
 - **SSR leve do hero** — o backend renderiza o hero (LCP) como HTML real a
   partir de `override(banco) ?? default(json)`, pintado antes do JS; React
   hidrata sem flash (boot inline via `window.__LANDING_BOOT__`). Cache em
   Redis, invalidado no save do admin.
-- **Code-split** (landing/app via `React.lazy`) + **i18n lazy** (só
-  common/auth/landing eager; namespaces do app sob demanda) — bundle inicial
-  da landing ~64% menor.
+- **Code-split** (landing/app via `React.lazy`) + **i18n lazy** (idiomas
+  descobertos pelas pastas; `common`, `auth` e `landing` vão no bundle, o
+  resto carrega sob demanda): bundle inicial da landing ~64% menor.
 - **Fontes self-hosted** (Geist woff2 variable), non-blocking, consistentes
   cross-OS; tema/accent aplicados sincronamente no boot (sem flashes).
 - SEO: `<noscript>` com hierarquia textual, JSON-LD (Organization/WebSite/
@@ -175,11 +184,11 @@ scenter/
 │   ├── backend/         # Express + Prisma + BullMQ
 │   │   ├── prisma/      # schema declarativo (db push, sem migration files)
 │   │   ├── src/
-│   │   │   ├── assets/  # agent.sh + install.sh (servidos pela API)
-│   │   │   ├── jobs/    # CVE sync, expire trials, purge activities, scheduled shell
-│   │   │   ├── lib/     # core: alerts, CVEs, backups, probes, billing, email, landingHtml (SSR)
+│   │   │   ├── assets/  # agent.sh, install.sh, uninstall.sh (servidos pela API)
+│   │   │   ├── jobs/    # CVE sync, CVE auto-apply, agent offline sweep, expiração de trials, purges, scheduled shell
+│   │   │   ├── lib/     # core: alerts, CVEs, backups, probes, gateways de billing, email, tickets, roadmap, landingHtml (SSR)
 │   │   │   ├── routes/  # REST endpoints + /v1 público + /_render/landing (SSR)
-│   │   │   └── scripts/ # CVE backfill, seed plans
+│   │   │   └── scripts/ # CVE backfill, seed/reconcile de planos, replay de webhook
 │   │   ├── Dockerfile
 │   │   └── .env.example
 │   └── frontend/        # React + Vite + Tailwind
@@ -187,14 +196,17 @@ scenter/
 │       ├── src/
 │       │   ├── components/  # ui shared
 │       │   ├── features/    # screens decompostos do Dashboard
-│       │   ├── locales/     # pt-BR / en / es: uma pasta de arquivos JSON por idioma
+│       │   ├── locales/     # uma pasta por idioma (pt-BR/, en/, es/), um JSON por namespace
 │       │   ├── pages/       # Landing, Dashboard, Login, Signup, InstallApprove
-│       │   └── lib/         # AuthContext, api client, i18n setup
+│       │   ├── lib/         # AuthContext, api client, router, helpers de locale
+│       │   └── i18n.ts      # setup do i18next (idiomas descobertos pelas pastas)
 │       ├── Dockerfile
 │       ├── nginx.conf             # SaaS
 │       └── nginx.selfhosted.conf  # self-hosted (proxy /api e /agent pro backend)
 ├── packages/
 │   └── types/           # tipos compartilhados front/back
+├── scripts/             # i18n-check.mjs, i18n-new.mjs (pnpm i18n:check / i18n:new)
+├── docs/                # traduções pt-BR/ e es/, TRANSLATING.md
 ├── .env.example                     # self-hosted (docker-compose.selfhosted.yml)
 ├── docker-compose.yml               # variante SaaS/VM
 ├── docker-compose.selfhosted.yml    # self-hosted (open source)
@@ -271,7 +283,7 @@ pnpm --filter @scenter/frontend exec tsc --noEmit  # type-check só do front
 - [x] i18n nas 3 línguas (pt-BR / en / es)
 - [x] Device-code install flow
 - [x] Self-hosted em containers (1 domínio, sem paywall)
-- [x] Billing SaaS (AbacatePay) + entitlements
+- [x] Billing SaaS (AbacatePay + Stripe) + entitlements
 - [ ] Imagens de container publicadas (GHCR) + CI
 - [ ] Assinatura de agent (ed25519)
 - [ ] API v1 pública estável + SDK
