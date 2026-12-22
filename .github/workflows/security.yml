@@ -83,6 +83,10 @@ jobs:
       # precisa de segredo: DATABASE_URL/REDIS_URL só entram em runtime.
       - name: Build da imagem (${{ matrix.name }})
         run: docker build -f ${{ matrix.dockerfile }} -t scenter/${{ matrix.name }}:scan .
+      # As sondas ICMP dependem do ping rodar como usuário sem privilégio.
+      - name: Ping dentro do contêiner
+        if: matrix.name == 'backend'
+        run: docker run --rm scenter/backend:scan ping -n -q -c 1 -W 2 127.0.0.1
       # Imagem oficial pinada por digest (tag de referência: 0.65.0).
       # --ignore-unfixed: não reporta CVE de SO ainda sem patch upstream.
       # --exit-code 0: FASE 1 imprime a tabela mas sempre passa.
