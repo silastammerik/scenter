@@ -14,6 +14,8 @@
 
 **Self-hosted (open source)** ou **[SaaS em scenter.cloud](https://scenter.cloud)**.
 
+![Dashboard do sCenter: servidores, CVEs críticas, alertas e atividade recente](docs/dashboard.png)
+
 ---
 
 ## O que é
