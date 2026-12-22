@@ -63,9 +63,9 @@
   },
   "comecando": {
     "title": "Começando",
-    "intro": "O sCenter monitora servidores Linux — com cPanel, Plesk, ou agent-only. O fluxo típico em 3 passos:",
+    "intro": "O sCenter monitora servidores Linux (com cPanel, Plesk, ou agent-only) e, como novidade, servidores Windows. O fluxo típico em 3 passos:",
     "step_add": "Adicione o servidor em <kbd>Servidores → Adicionar</kbd> informando label e hostname.",
-    "step_install": "Instale o agent rodando o comando bash exibido após o cadastro (1 linha, copy & paste). O agent é um shell script, sem dependências exóticas.",
+    "step_install": "Instale o agent rodando o comando exibido após o cadastro (1 linha, copy & paste). Escolha <strong>Linux</strong> (bash, como root) ou <strong>Windows</strong> (PowerShell, como administrador). O agent é um script, sem dependências exóticas.",
     "step_snapshot": "Em ~60s o primeiro snapshot chega e o servidor aparece online no dashboard.",
     "callout": "Se o servidor for cPanel ou Plesk, você pode <strong>opcionalmente</strong> adicionar um API token do painel pra coletar dados extras (contas, certificados, DNS, etc.). Não é obrigatório — o agent já dá conta da maior parte."
   },
@@ -106,6 +106,14 @@
     "reinstall": {
       "title": "Reinstalar",
       "body": "Botão <strong>Reinstalar</strong> no header do server. Útil se o systemd unit quebrou, mudou de hostname, ou só pra ter certeza do estado. O comando rola o mesmo <mono>install.sh</mono> via curl|bash."
+    },
+    "windows": {
+      "title": "Windows (novo)",
+      "intro": "No Windows o agent é um script PowerShell (<mono>C:\\Program Files\\sCenter\\agent.ps1</mono>), sem binário e sem módulos de terceiros. Funciona no Windows PowerShell 5.1 e no PowerShell 7, em Windows Server 2016 ou mais novo e Windows 10/11. Duas tarefas agendadas rodam como SYSTEM: uma manda o heartbeat a cada 60s, a outra executa as tarefas pedidas pelo painel.",
+      "install": "<strong>Instalar:</strong> no cadastro do servidor (ou em <strong>Reinstalar</strong>), escolha <strong>Windows</strong> e cole o comando num PowerShell aberto como administrador. O instalador recusa rodar sem elevação, só aceita HTTPS e guarda o token protegido (DPAPI + ACL só para SYSTEM e Administradores).",
+      "collect": "<strong>Coleta:</strong> CPU, memória, discos, rede, processos, serviços, sessões e logins de administrador (console e RDP), reinício pendente, atualizações do Windows Update pendentes, KBs e programas instalados, e um checklist de segurança próprio (firewall, Defender, RDP com NLA, SMBv1, BitLocker, políticas de senha e de bloqueio, TLS antigo).",
+      "limits": "<strong>Diferenças do Linux:</strong> não há load average, fixes automáticos de hardening, auto-update de CVE nem integração com painéis. O Terminal roda PowerShell. As vulnerabilidades vêm do catálogo da Microsoft (MSRC), comparando o build do Windows com o build corrigido de cada atualização cumulativa. O agent nunca reinicia o servidor sozinho.",
+      "uninstall": "<strong>Remover:</strong> rode <mono>uninstall.ps1</mono> (servido pelo painel em <mono>/agent/uninstall.ps1</mono>) num PowerShell como administrador. Ele apaga as tarefas agendadas, a pasta do agent e o token."
     }
   },
   "painel-whm": {

@@ -1,3 +1,4 @@
+import { deriveOsFamily, splitWindowsInfo, windowsInfoSchema } from '@/lib/windowsAgent';
 import { randomBytes } from 'node:crypto';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
@@ -172,6 +173,10 @@ async function authenticateAgent(req: Request) {
 
 const heartbeatSchema = z.object({
   agentVersion: z.string().max(40),
+  // Agente Windows manda 'windows'. Agentes Linux não mandam nada (ausente
+  // = Linux), então nada muda pra eles.
+  osFamily: z.enum(['linux', 'windows']).optional(),
+  windows: windowsInfoSchema.nullable().optional(),
   hostname: z.string().max(255),
   osRelease: z.string().max(255).nullable().optional(),
   kernel: z.string().max(255).nullable().optional(),
@@ -322,6 +327,8 @@ const heartbeatSchema = z.object({
         running: z.boolean(),
         installed: z.boolean(),
         monitored: z.boolean(),
+        // Windows: nome amigável do serviço ("World Wide Web Publishing").
+        displayName: z.string().max(200).nullable().optional(),
       }),
     )
     .max(500)
@@ -334,7 +341,7 @@ const heartbeatSchema = z.object({
     .object({
       collectedAt: z.string(),
       lastRefreshedAt: z.string().nullable(),
-      manager: z.enum(['apt', 'dnf', 'yum', 'zypper', 'unknown']),
+      manager: z.enum(['apt', 'dnf', 'yum', 'zypper', 'windows-update', 'unknown']),
       distro: z.string().max(80).nullable(),
       updates: z
         .array(
@@ -344,6 +351,10 @@ const heartbeatSchema = z.object({
             available: z.string().max(120),
             repo: z.string().max(120).nullable(),
             security: z.boolean(),
+            // Só Windows Update: título completo, severidade MSRC e tamanho.
+            title: z.string().max(300).nullable().optional(),
+            severity: z.string().max(40).nullable().optional(),
+            sizeBytes: z.number().nonnegative().nullable().optional(),
           }),
         )
         .max(5000),
@@ -419,6 +430,8 @@ const heartbeatSchema = z.object({
         via: z.string().max(40),
         from: z.string().max(255),
         status: z.string().max(40),
+        // Windows: quem logou (DOMINIO\\usuario). No Linux é sempre root.
+        user: z.string().max(120).optional(),
       }),
     )
     .max(100)
@@ -432,6 +445,8 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
     const parsed = heartbeatSchema.safeParse(req.body);
     if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
     const h = parsed.data;
+    const osFamily = deriveOsFamily(h);
+    const win = splitWindowsInfo(osFamily === 'windows' ? h.windows : null, new Date());
 
     // Captura estado anterior pra detectar transições (agent_online,
     // snapshot_first). `agentLastSeen` é null no 1º heartbeat de todos os
@@ -500,6 +515,8 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
         securityJson: h.securityAudit ? JSON.stringify(h.securityAudit) : null,
         // Pacotes pendentes: persiste só quando o agent envia (cache 1h).
         packageUpdatesJson: h.packageUpdates ? JSON.stringify(h.packageUpdates) : null,
+        windowsJson: win.info ? JSON.stringify(win.info) : null,
+        windowsInventoryJson: win.inventory ? JSON.stringify(win.inventory) : null,
         rebootRequired: h.rebootRequired ?? false,
         rebootRequiredPkgsJson:
           h.rebootRequiredPkgs && h.rebootRequiredPkgs.length > 0
@@ -555,6 +572,7 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
         agentLastSeen: now,
         agentVersion: h.agentVersion,
         lastCheckedAt: now,
+        osFamily,
       },
     });
 
@@ -630,6 +648,7 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
         packageUpdates: latestPkg?.packageUpdatesJson ? JSON.parse(latestPkg.packageUpdatesJson) : null,
         now,
         ruleConfigs: await loadAlertRuleConfigs(server.workspaceId, server.id),
+        osFamily,
       };
       const violations = evaluateAllRules(ruleCtx);
       const recon = await reconcileAlerts(server.id, server.workspaceId, violations);
@@ -734,14 +753,20 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
           return Number.isFinite(t) ? new Date(t) : now;
         })();
         const fromLabel = login.from ? ` de ${login.from}` : '';
+        // Windows não tem root: o agente manda os logons de administradores
+        // (evento 4624, console ou RDP) com o nome de quem entrou.
+        const title =
+          osFamily === 'windows'
+            ? `Login de administrador${login.user ? ` (${login.user})` : ''} via ${login.via}${fromLabel}`
+            : `Login do root via ${login.via}${fromLabel}`;
         await createActivity({
           workspaceId: server.workspaceId,
           serverId: server.id,
           kind: 'root_login',
           severity: 'warn',
-          title: `Login do root via ${login.via}${fromLabel}`,
+          title,
           detail: login.status,
-          data: login,
+          data: { ...login, osFamily },
           occurredAt,
         });
       }
@@ -764,7 +789,20 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
     // bloquear o response do agent. Após reconciliar os findings, dispara o
     // auto-apply IMEDIATO (no-op se a política não está em modo 'immediate') —
     // é o que torna o "aplicar na hora" instantâneo pós-scan.
-    if (h.packageUpdates) {
+    //
+    // Windows: o matcher compara o build do sistema com o catálogo MSRC e
+    // roda quando chega scan de updates ou inventário. O auto-apply de
+    // CVE não vale para Windows (o "pacote" do achado é o próprio sistema).
+    if (osFamily === 'windows') {
+      if (h.packageUpdates || win.inventory) {
+        void matchServer(server.id).catch((err) => {
+          console.warn(
+            `[matcher] server ${server.id} pós-heartbeat falhou:`,
+            err instanceof Error ? err.message : err,
+          );
+        });
+      }
+    } else if (h.packageUpdates) {
       void matchServer(server.id)
         .then(() => runImmediateAutoApplyForServer(server.id))
         .catch((err) => {

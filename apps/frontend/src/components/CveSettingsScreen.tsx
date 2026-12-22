@@ -2,7 +2,7 @@
  * Administração → CVE Feeds.
  *
  * Liga/desliga cada fonte de vulnerabilidade (NVD, CISA KEV, cve.now,
- * OSV, GHSA, advisories de distro), mostra a última sincronização e o
+ * OSV, GHSA, advisories de distro, MSRC), mostra a última sincronização e o
  * último erro de cada uma, e guarda as chaves opcionais. Também mostra
  * estatísticas do catálogo e o log dos últimos syncs.
  *
@@ -31,7 +31,8 @@ type SourceFlag =
   | 'cveNowEnabled'
   | 'osvEnabled'
   | 'ghsaEnabled'
-  | 'distroEnabled';
+  | 'distroEnabled'
+  | 'msrcEnabled';
 
 const SOURCE_ROWS: Array<{ key: VulnSourceKey; flag: SourceFlag; name: string; url: string }> = [
   { key: 'nvd', flag: 'nvdEnabled', name: 'NVD', url: 'https://nvd.nist.gov' },
@@ -43,6 +44,7 @@ const SOURCE_ROWS: Array<{ key: VulnSourceKey; flag: SourceFlag; name: string; u
   },
   { key: 'cve-now', flag: 'cveNowEnabled', name: 'cve.now', url: 'https://cve.now' },
   { key: 'distro', flag: 'distroEnabled', name: 'USN · RHSA · DSA', url: 'https://ubuntu.com/security/notices' },
+  { key: 'msrc', flag: 'msrcEnabled', name: 'Microsoft MSRC', url: 'https://msrc.microsoft.com/update-guide' },
   { key: 'osv', flag: 'osvEnabled', name: 'OSV.dev', url: 'https://osv.dev' },
   { key: 'ghsa', flag: 'ghsaEnabled', name: 'GitHub Advisories', url: 'https://github.com/advisories' },
 ];
@@ -54,6 +56,7 @@ const ALL_FLAGS_ON: Record<SourceFlag, boolean> = {
   osvEnabled: true,
   ghsaEnabled: true,
   distroEnabled: true,
+  msrcEnabled: true,
 };
 
 function fmtInterval(min: number): string {
@@ -99,6 +102,7 @@ export function CveSettingsScreen() {
         osvEnabled: r.settings.osvEnabled,
         ghsaEnabled: r.settings.ghsaEnabled,
         distroEnabled: r.settings.distroEnabled,
+        msrcEnabled: r.settings.msrcEnabled,
       });
       setOsvIncludeUnfixed(r.settings.osvIncludeUnfixed);
       setSyncEnabled(r.settings.syncEnabled);

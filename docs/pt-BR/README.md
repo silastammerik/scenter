@@ -257,6 +257,26 @@ Sem token. O agent abre um *device-code* de 8 caracteres, mostra a URL de
 aprovação, e fica em polling até você confirmar no dashboard
 (`/install/XXXX-XXXX`). Padrão **gh CLI**.
 
+### Windows (novo)
+
+O suporte a Windows é novo. O agent é um script PowerShell (sem binário, sem
+módulos de terceiros) para Windows Server 2016, 2019, 2022 e 2025 e
+Windows 10/11, no Windows PowerShell 5.1 ou no PowerShell 7. Num PowerShell
+aberto **como administrador**:
+
+```powershell
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+irm https://SEU-DOMINIO.com/agent/install.ps1 | iex
+```
+
+Mesmo fluxo de device-code. O instalador se recusa a rodar sem elevação e só
+aceita HTTPS. Ele instala em `C:\Program Files\sCenter`, guarda o token em
+`C:\ProgramData\sCenter` (DPAPI, ACL só para SYSTEM e Administradores) e
+registra duas tarefas agendadas que rodam como SYSTEM. Para remover, rode
+`irm https://SEU-DOMINIO.com/agent/uninstall.ps1 | iex` do mesmo jeito.
+Checklist de teste manual (em inglês):
+[docs/windows-agent-test-checklist.md](../windows-agent-test-checklist.md).
+
 ## Scripts úteis
 
 ```bash

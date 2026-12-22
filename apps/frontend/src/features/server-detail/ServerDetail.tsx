@@ -160,6 +160,8 @@ export function ServerDetail({
   const ipsCount = snap?.ips.length ?? 0;
   const phpCount = snap?.phpVersions.length ?? 0;
   const hasAgent = dto.agent.installed;
+  // Windows: a aba Auto-update (CVE auto-apply de pacotes) não se aplica.
+  const isWindows = dto.osFamily === 'windows';
 
   // Detecta painel (cPanel/Plesk/DirectAdmin) instalado. Sem painel, a
   // aba unificada some (Contas+PHP ficariam vazias) — IPs também.
@@ -175,7 +177,7 @@ export function ServerDetail({
     { id: 'charts', label: t('tabs.charts') },
     ...(hasAgent ? [{ id: 'security', label: t('tabs.security') } as TabSpec] : []),
     ...(hasAgent ? [{ id: 'updates', label: t('tabs.updates') } as TabSpec] : []),
-    ...(hasAgent ? [{ id: 'autoupdate', label: t('tabs.autoupdate') } as TabSpec] : []),
+    ...(hasAgent && !isWindows ? [{ id: 'autoupdate', label: t('tabs.autoupdate') } as TabSpec] : []),
     { id: 'services', label: t('tabs.services'), count: servicesCount },
     ...(hasPanel ? [{ id: 'ips', label: t('tabs.ips'), count: ipsCount } as TabSpec] : []),
     ...(hasAgent ? [{ id: 'terminal', label: t('tabs.terminal') } as TabSpec] : []),
@@ -599,10 +601,14 @@ export function ServerDetail({
       {snap && tab === 'overview' && <ServerOverviewTab dto={dto} />}
       {tab === 'charts' && <ServerChartsTab serverId={dto.id} />}
       {tab === 'security' && (
-        <ServerSecurityTab serverId={dto.id} osRelease={snap?.osRelease ?? null} />
+        <ServerSecurityTab
+          serverId={dto.id}
+          osRelease={snap?.osRelease ?? null}
+          isWindows={isWindows}
+        />
       )}
       {tab === 'updates' && <ServerUpdatesTab serverId={dto.id} />}
-      {tab === 'autoupdate' && <ServerAutoUpdateTab serverId={dto.id} />}
+      {tab === 'autoupdate' && !isWindows && <ServerAutoUpdateTab serverId={dto.id} />}
       {snap && tab === 'panel' && (
         <ServerPanelTab snap={snap} panelKind={primaryPanelKind} />
       )}

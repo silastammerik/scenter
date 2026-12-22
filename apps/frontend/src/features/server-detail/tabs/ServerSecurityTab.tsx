@@ -31,11 +31,14 @@ import { SecurityFixTerminalModal } from '@/features/server-detail/SecurityFixTe
 export function ServerSecurityTab({
   serverId,
   osRelease,
+  isWindows = false,
 }: {
   serverId: string;
   /** Vem do snapshot — usado pra renderizar comandos de fix
    *  específicos pra distro (apt vs dnf vs zypper). */
   osRelease?: string | null;
+  /** Servidor Windows: checks `win_*`, sem fixes automáticos. */
+  isWindows?: boolean;
 }) {
   const { t } = useTranslation('server', { keyPrefix: 'security_tab' });
   const [report, setReport] = useState<SecurityAuditReport | null>(null);
@@ -106,7 +109,9 @@ export function ServerSecurityTab({
       <div className="p-5 max-w-3xl">
         <Card className="p-5 text-[13px] text-zinc-300 space-y-3">
           <div className="font-medium text-zinc-100 text-[14px]">{t('empty_title')}</div>
-          <div className="text-zinc-500 text-[12.5px]">{t('empty_body')}</div>
+          <div className="text-zinc-500 text-[12.5px]">
+            {t(isWindows ? 'empty_body_windows' : 'empty_body')}
+          </div>
           <Btn
             variant="ghost"
             size="sm"
@@ -202,7 +207,9 @@ export function ServerSecurityTab({
         </table>
       </Card>
 
-      <div className="text-[11px] text-zinc-500 font-mono">{t('footer_note')}</div>
+      <div className="text-[11px] text-zinc-500 font-mono">
+        {t(isWindows ? 'footer_note_windows' : 'footer_note')}
+      </div>
     </div>
   );
 }
@@ -241,6 +248,11 @@ function SecurityCheckRow({
   onApplied: () => void;
 }) {
   const { t } = useTranslation('server', { keyPrefix: 'security_tab' });
+  // O agent Windows manda o rótulo em inglês; traduzimos pelo id do check e
+  // caímos no rótulo do agent quando o id ainda não tem tradução.
+  const label = check.id.startsWith('win_')
+    ? t(`windows_checks.${check.id}`, { defaultValue: check.label })
+    : check.label;
   const cfg = SECURITY_STATUS_STYLES[check.status];
   const statusLabelKey =
     check.status === 'pass'
@@ -288,7 +300,7 @@ function SecurityCheckRow({
           </span>
         </td>
         <td className="px-3 py-2.5">
-          <div className="text-zinc-100">{check.label}</div>
+          <div className="text-zinc-100">{label}</div>
           {check.detail && (
             <div className="text-[11.5px] text-zinc-500 mt-0.5">{check.detail}</div>
           )}
@@ -323,7 +335,7 @@ function SecurityCheckRow({
         </td>
       </tr>
       {showCommand && fix && (
-        <Modal title={t('modal_how_to_fix', { check: check.label })} onClose={() => setShowCommand(false)}>
+        <Modal title={t('modal_how_to_fix', { check: label })} onClose={() => setShowCommand(false)}>
           <div className="space-y-3">
             {fix.note && (
               <div
@@ -366,7 +378,7 @@ function SecurityCheckRow({
         <SecurityFixTerminalModal
           serverId={serverId}
           taskId={applyTask.id}
-          title={t('modal_apply_title', { check: check.label })}
+          title={t('modal_apply_title', { check: label })}
           onClose={() => {
             setApplyTask(null);
             onApplied();

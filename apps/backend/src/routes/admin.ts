@@ -921,6 +921,7 @@ const cveSettingsSchema = z.object({
   osvEnabled: z.boolean().optional(),
   ghsaEnabled: z.boolean().optional(),
   distroEnabled: z.boolean().optional(),
+  msrcEnabled: z.boolean().optional(),
   osvIncludeUnfixed: z.boolean().optional(),
   syncEnabled: z.boolean().optional(),
   syncIntervalMin: z.number().int().min(15).max(1440).optional(),

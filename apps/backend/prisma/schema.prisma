@@ -225,6 +225,8 @@ model CveSettings {
   osvEnabled          Boolean   @default(true)
   ghsaEnabled         Boolean   @default(true)
   distroEnabled       Boolean   @default(true)
+  /// MSRC (Windows): só baixa o catálogo quando existe servidor Windows.
+  msrcEnabled         Boolean   @default(true)
   /// OSV: também abrir achado de vulnerabilidade que a distro ainda não corrigiu.
   osvIncludeUnfixed   Boolean   @default(false)
   syncEnabled         Boolean   @default(true)
@@ -826,6 +828,12 @@ model Server {
   agentLastSeen DateTime?
   agentVersion  String?
   /**
+   * Família do sistema, derivada do heartbeat do agente: "linux" ou
+   * "windows". null = ainda sem heartbeat (ou servidor só-WHM); o resto do
+   * código trata null como Linux.
+   */
+  osFamily      String?
+  /**
    * Auto-apply de CVE (Fase 2): quando o engine encontra updates no escopo
    * pela 1ª vez nesse servidor, ele só SIMULA (dry-run) e seta isso. Só aplica
    * de verdade a partir da passada seguinte. null = nunca passou pelo dry-run.
@@ -1151,6 +1159,14 @@ model Snapshot {
   panelsJson         String?
   securityJson       String?
   packageUpdatesJson String?
+  /**
+   * Só agente Windows. `windowsJson` é a ficha do sistema (edição, build,
+   * domínio) e vem em todo heartbeat. `windowsInventoryJson` são os hotfixes
+   * e programas instalados, enviados a cada ~6h — nos demais heartbeats fica
+   * null e a última leitura válida é buscada por query.
+   */
+  windowsJson          String?
+  windowsInventoryJson String?
 
   /**
    * Indica que o servidor precisa de reboot (kernel/libs core atualizadas).

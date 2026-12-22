@@ -12,6 +12,7 @@
  *       CISA KEV ....... 6 h     (arquivo completo)
  *       GHSA ........... 6 h     (delta)
  *       Advisories ..... 3 h     (USN / RHSA / DSA)
+ *       MSRC ........... 6 h     (só com servidor Windows no painel)
  *       OSV ............ 6 h por servidor (inventário novo: na hora)
  *
  *     O intervalo geral do admin (`syncIntervalMin`, padrão 60) é o

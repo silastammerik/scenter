@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { securityCheckLabel } from '@/lib/securityCheckLabel';
 import type { SecurityAuditReport, SecurityCheckStatus, ServerDTO } from '@repo/types';
 import { I } from '@/components/icons';
 import { Btn, Card } from '@/components/ui';
@@ -386,7 +387,7 @@ export function SecurityScreen({
                 return (
                   <div key={c.id} className="px-4 py-2.5 flex items-center gap-3">
                     <div className="min-w-0 flex-1">
-                      <div className="text-[12.5px] truncate">{c.label}</div>
+                      <div className="text-[12.5px] truncate">{securityCheckLabel(c)}</div>
                       <div className="text-[10.5px] font-mono text-zinc-500 mt-0.5">
                         <span className={sevColor}>{c.severity}</span> · id:{c.id}
                       </div>

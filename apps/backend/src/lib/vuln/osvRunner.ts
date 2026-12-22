@@ -29,6 +29,14 @@ export async function runOsvForServer(serverId: number): Promise<OsvRunResult> {
   const settings = await getCveSettings();
   if (!settings.osvEnabled) return { ...empty, skipped: 'OSV desligado' };
 
+  // Windows é coberto pelo MSRC (`lib/msrc.ts`); o OSV não tem
+  // ecossistema pra ele e não deve tocar nos achados desses servidores.
+  const server = await prisma.server.findUnique({
+    where: { id: serverId },
+    select: { osFamily: true },
+  });
+  if (server?.osFamily === 'windows') return { ...empty, skipped: 'servidor Windows' };
+
   const loaded = await loadInventory(serverId);
   if (!loaded) return { ...empty, skipped: 'sem inventário de pacotes' };
 
@@ -104,9 +112,15 @@ export interface OsvSweepResult {
 export async function sweepOsv(opts: { force?: boolean } = {}): Promise<OsvSweepResult | null> {
   const staleBefore = new Date(Date.now() - OSV_CACHE_TTL_MS);
   const rows = await prisma.serverPackageInventory.findMany({
-    where: opts.force
-      ? {}
-      : { OR: [{ osvCheckedAt: null }, { osvCheckedAt: { lt: staleBefore } }] },
+    where: {
+      // Servidor Windows fica de fora (ver `runOsvForServer`). O `OR` é
+      // por causa do NULL: `osFamily <> 'windows'` sozinho descartaria os
+      // servidores antigos, que não têm a coluna preenchida.
+      server: { OR: [{ osFamily: null }, { osFamily: { not: 'windows' } }] },
+      ...(opts.force
+        ? {}
+        : { OR: [{ osvCheckedAt: null }, { osvCheckedAt: { lt: staleBefore } }] }),
+    },
     select: { serverId: true },
     orderBy: { osvCheckedAt: { sort: 'asc', nulls: 'first' } },
   });

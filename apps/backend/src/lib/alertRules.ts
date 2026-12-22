@@ -52,6 +52,14 @@ export interface RuleContext {
   now: Date;
   /** Overrides do user. Quando null/vazio, todos os params usam defaults. */
   ruleConfigs?: AlertRuleConfigsMap;
+  /**
+   * Família do sistema. Ausente/null = Linux (comportamento de sempre). No
+   * Windows mudam: o disco principal (C: em vez de /) e o texto das regras
+   * de agent offline, reboot pendente e atualizações. `load_high` e
+   * `cpanel_outdated` não disparam porque o agente Windows não manda
+   * load average nem versão de cPanel.
+   */
+  osFamily?: 'linux' | 'windows' | null;
 }
 
 /** Resolve params da regra considerando overrides do workspace + defaults. */
@@ -68,9 +76,14 @@ function isEnabled(ctx: RuleContext, ruleId: AlertRuleId): boolean {
 
 // ── Util: filesystem principal (igual ao front) ──────────────────────────
 
-function mainFilesystem(fs: ServerFilesystem[]): ServerFilesystem | null {
+export function mainFilesystem(
+  fs: ServerFilesystem[],
+  osFamily?: 'linux' | 'windows' | null,
+): ServerFilesystem | null {
   if (fs.length === 0) return null;
-  const root = fs.find((f) => f.mount === '/');
+  // Windows: o volume do sistema é C: (o agente manda a letra, sem barra).
+  const rootMount = osFamily === 'windows' ? 'C:' : '/';
+  const root = fs.find((f) => f.mount === rootMount);
   if (root && root.totalKB > 0) return root;
   return [...fs].sort((a, b) => b.totalKB - a.totalKB)[0] ?? null;
 }
@@ -79,7 +92,7 @@ function mainFilesystem(fs: ServerFilesystem[]): ServerFilesystem | null {
 
 function evaluateDisk(ctx: RuleContext): RuleViolation | null {
   const fs = ctx.snapshot?.filesystems ?? [];
-  const main = mainFilesystem(fs);
+  const main = mainFilesystem(fs, ctx.osFamily);
   if (!main || main.totalKB === 0) return null;
   const pct = Math.round((main.usedKB / main.totalKB) * 100);
   // Crítico é checado ANTES do alto — overlapping intencional. Se o
@@ -124,7 +137,7 @@ function evaluateDisk(ctx: RuleContext): RuleViolation | null {
  */
 function evaluateOtherDisks(ctx: RuleContext): RuleViolation | null {
   const fs = ctx.snapshot?.filesystems ?? [];
-  const main = mainFilesystem(fs);
+  const main = mainFilesystem(fs, ctx.osFamily);
   if (!main) return null;
   const others = fs
     .filter((f) => f.mount !== main.mount && f.totalKB > 0)
@@ -144,7 +157,7 @@ function evaluateOtherDisks(ctx: RuleContext): RuleViolation | null {
         ruleId: 'disk_other_critical',
         severity: 'critical',
         title: 'Partição secundária quase cheia',
-        message: `A partição ${worst.mount} está a ${worst.pct}% usado${extraLabel} (limite: ${crit}%). Pode parar serviços que escrevem nela (uploads, logs, banco) mesmo com / livre.`,
+        message: `A partição ${worst.mount} está a ${worst.pct}% usado${extraLabel} (limite: ${crit}%). Pode parar serviços que escrevem nela (uploads, logs, banco) mesmo com ${ctx.osFamily === 'windows' ? 'C:' : '/'} livre.`,
         found: `${worst.pct}% (${worst.mount})`,
       };
     }
@@ -181,7 +194,10 @@ export function evaluateAgentOffline(ctx: RuleContext): RuleViolation | null {
     ruleId: 'agent_offline',
     severity: 'critical',
     title: 'Agent offline',
-    message: `O agent parou de mandar heartbeat ${label}. Verifique o serviço scenter-tick.timer e a conectividade.`,
+    message:
+      ctx.osFamily === 'windows'
+        ? `O agent parou de mandar heartbeat ${label}. Verifique a tarefa agendada "sCenter Agent Tick" (Agendador de Tarefas > sCenter) e a conectividade.`
+        : `O agent parou de mandar heartbeat ${label}. Verifique o serviço scenter-tick.timer e a conectividade.`,
     found: label,
   };
 }
@@ -232,7 +248,10 @@ function evaluatePackageUpdates(ctx: RuleContext): RuleViolation | null {
       ruleId: 'updates_security',
       severity: 'warning',
       title: 'Atualizações de segurança pendentes',
-      message: `${securityPkgs.length} pacote${securityPkgs.length === 1 ? '' : 's'} com correção de segurança aguardando aplicação (${report.manager}).`,
+      message:
+        report.manager === 'windows-update'
+          ? `${securityPkgs.length} atualizaç${securityPkgs.length === 1 ? 'ão' : 'ões'} de segurança do Windows aguardando instalação (Windows Update).`
+          : `${securityPkgs.length} pacote${securityPkgs.length === 1 ? '' : 's'} com correção de segurança aguardando aplicação (${report.manager}).`,
       found: `${securityPkgs.length} sec`,
     };
   }
@@ -283,6 +302,18 @@ function evaluateRebootRequired(ctx: RuleContext): RuleViolation | null {
   const s = ctx.snapshot;
   if (!s || s.rebootRequired !== true) return null;
   const pkgs = s.rebootRequiredPkgs ?? [];
+  if (ctx.osFamily === 'windows') {
+    // No Windows a lista traz os motivos (Windows Update, Component Based
+    // Servicing, troca de arquivos pendente), não nomes de pacote.
+    const why = pkgs.length > 0 ? ` Motivo: ${pkgs.slice(0, 5).join(', ')}.` : '';
+    return {
+      ruleId: 'reboot_required',
+      severity: 'warning',
+      title: 'Servidor precisa de reboot',
+      message: `O Windows está com um reinício pendente.${why} Programe um reboot em janela de manutenção.`,
+      found: pkgs.length > 0 ? pkgs.slice(0, 3).join(', ').slice(0, 80) : 'pending',
+    };
+  }
   const pkgsLabel =
     pkgs.length > 0
       ? ` Pacotes que pediram: ${pkgs.slice(0, 5).join(', ')}${pkgs.length > 5 ? `, +${pkgs.length - 5}` : ''}.`

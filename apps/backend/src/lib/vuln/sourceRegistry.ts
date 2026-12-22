@@ -6,8 +6,8 @@
  * sobrevive a restart: o backend não refaz tudo a cada boot.
  *
  * Ordem de execução: catálogo (NVD → KEV → cve.now → GHSA) → advisories
- * de distro → matcher de advisories → OSV. Falha de uma fonte não
- * impede as outras.
+ * de distro → MSRC (Windows) → matcher de advisories → OSV. Falha de
+ * uma fonte não impede as outras.
  */
 
 import type { VulnSourceKey, VulnSourceStatusDTO } from '@repo/types';
@@ -15,8 +15,9 @@ import { syncCisaKev, syncCveNow, syncNvd } from '@/lib/cveFeeds';
 import { getCveSettings, type ResolvedCveSettings } from '@/lib/cveSettings';
 import { syncDebian, syncRedHat, syncUbuntu } from '@/lib/distroAdvisories';
 import { prisma } from '@/lib/prisma';
+import { MSRC_SOURCE, syncMsrc } from '@/lib/msrc';
 import { matchAllServers } from '@/lib/securityMatcher';
-import { DISTRO_SOURCE_KEY, dropSource } from '@/lib/vuln/findingStore';
+import { DISTRO_SOURCE_KEY, MSRC_SOURCE_KEY, dropSource } from '@/lib/vuln/findingStore';
 import { syncGhsa } from '@/lib/vuln/ghsaFeed';
 import { invalidateOsvChecks, sweepOsv } from '@/lib/vuln/osvRunner';
 import { OSV_SOURCE_KEY } from '@/lib/vuln/osvSource';
@@ -30,6 +31,20 @@ interface SourceDef {
   run: (force: boolean) => Promise<void>;
   /** Muda o catálogo que o matcher de advisories usa. */
   feedsMatcher: boolean;
+  /**
+   * Há algo pra esta fonte fazer agora? Ausente = sempre. Fonte que não
+   * se aplica não roda nem com `force` e não registra execução.
+   */
+  applicable?: () => Promise<boolean>;
+}
+
+/** O catálogo MSRC só serve a servidor Windows (cada mês pesa ~20 MB). */
+async function hasWindowsServer(): Promise<boolean> {
+  const row = await prisma.server.findFirst({
+    where: { osFamily: 'windows' },
+    select: { id: true },
+  });
+  return row !== null;
 }
 
 async function runDistroAdvisories(): Promise<void> {
@@ -59,6 +74,14 @@ const SOURCES: SourceDef[] = [
     enabled: (s) => s.distroEnabled,
     run: runDistroAdvisories,
     feedsMatcher: true,
+  },
+  {
+    key: 'msrc',
+    logSources: [MSRC_SOURCE],
+    enabled: (s) => s.msrcEnabled,
+    run: () => syncMsrc(),
+    feedsMatcher: true,
+    applicable: hasWindowsServer,
   },
   {
     key: 'osv',
@@ -141,6 +164,7 @@ export async function runSources(opts: { force?: boolean } = {}): Promise<VulnSo
         continue;
       }
       if (!opts.force && !isDue(def.key, await lastRunOf(def), settings.syncIntervalMin)) continue;
+      if (def.applicable && !(await def.applicable())) continue;
       ran.push(def.key);
       try {
         await def.run(!!opts.force);
@@ -150,8 +174,9 @@ export async function runSources(opts: { force?: boolean } = {}): Promise<VulnSo
       if (def.feedsMatcher) catalogChanged = true;
     }
 
-    // Catálogo mudou → revisita os achados de advisories em todos os servidores.
-    if (catalogChanged && settings.distroEnabled) {
+    // Catálogo mudou → revisita os achados de advisories em todos os
+    // servidores (Linux pela fonte "distro", Windows pela "msrc").
+    if (catalogChanged && (settings.distroEnabled || settings.msrcEnabled)) {
       try {
         const r = await matchAllServers();
         console.log(`[vuln] matcher de advisories rodou em ${r.scanned} servidores`);
@@ -189,7 +214,13 @@ export async function onCveSettingsChanged(
   if (before.distroEnabled && !after.distroEnabled) {
     await dropSource(DISTRO_SOURCE_KEY);
   }
-  if (!before.distroEnabled && after.distroEnabled) {
+  if (before.msrcEnabled && !after.msrcEnabled) {
+    await dropSource(MSRC_SOURCE_KEY);
+  }
+  if (
+    (!before.distroEnabled && after.distroEnabled) ||
+    (!before.msrcEnabled && after.msrcEnabled)
+  ) {
     await matchAllServers();
   }
   if (before.osvIncludeUnfixed !== after.osvIncludeUnfixed) {

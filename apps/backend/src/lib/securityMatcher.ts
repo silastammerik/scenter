@@ -14,6 +14,10 @@
  *   5. Achado que não aparece mais no scan perde a fonte "distro" e só
  *      vira `resolved` quando nenhuma outra fonte o confirma.
  *
+ * Servidor Windows segue outro caminho: o build do sistema é comparado
+ * com o catálogo MSRC (`lib/msrc.ts`) e os achados entram como fonte
+ * "msrc".
+ *
  * Sem fallback NVD-only nessa V1: matcher só dispara quando há advisory
  * (confiança alta). Match por CPE NVD vai pra Sprint 2.1 — gera muito
  * falso-positivo sem checagem de versão fixada.
@@ -26,6 +30,7 @@
 import type { PackageUpdate, PackageUpdatesReport } from '@repo/types';
 import { prisma } from '@/lib/prisma';
 import { getCveSettings } from '@/lib/cveSettings';
+import { matchWindowsServer } from '@/lib/msrc';
 import { applyHits, DISTRO_SOURCE_KEY } from '@/lib/vuln/findingStore';
 import type { VulnHit } from '@/lib/vuln/types';
 import { compareVersions, detectDistro, type DistroInfo } from '@/lib/vuln/versions';
@@ -61,12 +66,35 @@ export interface MatchResult {
 export async function matchServer(serverId: number): Promise<MatchResult> {
   const server = await prisma.server.findUnique({
     where: { id: serverId },
-    select: { id: true, label: true, workspaceId: true },
+    select: { id: true, label: true, workspaceId: true, osFamily: true },
   });
   if (!server) {
     return makeSkipped(serverId, 'unknown', 'server não encontrado');
   }
-  if (!(await getCveSettings()).distroEnabled) {
+  const settings = await getCveSettings();
+
+  // Windows não tem "pacote com versão corrigida": o catálogo é o MSRC e
+  // a comparação é pelo build do sistema (ver lib/msrc.ts).
+  if (server.osFamily === 'windows') {
+    if (!settings.msrcEnabled) {
+      return makeSkipped(serverId, server.label, 'MSRC desligado');
+    }
+    const w = await matchWindowsServer(server);
+    return {
+      serverId,
+      serverLabel: server.label,
+      distroFamily: 'windows',
+      distroRelease: w.releaseKey,
+      scannedAt: new Date(),
+      updatesScanned: w.advisoriesScanned,
+      findingsOpened: w.opened,
+      findingsUpdated: w.updated,
+      findingsResolved: w.resolved,
+      ...(w.skipped ? { skipped: w.skipped } : {}),
+    };
+  }
+
+  if (!settings.distroEnabled) {
     return makeSkipped(serverId, server.label, 'advisories de distro desligados');
   }
 
@@ -266,7 +294,10 @@ export async function matchAllServers(): Promise<{ scanned: number; results: Mat
   const servers = await prisma.server.findMany({
     select: { id: true },
     where: {
-      snapshots: { some: { packageUpdatesJson: { not: null } } },
+      OR: [
+        { snapshots: { some: { packageUpdatesJson: { not: null } } } },
+        { osFamily: 'windows' },
+      ],
     },
   });
   const results: MatchResult[] = [];
