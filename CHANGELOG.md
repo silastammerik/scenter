@@ -5,71 +5,71 @@
 
 ### Features
 
-* **admin:** cancelar assinatura paga — imediato ou no fim do período ([3635d69](https://github.com/silastammerik/scenter/commit/3635d6919ed363030e60ee6dc185b1b2c43557ac))
-* **admin:** dashboard de visão geral do sistema ([#24](https://github.com/silastammerik/scenter/issues/24)) ([94b338d](https://github.com/silastammerik/scenter/commit/94b338d802137bf935c2cefbd0d48492d4e196e2))
-* **admin:** gráficos no overview + clientes por nº de servidores ([#26](https://github.com/silastammerik/scenter/issues/26)) ([0eaec55](https://github.com/silastammerik/scenter/commit/0eaec5591e6f2b1402d5bbe6e0e3bf243290d657))
-* **agent:** opção --uninstall com remoção completa ([b7cefbd](https://github.com/silastammerik/scenter/commit/b7cefbd5f15ea409a809971c855b7acbf52fb861))
-* **billing:** gateway Stripe (USD) coexistindo com AbacatePay (BRL) ([4a54bfa](https://github.com/silastammerik/scenter/commit/4a54bfab9974d3672ad27867b4d252ff388cd605))
-* **billing:** moeda automática por país (CF-IPCountry) + override + lock ([46166d8](https://github.com/silastammerik/scenter/commit/46166d820473e5637a59b38d3ab8a9b90abc7b52))
-* **billing:** número humano de 8 dígitos por fatura ([84c9e3f](https://github.com/silastammerik/scenter/commit/84c9e3f73a03673b2474405fbea7b90b22012c00))
-* **billing:** roteamento de checkout ciente de gateways ativos (fallback) ([bb34b5a](https://github.com/silastammerik/scenter/commit/bb34b5a1c52e0e7ad875cba633b3831d6bab2a06))
-* **billing:** tabela de planos com cards 3-col + matriz de comparação ([dda625f](https://github.com/silastammerik/scenter/commit/dda625f401d4ca56487ed74a69f702201577742b))
-* **cve:** integrar cve.now como 3ª fonte de CVEs ([f80b17d](https://github.com/silastammerik/scenter/commit/f80b17d24d0d4103d092f2856ed91cc0342c9498))
-* **plans:** Free vê updates mas não aplica pelo sCenter ([#19](https://github.com/silastammerik/scenter/issues/19)) ([3836b4d](https://github.com/silastammerik/scenter/commit/3836b4d6fe1fb924e070efaa56d8b8ee36c878f2))
-* **plans:** teaser de segurança no Free + addon DirectAdmin ([5c8efb3](https://github.com/silastammerik/scenter/commit/5c8efb3dbbcc5b3160d3589fd69d6f9c9eb882c8))
-* **roadmap:** board público votável com tradução e descrição por IA ([9f2c4f0](https://github.com/silastammerik/scenter/commit/9f2c4f0395cfa94eec6524f654ef2cbf8d71f98a))
-* **security:** notificar auto-apply de CVE (popup nativo + destaque no feed) ([16a9505](https://github.com/silastammerik/scenter/commit/16a95058fdd08a55286bec726ca129cfa24016fb))
-* **selfhosted:** desliga paywall no build self-hosted (billing, invoices, upgrade, trial) ([e8ae3fd](https://github.com/silastammerik/scenter/commit/e8ae3fdf6e4ded96d17ae6a370c61cc7f538de12))
-* **selfhosted:** instalação self-hosted em containers (open source) ([e847df1](https://github.com/silastammerik/scenter/commit/e847df10ca990603ec8ea8f112a8ef023aa83c3c))
-* **server:** detectar e mostrar IP público (v4 + v6) no header ([#22](https://github.com/silastammerik/scenter/issues/22)) ([d9c8746](https://github.com/silastammerik/scenter/commit/d9c8746f013c16f3909a965c28446f154fb7c33e))
-* **tickets:** sistema de chamados de suporte na Ajuda + admin ([80a59a1](https://github.com/silastammerik/scenter/commit/80a59a12ccc4966027ffdc576db570aef6806dbd))
+* **admin:** cancelar assinatura paga — imediato ou no fim do período ([fc810c1](https://github.com/silastammerik/scenter/commit/fc810c18180524fea1cd4a5b8f3a73a17e3e601d))
+* **admin:** dashboard de visão geral do sistema ([#24](https://github.com/silastammerik/scenter/issues/24)) ([3d7b30a](https://github.com/silastammerik/scenter/commit/3d7b30a03b1702c8c056ff005b8da929fb180722))
+* **admin:** gráficos no overview + clientes por nº de servidores ([#26](https://github.com/silastammerik/scenter/issues/26)) ([530b379](https://github.com/silastammerik/scenter/commit/530b3796c22e1bf8795654ebf758c8e30bcb6bbf))
+* **agent:** opção --uninstall com remoção completa ([971dbc7](https://github.com/silastammerik/scenter/commit/971dbc72bd42d7d069281ef4dcbbe21f9826b07e))
+* **billing:** gateway Stripe (USD) coexistindo com AbacatePay (BRL) ([4d7d963](https://github.com/silastammerik/scenter/commit/4d7d963f1f93027c6f8e02215bbc9326db19ca1b))
+* **billing:** moeda automática por país (CF-IPCountry) + override + lock ([58c3d18](https://github.com/silastammerik/scenter/commit/58c3d1808967d2d4e4217e3ccd06e1ab76ad17ca))
+* **billing:** número humano de 8 dígitos por fatura ([0268bcb](https://github.com/silastammerik/scenter/commit/0268bcb3e6e475da10874ae3ed23beac18ae5c2c))
+* **billing:** roteamento de checkout ciente de gateways ativos (fallback) ([71404e3](https://github.com/silastammerik/scenter/commit/71404e308ea292a9da823ae5c0027540bf0db5d9))
+* **billing:** tabela de planos com cards 3-col + matriz de comparação ([38a462d](https://github.com/silastammerik/scenter/commit/38a462db4c5b5456078607ea7b9ff683a98998c9))
+* **cve:** integrar cve.now como 3ª fonte de CVEs ([83f608d](https://github.com/silastammerik/scenter/commit/83f608de49d7cd57874780f2fd052ed941d566e0))
+* **plans:** Free vê updates mas não aplica pelo sCenter ([#19](https://github.com/silastammerik/scenter/issues/19)) ([6add692](https://github.com/silastammerik/scenter/commit/6add692ae93b5d12c6bd8255cb088b43a016b8e2))
+* **plans:** teaser de segurança no Free + addon DirectAdmin ([80598c1](https://github.com/silastammerik/scenter/commit/80598c13190607b8452f4d9f2c9174c2c8a756c5))
+* **roadmap:** board público votável com tradução e descrição por IA ([812288d](https://github.com/silastammerik/scenter/commit/812288da39d9c903806070f67da8619464e31eca))
+* **security:** notificar auto-apply de CVE (popup nativo + destaque no feed) ([e07d014](https://github.com/silastammerik/scenter/commit/e07d0142c239f428dc3f1536a01e6edfa1658fb1))
+* **selfhosted:** desliga paywall no build self-hosted (billing, invoices, upgrade, trial) ([b611aa3](https://github.com/silastammerik/scenter/commit/b611aa33ba9020be307534e239e8bdcc7a805683))
+* **selfhosted:** instalação self-hosted em containers (open source) ([94c172e](https://github.com/silastammerik/scenter/commit/94c172e18621d3bcfd76e276d8a2c7cc7dcb8203))
+* **server:** detectar e mostrar IP público (v4 + v6) no header ([#22](https://github.com/silastammerik/scenter/issues/22)) ([de1628e](https://github.com/silastammerik/scenter/commit/de1628e6b79ddf9f51ccb14cd71b35bbfcc35340))
+* **tickets:** sistema de chamados de suporte na Ajuda + admin ([d37e8c7](https://github.com/silastammerik/scenter/commit/d37e8c78af9c818057ea012882062dfd6e42d98e))
 
 
 ### Bug Fixes
 
-* **agent:** bloquear injeção via ?base= no install.sh e remover tail_log ([0e6955e](https://github.com/silastammerik/scenter/commit/0e6955e1ff636adef9aa5a12544f375030963fdc))
-* **auth:** 1º boot cria workspace + subscription pro admin inicial ([56bdb98](https://github.com/silastammerik/scenter/commit/56bdb98082ac6bfd1a9d0159fe72990bd9ee744a))
-* **billing:** AbacatePay redireciona ao sCenter após pagamento (completionUrl) ([4554c9a](https://github.com/silastammerik/scenter/commit/4554c9aa06922d380a3826133ac0f792b4ca7ee3))
-* **billing:** default de moeda = BRL quando país desconhecido (+ /whereami) ([cf755f4](https://github.com/silastammerik/scenter/commit/cf755f4ced538a7c2372485f32a3028d7b257491))
-* **billing:** parsear payload v2 aninhado no webhook (data.checkout/subscription) ([56a4282](https://github.com/silastammerik/scenter/commit/56a42820232507616275e2e8d0aa785c0e5d34db))
-* **billing:** self-heal iterativo de refs stale no checkout + delete de webhook via query ([b2cd4de](https://github.com/silastammerik/scenter/commit/b2cd4dec3426a42e5fe9c2128dd58fd54ab53e72))
-* **billing:** Stripe UI — publishable acima do secret + botão registrar webhook sempre clicável ([694948d](https://github.com/silastammerik/scenter/commit/694948d24572f7797dd7b3e538937c4c7c1b972b))
-* **billing:** webhook AbacatePay lê externalId/workspaceId de data.checkout ([182bb0c](https://github.com/silastammerik/scenter/commit/182bb0cbec03d1d96f63c2f43eae5b1e463f4858))
-* **i18n:** servidor não é só cPanel/WHM no estado vazio ([#18](https://github.com/silastammerik/scenter/issues/18)) ([66face4](https://github.com/silastammerik/scenter/commit/66face472cf1cb9ea589010c003b2139b7286cdb))
-* **landing:** resolver comando de instalação e CTAs pelo domínio atual ([d157719](https://github.com/silastammerik/scenter/commit/d157719fcb033dfebdd5a210af0d4db478f1931e))
-* **landing:** self-hosted remove 'Pricing' do footer ([c0b379a](https://github.com/silastammerik/scenter/commit/c0b379a48e5775f6b2883923c6012e4bb3b83548))
-* **plans:** esconder/gatear o botão Ping no plano Free ([#20](https://github.com/silastammerik/scenter/issues/20)) ([34deccf](https://github.com/silastammerik/scenter/commit/34deccff99839e39507542ad17b6f2d7e72e6ab4))
-* **security:** aplicar correções obrigatórias do audit de segurança ([fb327d4](https://github.com/silastammerik/scenter/commit/fb327d47268d8e807404cda4e63933e22a38e82c))
-* **servers:** aceitar security_refresh no force audit ([#27](https://github.com/silastammerik/scenter/issues/27)) ([b46fdc7](https://github.com/silastammerik/scenter/commit/b46fdc7fb040f32722e55a74338cc29296857a01))
-* **ui:** esconder a barrinha de rolagem da navegação de abas ([#21](https://github.com/silastammerik/scenter/issues/21)) ([67bdb99](https://github.com/silastammerik/scenter/commit/67bdb99e6f0cc0f23539be081b02602b49d8aaa4))
-* **ui:** footer não colava na base (min-h-0 no main) ([#23](https://github.com/silastammerik/scenter/issues/23)) ([d6ffe1d](https://github.com/silastammerik/scenter/commit/d6ffe1d55165573eaf6beae9e0fa40015ce4ee34))
+* **agent:** bloquear injeção via ?base= no install.sh e remover tail_log ([2ea2245](https://github.com/silastammerik/scenter/commit/2ea2245e3cdabd4fb1442bd906f3d0f9a8578839))
+* **auth:** 1º boot cria workspace + subscription pro admin inicial ([1b18bfd](https://github.com/silastammerik/scenter/commit/1b18bfdb99c1f238e70a50349ae9c5e0188a12f4))
+* **billing:** AbacatePay redireciona ao sCenter após pagamento (completionUrl) ([000b3bb](https://github.com/silastammerik/scenter/commit/000b3bb26cdc2d15df9c8863d77354cdb3769b7b))
+* **billing:** default de moeda = BRL quando país desconhecido (+ /whereami) ([123f2f8](https://github.com/silastammerik/scenter/commit/123f2f8a3b8cb412743621cc37cd5202564db00b))
+* **billing:** parsear payload v2 aninhado no webhook (data.checkout/subscription) ([5ccb346](https://github.com/silastammerik/scenter/commit/5ccb346778157c38037d525ec2797623e2c85d32))
+* **billing:** self-heal iterativo de refs stale no checkout + delete de webhook via query ([a5b69fc](https://github.com/silastammerik/scenter/commit/a5b69fc57a98be6ed4e7655b1dc9606391463e3f))
+* **billing:** Stripe UI — publishable acima do secret + botão registrar webhook sempre clicável ([57c06da](https://github.com/silastammerik/scenter/commit/57c06da119d83fee216dd1d27c6a58b99c39ac09))
+* **billing:** webhook AbacatePay lê externalId/workspaceId de data.checkout ([c18b493](https://github.com/silastammerik/scenter/commit/c18b493762c80ad3c0a4753a0eaacdc8a3364dd9))
+* **i18n:** servidor não é só cPanel/WHM no estado vazio ([#18](https://github.com/silastammerik/scenter/issues/18)) ([b432945](https://github.com/silastammerik/scenter/commit/b43294593c16abe7631bad56b65e73446296a430))
+* **landing:** resolver comando de instalação e CTAs pelo domínio atual ([88c3280](https://github.com/silastammerik/scenter/commit/88c328024602f810fd1ae476979311f3a301bade))
+* **landing:** self-hosted remove 'Pricing' do footer ([e0a2a17](https://github.com/silastammerik/scenter/commit/e0a2a170c6c44abe2433850943c951a4b7a2aca4))
+* **plans:** esconder/gatear o botão Ping no plano Free ([#20](https://github.com/silastammerik/scenter/issues/20)) ([c372704](https://github.com/silastammerik/scenter/commit/c372704a0c490b262eef0d0df6d993769f7c4f0b))
+* **security:** aplicar correções obrigatórias do audit de segurança ([2b27fbd](https://github.com/silastammerik/scenter/commit/2b27fbdb7bd85153a45b64927a8fdbc517665742))
+* **servers:** aceitar security_refresh no force audit ([#27](https://github.com/silastammerik/scenter/issues/27)) ([4bd764b](https://github.com/silastammerik/scenter/commit/4bd764b7fa88404dbbccaa2aecb2d62438cee37a))
+* **ui:** esconder a barrinha de rolagem da navegação de abas ([#21](https://github.com/silastammerik/scenter/issues/21)) ([cba1395](https://github.com/silastammerik/scenter/commit/cba1395c98020937cf6bf78c5334ec425f4f515d))
+* **ui:** footer não colava na base (min-h-0 no main) ([#23](https://github.com/silastammerik/scenter/issues/23)) ([b7fdd20](https://github.com/silastammerik/scenter/commit/b7fdd20b6949ba0603fb50309386dafb0f82b256))
 
 ## [1.2.0](https://github.com/silastammerik/scenter/compare/v1.1.0...v1.2.0) (2026-06-09)
 
 
 ### Features
 
-* **contas:** ordenação por coluna na listagem de contas cPanel — disco, banda, inodes, status… ([c4567ae](https://github.com/silastammerik/scenter/commit/c4567ae7af5a56b42bfc0b74e03e17e74949e74c))
-* **servidor:** sessões ativas (who) na Visão geral — usuário, origem, terminal e horário de login ([c4567ae](https://github.com/silastammerik/scenter/commit/c4567ae7af5a56b42bfc0b74e03e17e74949e74c))
-* **changelog:** área de Changelog in-app — item na sidebar, versão clicável no rodapé e badge de "novo" ([7248c9d](https://github.com/silastammerik/scenter/commit/7248c9d06c65d3d11bfefc5efd03b4f34d0737ca))
+* **contas:** ordenação por coluna na listagem de contas cPanel — disco, banda, inodes, status… ([cfe34bc](https://github.com/silastammerik/scenter/commit/cfe34bc76d6eb472d567b38758f6b804862f44a1))
+* **servidor:** sessões ativas (who) na Visão geral — usuário, origem, terminal e horário de login ([cfe34bc](https://github.com/silastammerik/scenter/commit/cfe34bc76d6eb472d567b38758f6b804862f44a1))
+* **changelog:** área de Changelog in-app — item na sidebar, versão clicável no rodapé e badge de "novo" ([cdecc75](https://github.com/silastammerik/scenter/commit/cdecc75e4021e7df6985ce97141ab0533f223d55))
 
 
 ### Bug Fixes
 
-* **ui:** pausar o auto-refresh enquanto há um modal aberto (não fecha o pop-up no meio do uso) ([7cfd4c9](https://github.com/silastammerik/scenter/commit/7cfd4c9e14622e36c6b102bf3317e5219a68e8c5))
-* **changelog:** data da versão formatada no idioma selecionado ([237e0de](https://github.com/silastammerik/scenter/commit/237e0de55460592d580053cd26a851da44c0d4ad))
+* **ui:** pausar o auto-refresh enquanto há um modal aberto (não fecha o pop-up no meio do uso) ([12d2b66](https://github.com/silastammerik/scenter/commit/12d2b66ebc24e7c67d47e4aa0f3b5d74f7ec683c))
+* **changelog:** data da versão formatada no idioma selecionado ([be8e516](https://github.com/silastammerik/scenter/commit/be8e516632ee21335fd5917f746be7c16fcce04c))
 
 ## [1.1.0](https://github.com/silastammerik/scenter/compare/v1.0.0...v1.1.0) (2026-06-09)
 
 
 ### Features
 
-* **auth:** auto-logout por inatividade configurável por usuário ([1ee204e](https://github.com/silastammerik/scenter/commit/1ee204e28c629a96b13ef92d677d02600df18304))
-* **cve:** modo de auto-apply imediato + timing por servidor ([f2c4f19](https://github.com/silastammerik/scenter/commit/f2c4f19c06ece1e817791e6aac25e31f920a6fc1))
-* **landing:** bandeira 🇧🇷 no 'Feito no Brasil' e no rodapé 'Hospedado no Brasil' ([16f2de1](https://github.com/silastammerik/scenter/commit/16f2de1922746f4ceaddf7f605c69b42d651d81a))
+* **auth:** auto-logout por inatividade configurável por usuário ([85ae3fc](https://github.com/silastammerik/scenter/commit/85ae3fc884a46c68a0914145db43e2b7f863e71c))
+* **cve:** modo de auto-apply imediato + timing por servidor ([68a9ac7](https://github.com/silastammerik/scenter/commit/68a9ac7c0b214910b27ffadfe89e084df8711e30))
+* **landing:** bandeira 🇧🇷 no 'Feito no Brasil' e no rodapé 'Hospedado no Brasil' ([d3484b1](https://github.com/silastammerik/scenter/commit/d3484b1a2c7775e6320c17f940695f5a8ec7a22a))
 
 
 ### Bug Fixes
 
-* **alerts:** destrava a reconciliação de alertas (advisory lock int4) ([f7baed4](https://github.com/silastammerik/scenter/commit/f7baed481d012c40a803642bbecda0ad01ae731e))
-* **cve:** hardening do auto-apply — scan obsoleto, no-op, reboot-aware, cache do agente ([60335c2](https://github.com/silastammerik/scenter/commit/60335c217388f4439b4a46e7d3e11f5b48fbd127))
+* **alerts:** destrava a reconciliação de alertas (advisory lock int4) ([69c2b14](https://github.com/silastammerik/scenter/commit/69c2b1480bef4f33334b586c2d2ab99457777eb8))
+* **cve:** hardening do auto-apply — scan obsoleto, no-op, reboot-aware, cache do agente ([2c98532](https://github.com/silastammerik/scenter/commit/2c98532b4712ca6a2d2649c1f9a934004e04295a))
