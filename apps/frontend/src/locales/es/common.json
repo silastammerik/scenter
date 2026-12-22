@@ -135,5 +135,10 @@
     "download_failed": "la descarga falló (HTTP {{status}})",
     "upload_failed": "la subida falló (HTTP {{status}})",
     "unauthorized": "no autorizado"
+  },
+  "install_os": {
+    "aria": "Sistema operativo del servidor",
+    "linux": "Linux",
+    "windows": "Windows"
   }
 }

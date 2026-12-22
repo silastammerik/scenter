@@ -66,7 +66,10 @@
       "local": "(local)",
       "if_not_you": "If it wasn't you, on the server:",
       "cmd_kill_sessions": "# end active root sessions",
-      "cmd_review_log": "# review the auth.log"
+      "cmd_review_log": "# review the auth.log",
+      "user": "User",
+      "cmd_win_list_sessions": "# list the sessions and end the suspicious one (replace <ID> with the session id)",
+      "cmd_win_review_log": "# review the last hour of logons in the Security log"
     },
     "snapshot_first": "This was the first collection sent by this server after the agent was installed.",
     "agent_online": "The agent is reporting again after a period offline.",

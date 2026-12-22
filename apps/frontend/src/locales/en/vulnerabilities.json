@@ -73,6 +73,7 @@
   },
   "upgrade_cmd": {
     "ubuntu_debian": "# as root, or with sudo\napt-get update\napt-get install --only-upgrade {{pkg}}",
-    "rhel": "# as root\ndnf upgrade {{pkg}}\n# if the package is the kernel, reboot afterwards:\n#   reboot"
+    "rhel": "# as root\ndnf upgrade {{pkg}}\n# if the package is the kernel, reboot afterwards:\n#   reboot",
+    "msrc": "# install the cumulative update {{kb}} through Windows Update\n# (the server's Updates tab, or the button above)\n# then restart the server in your maintenance window"
   }
 }

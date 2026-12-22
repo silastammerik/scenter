@@ -160,7 +160,13 @@
       "members": "Members"
     },
     "sessions_title": "Active sessions",
-    "sessions_local": "local"
+    "sessions_local": "local",
+    "cpu_title_windows": "CPU",
+    "system_row_build": "build",
+    "system_row_edition": "edition",
+    "system_row_domain": "domain",
+    "system_row_workgroup": "workgroup",
+    "system_row_powershell": "powershell"
   },
   "alerts_banner": {
     "active_one": "{{count}} active alert",
@@ -198,7 +204,23 @@
     "modal_apply_title": "Applying: {{check}}",
     "modal_command_for": "command for",
     "modal_copy": "copy",
-    "modal_safe_hint_html": "You can also click <strong>Apply fix</strong> to have the agent run it automatically."
+    "modal_safe_hint_html": "You can also click <strong>Apply fix</strong> to have the agent run it automatically.",
+    "empty_body_windows": "The agent runs the checklist about every 10 minutes. If you have just installed the agent, wait for the first cycle. On Windows it runs as SYSTEM, through the sCenter scheduled tasks.",
+    "footer_note_windows": "Windows checklist · sCenter only audits: you apply the fixes on the server (group policy, Defender, firewall)",
+    "windows_checks": {
+      "win_firewall_profiles": "Windows Firewall: all profiles on",
+      "win_defender_realtime": "Microsoft Defender: real-time protection",
+      "win_defender_signatures": "Microsoft Defender: signature age",
+      "win_rdp_nla": "Remote Desktop: Network Level Authentication",
+      "win_smb1_disabled": "SMBv1 server protocol disabled",
+      "win_auto_updates": "Automatic updates",
+      "win_admins_count": "Local Administrators group size",
+      "win_guest_disabled": "Guest account disabled",
+      "win_password_policy": "Password policy",
+      "win_account_lockout": "Account lockout",
+      "win_bitlocker": "BitLocker on the system drive",
+      "win_tls_legacy": "TLS 1.0 and 1.1 disabled"
+    }
   },
   "autoupdate_tab": {
     "loading": "loading…",
@@ -294,7 +316,14 @@
     "apply_one_title": "Apply {{name}}",
     "apply_one_body": "Update <strong>{{name}}</strong> to <strong>{{available}}</strong> via {{manager}}. Runs non-interactively on the server; output streams live.",
     "row_security_badge": "sec",
-    "apply_paid_only": "Applying updates from sCenter is available on paid plans."
+    "apply_paid_only": "Applying updates from sCenter is available on paid plans.",
+    "table_update": "update",
+    "table_severity": "severity",
+    "table_title": "title",
+    "table_category": "category",
+    "footer_windows": "list read from Windows Update · \"Refresh list\" forces a new search · the agent never restarts the server on its own",
+    "modal_warning_windows_html": "⚠ May cause <strong>temporary downtime</strong>: services can restart during the install. The agent <strong>does not restart</strong> the server; if Windows asks for a restart, the notice shows up here and you restart in your maintenance window.",
+    "apply_one_body_windows": "Install <strong>{{name}}</strong> ({{available}}) through {{manager}}. It runs non-interactively on the server and does not restart the machine; the output shows up in real time."
   },
   "accounts_tab": {
     "title": "Accounts on this server",
@@ -419,7 +448,8 @@
     "waiting_claim": "… waiting for agent to claim the task …",
     "history_title": "Session history",
     "history_count_one": "{{count}} command",
-    "history_count_other": "{{count}} commands"
+    "history_count_other": "{{count}} commands",
+    "placeholder_windows": "PS> type a PowerShell command… (e.g. Get-Service W3SVC, Get-PSDrive C, Get-Process | Sort-Object CPU -Descending | Select-Object -First 5)"
   },
   "probes_tab": {
     "intro": "Scheduled ICMP probes — fired from the sCenter backend straight to the network (3 packets, mean latency + loss%). No proxy, no agent. Useful to track \"does this server reply to ping?\" over time. Retention: 30 days.",
@@ -533,7 +563,7 @@
     "later_hint_html": "<strong class=\"text-zinc-300\">you can grab the command later</strong> — always available by opening the server from the list.",
     "view_server": "View server",
     "title_form": "Add server",
-    "subtitle_form": "any Linux server. If it has cPanel/Plesk/DirectAdmin, the agent detects it and sCenter will ask for the panel token afterwards.",
+    "subtitle_form": "any Linux or Windows server. If it has cPanel/Plesk/DirectAdmin, the agent detects it and sCenter will ask for the panel token afterwards.",
     "field_label": "label",
     "field_group": "group / client (optional)",
     "field_hostname": "hostname or IP",
@@ -545,7 +575,10 @@
     "cancel": "Cancel",
     "submitting": "Registering…",
     "next_install": "Next: install agent",
-    "footer_hint": "The server is registered and the next screen gives you the command to install the agent. Panel token (WHM/Plesk) you add later — you don't need any of that to start."
+    "footer_hint": "The server is registered and the next screen gives you the command to install the agent. Panel token (WHM/Plesk) you add later — you don't need any of that to start.",
+    "install_cmd_label_windows": "Install command · run it in PowerShell as administrator on {{hostname}}",
+    "windows_prompt_title": "PowerShell (administrator)",
+    "windows_hint": "Windows Server 2016 or newer and Windows 10/11. Open PowerShell with \"Run as administrator\": the installer refuses to run without elevation. Windows support is new."
   },
   "edit_server_dialog": {
     "title": "Edit server · {{label}}",
@@ -605,7 +638,14 @@
     "regenerate_confirm": "Generating a new token invalidates the previous one. If you already installed the agent, it will stop sending data until you reinstall. Continue?",
     "agent_online": "agent online · v{{version}}",
     "agent_offline": "agent offline · v{{version}}",
-    "agent_waiting_heartbeat": "waiting for first heartbeat…"
+    "agent_waiting_heartbeat": "waiting for first heartbeat…",
+    "intro_windows_html": "Connect to the server <span class=\"font-mono text-zinc-200\">{{hostname}}</span> (RDP or console, with your own access) and paste the command below into a <strong>PowerShell opened as administrator</strong>. The agent is installed in <span class=\"font-mono text-zinc-300\">C:\\Program Files\\sCenter</span> and starts sending metrics in about 1 minute.",
+    "windows_prompt_title": "PowerShell (administrator)",
+    "win_step1": "1. checks elevation (administrator) and forces TLS 1.2 or newer",
+    "win_step2_html": "2. stores the token in <span class=\"text-zinc-300\">C:\\ProgramData\\sCenter</span> (DPAPI + ACL for SYSTEM and Administrators only)",
+    "win_step3_html": "3. downloads <span class=\"text-zinc-300\">C:\\Program Files\\sCenter\\agent.ps1</span> and checks its SHA-256",
+    "win_step4_html": "4. registers the scheduled tasks <span class=\"text-zinc-300\">sCenter Agent Tick</span> (60s heartbeat) + <span class=\"text-zinc-300\">sCenter Agent Worker</span> (task queue), running as SYSTEM",
+    "win_step5": "5. sends the first heartbeat right away"
   },
   "delete_server_dialog": {
     "title": "Delete server",
@@ -659,5 +699,19 @@
     "save_failed": "Failed to save: {{error}}",
     "reset_to_workspace": "Reset to workspace",
     "reset_confirm": "Remove this server's override? Rule will go back to inheriting from workspace."
+  },
+  "windows_inventory": {
+    "title": "Windows inventory",
+    "collected_at": "collected {{datetime}}",
+    "tab_hotfixes": "installed updates ({{count}})",
+    "tab_software": "programs ({{count}})",
+    "filter_placeholder": "filter…",
+    "empty": "The agent has not sent the inventory yet. It is collected about every 6 hours; the first one arrives a few minutes after the install.",
+    "col_kb": "KB",
+    "col_description": "description",
+    "col_installed_on": "installed on",
+    "col_name": "program",
+    "col_version": "version",
+    "col_publisher": "publisher"
   }
 }

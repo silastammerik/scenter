@@ -67,7 +67,7 @@
     "steps": [
       {
         "title": "Conecte",
-        "body": "Um curl, sem token. O agent abre um code de aprovação, você confirma no dashboard e ele está enviando dados. Funciona em qualquer distro Linux. Se houver cPanel/WHM, Plesk Obsidian ou DirectAdmin, o módulo é detectado e adiciona inventário de contas + backups.",
+        "body": "Um curl, sem token. O agent abre um code de aprovação, você confirma no dashboard e ele está enviando dados. Funciona em qualquer distro Linux e, como novidade, em Windows (PowerShell). Se houver cPanel/WHM, Plesk Obsidian ou DirectAdmin, o módulo é detectado e adiciona inventário de contas + backups.",
         "cmd": "curl -fsSL https://api.scenter.cloud/agent/install.sh | sudo bash"
       },
       {

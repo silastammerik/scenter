@@ -135,5 +135,10 @@
     "download_failed": "download failed (HTTP {{status}})",
     "upload_failed": "upload failed (HTTP {{status}})",
     "unauthorized": "unauthorized"
+  },
+  "install_os": {
+    "aria": "Server operating system",
+    "linux": "Linux",
+    "windows": "Windows"
   }
 }
