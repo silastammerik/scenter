@@ -99,6 +99,25 @@
     "target_invalid_ssl": "target inválido (use hostname pra SSL)",
     "ssl_port_invalid": "ssl_expiry: port inválido (1-65535)"
   },
+  "workspace_ai": {
+    "forbidden": "só quem gerencia o workspace pode alterar as chaves de IA",
+    "unknown_provider": "provedor de IA desconhecido",
+    "invalid_key_format": "chave inválida: use de 8 a 512 caracteres, sem espaços",
+    "invalid_model": "nome de modelo inválido",
+    "not_configured": "nenhuma chave de {{provider}} salva neste workspace",
+    "inactive": "a chave de {{provider}} está desativada neste workspace",
+    "no_default": "nenhum provedor de IA ativo neste workspace",
+    "rate_limited": "muitos testes em pouco tempo; tente de novo em {{seconds}}s",
+    "upstream_failed": "falha ao chamar {{provider}}: {{detail}}",
+    "test_error": {
+      "invalid_key": "{{provider}} recusou a chave: confira se ela está correta e ativa",
+      "rate_limited": "{{provider}} informou limite de uso ou cota esgotada nesta chave",
+      "provider_unavailable": "{{provider}} está indisponível no momento; tente mais tarde",
+      "timeout": "{{provider}} demorou demais para responder",
+      "network": "não foi possível conectar a {{provider}}",
+      "unknown": "{{provider}} devolveu um erro inesperado"
+    }
+  },
   "validation": {
     "invalid_hostname": "hostname inválido",
     "empty_message": "mensagem vazia",

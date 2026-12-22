@@ -1,7 +1,7 @@
 import type { AIChatMessage, AIProvider } from '@repo/types';
 
 /**
- * Thin chat clients for the 3 supported providers. Each one takes a small
+ * Thin chat clients for the supported providers. Each one takes a small
  * config + prompt and returns the assistant's first response text.
  *
  * We don't depend on the official SDKs to keep deps lean — these are basic
@@ -14,6 +14,36 @@ export interface AIConfig {
   apiKey: string | null;
   baseUrl: string | null;
   model: string | null;
+  /**
+   * Nome do campo de limite de tokens nas APIs compatíveis com OpenAI.
+   * Padrão `max_tokens` (aceito por servidores compatíveis antigos); os
+   * modelos atuais de OpenAI e xAI pedem `max_completion_tokens`.
+   */
+  maxTokensParam?: 'max_tokens' | 'max_completion_tokens';
+  /**
+   * Quando true, a chamada falha em vez de seguir um redirecionamento HTTP.
+   * Usado com chaves de workspace: a credencial só vai pro host oficial.
+   */
+  noRedirect?: boolean;
+}
+
+/**
+ * Erro HTTP devolvido pelo provedor. `status` permite classificar a falha.
+ * `body` é a resposta inteira (não enumerável, fora de JSON/console.log):
+ * quem precisa remover segredos do texto faz isso ANTES de cortar o tamanho.
+ */
+export class AIHttpError extends Error {
+  declare readonly body: string;
+
+  constructor(
+    public readonly status: number,
+    detail: string,
+    body: string = detail,
+  ) {
+    super(`HTTP ${status}: ${detail}`);
+    this.name = 'AIHttpError';
+    Object.defineProperty(this, 'body', { value: body, enumerable: false });
+  }
 }
 
 export interface AIChatResult {
@@ -28,7 +58,12 @@ const DEFAULT_BASE_URL: Record<AIProvider, string> = {
   vllm: 'http://localhost:8000/v1',
   // Google's OpenAI-compatible surface — same /chat/completions + /models shape.
   gemini: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  // xAI (Grok) — API compatível com OpenAI: /chat/completions + /models.
+  xai: 'https://api.x.ai/v1',
 };
+
+/** API nativa do Gemini — usada só pra listar modelos com `x-goog-api-key`. */
+const GEMINI_NATIVE_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
 
 const DEFAULT_MODEL: Record<AIProvider, string> = {
   ollama: 'llama3.1',
@@ -37,6 +72,7 @@ const DEFAULT_MODEL: Record<AIProvider, string> = {
   // vLLM serves whatever model was started with --model; no universal default.
   vllm: '',
   gemini: 'gemini-2.0-flash',
+  xai: 'grok-4.3',
 };
 
 // Gemini's /models endpoint returns ids prefixed with "models/" (e.g.
@@ -52,6 +88,7 @@ async function postJSON(
   url: string,
   body: unknown,
   headers: Record<string, string>,
+  noRedirect = false,
 ): Promise<unknown> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
@@ -61,6 +98,7 @@ async function postJSON(
       headers: { 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body),
       signal: ctrl.signal,
+      ...(noRedirect ? { redirect: 'error' as const } : {}),
     });
     const text = await res.text();
     let parsed: unknown = null;
@@ -74,7 +112,7 @@ async function postJSON(
         parsed && typeof parsed === 'object' && parsed && 'error' in parsed
           ? JSON.stringify((parsed as { error: unknown }).error).slice(0, 300)
           : text.slice(0, 300);
-      throw new Error(`HTTP ${res.status}: ${detail}`);
+      throw new AIHttpError(res.status, detail, text);
     }
     return parsed;
   } finally {
@@ -82,11 +120,19 @@ async function postJSON(
   }
 }
 
-async function getJSON(url: string, headers: Record<string, string>): Promise<unknown> {
+async function getJSON(
+  url: string,
+  headers: Record<string, string>,
+  noRedirect = false,
+): Promise<unknown> {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
   try {
-    const res = await fetch(url, { headers, signal: ctrl.signal });
+    const res = await fetch(url, {
+      headers,
+      signal: ctrl.signal,
+      ...(noRedirect ? { redirect: 'error' as const } : {}),
+    });
     const text = await res.text();
     let parsed: unknown = null;
     try {
@@ -99,7 +145,7 @@ async function getJSON(url: string, headers: Record<string, string>): Promise<un
         parsed && typeof parsed === 'object' && parsed && 'error' in parsed
           ? JSON.stringify((parsed as { error: unknown }).error).slice(0, 300)
           : text.slice(0, 300);
-      throw new Error(`HTTP ${res.status}: ${detail}`);
+      throw new AIHttpError(res.status, detail, text);
     }
     return parsed;
   } finally {
@@ -120,14 +166,23 @@ async function chatOllama(cfg: AIConfig, messages: AIChatMessage[], maxTokens: n
   return { reply, model };
 }
 
-async function chatOpenAI(cfg: AIConfig, messages: AIChatMessage[], maxTokens: number): Promise<AIChatResult> {
+type OpenAICompatProvider = 'openai' | 'xai';
+
+// OpenAI e xAI (Grok) falam o mesmo protocolo: Bearer + /chat/completions.
+async function chatOpenAI(
+  cfg: AIConfig,
+  messages: AIChatMessage[],
+  maxTokens: number,
+  provider: OpenAICompatProvider = 'openai',
+): Promise<AIChatResult> {
   if (!cfg.apiKey) throw new Error('apiKey ausente');
-  const base = (cfg.baseUrl ?? DEFAULT_BASE_URL.openai).replace(/\/$/, '');
-  const model = cfg.model ?? DEFAULT_MODEL.openai;
+  const base = (cfg.baseUrl ?? DEFAULT_BASE_URL[provider]).replace(/\/$/, '');
+  const model = cfg.model ?? DEFAULT_MODEL[provider];
   const resp = (await postJSON(
     `${base}/chat/completions`,
-    { model, messages, max_tokens: maxTokens },
+    { model, messages, [cfg.maxTokensParam ?? 'max_tokens']: maxTokens },
     { Authorization: `Bearer ${cfg.apiKey}` },
+    cfg.noRedirect,
   )) as { choices?: Array<{ message?: { content?: string } }> };
   const reply = resp?.choices?.[0]?.message?.content?.trim() ?? '';
   return { reply, model };
@@ -144,6 +199,7 @@ async function chatAnthropic(cfg: AIConfig, messages: AIChatMessage[], maxTokens
       'x-api-key': cfg.apiKey,
       'anthropic-version': '2023-06-01',
     },
+    cfg.noRedirect,
   )) as { content?: Array<{ type: string; text?: string }> };
   const reply = resp?.content?.find((c) => c.type === 'text')?.text?.trim() ?? '';
   return { reply, model };
@@ -176,6 +232,7 @@ async function chatGemini(cfg: AIConfig, messages: AIChatMessage[], maxTokens: n
     `${base}/chat/completions`,
     { model, messages, max_tokens: maxTokens },
     { Authorization: `Bearer ${cfg.apiKey}` },
+    cfg.noRedirect,
   )) as { choices?: Array<{ message?: { content?: string } }> };
   const reply = resp?.choices?.[0]?.message?.content?.trim() ?? '';
   return { reply, model };
@@ -201,6 +258,8 @@ export async function aiChatMessages(
       return chatVLLM(cfg, messages, maxTokens);
     case 'gemini':
       return chatGemini(cfg, messages, maxTokens);
+    case 'xai':
+      return chatOpenAI(cfg, messages, maxTokens, 'xai');
   }
 }
 
@@ -235,7 +294,7 @@ async function* streamLines(
   });
   if (!res.ok) {
     const text = await res.text();
-    throw new Error(`HTTP ${res.status}: ${text.slice(0, 300)}`);
+    throw new AIHttpError(res.status, text.slice(0, 300), text);
   }
   if (!res.body) throw new Error('resposta sem body (não-stream?)');
   const reader = res.body.getReader();
@@ -293,7 +352,7 @@ async function streamOpenAICompat(
 ): Promise<void> {
   for await (const line of streamLines(
     url,
-    { model: cfg.model, messages, max_tokens: maxTokens, stream: true },
+    { model: cfg.model, messages, [cfg.maxTokensParam ?? 'max_tokens']: maxTokens, stream: true },
     headers,
     signal,
   )) {
@@ -316,10 +375,11 @@ async function streamOpenAI(
   onChunk: StreamChunkHandler,
   maxTokens: number,
   signal?: AbortSignal,
+  provider: OpenAICompatProvider = 'openai',
 ): Promise<{ model: string }> {
   if (!cfg.apiKey) throw new Error('apiKey ausente');
-  const base = (cfg.baseUrl ?? DEFAULT_BASE_URL.openai).replace(/\/$/, '');
-  const model = cfg.model ?? DEFAULT_MODEL.openai;
+  const base = (cfg.baseUrl ?? DEFAULT_BASE_URL[provider]).replace(/\/$/, '');
+  const model = cfg.model ?? DEFAULT_MODEL[provider];
   await streamOpenAICompat(
     `${base}/chat/completions`,
     { ...cfg, model },
@@ -428,6 +488,8 @@ export async function aiChatStream(
       return streamVLLM(cfg, messages, onChunk, maxTokens, signal);
     case 'gemini':
       return streamGemini(cfg, messages, onChunk, maxTokens, signal);
+    case 'xai':
+      return streamOpenAI(cfg, messages, onChunk, maxTokens, signal, 'xai');
   }
 }
 
@@ -439,6 +501,7 @@ export async function aiChatStream(
  * OpenAI:   GET /v1/models         → todos os modelos da org
  * vLLM:     GET /v1/models         → o(s) modelo(s) servido(s)
  * Gemini:   GET /openai/models     → modelos da conta (ids com prefixo models/)
+ * xAI:      GET /v1/models         → modelos da conta
  * Anthropic: hard-coded snapshot   → Anthropic não publica /models público
  */
 export async function listModels(cfg: AIConfig): Promise<string[]> {
@@ -454,12 +517,12 @@ export async function listModels(cfg: AIConfig): Promise<string[]> {
       return names.sort();
     }
     case 'openai':
+    case 'xai':
     case 'vllm': {
-      const defaultBase = cfg.provider === 'openai' ? DEFAULT_BASE_URL.openai : DEFAULT_BASE_URL.vllm;
-      const base = (cfg.baseUrl ?? defaultBase).replace(/\/$/, '');
+      const base = (cfg.baseUrl ?? DEFAULT_BASE_URL[cfg.provider]).replace(/\/$/, '');
       const headers: Record<string, string> = {};
       if (cfg.apiKey) headers.Authorization = `Bearer ${cfg.apiKey}`;
-      const r = (await getJSON(`${base}/models`, headers)) as {
+      const r = (await getJSON(`${base}/models`, headers, cfg.noRedirect)) as {
         data?: Array<{ id?: string }>;
       };
       const names = (r.data ?? []).map((m) => m.id ?? '').filter((n): n is string => !!n);
@@ -492,6 +555,45 @@ export async function listModels(cfg: AIConfig): Promise<string[]> {
   }
 }
 
+/**
+ * Lista os modelos consultando de verdade a API do provedor, com a chave
+ * informada. Diferente de `listModels`, nunca devolve lista fixa: serve pra
+ * validar uma chave sem gastar tokens.
+ *
+ * Anthropic: GET /v1/models (x-api-key + anthropic-version)
+ * Gemini:    GET /v1beta/models da API nativa (x-goog-api-key no header,
+ *            nunca na URL), só modelos que aceitam generateContent
+ * OpenAI/xAI: GET /v1/models (Bearer)
+ */
+export async function listModelsLive(cfg: AIConfig): Promise<string[]> {
+  if (!cfg.apiKey) throw new Error('apiKey ausente');
+  switch (cfg.provider) {
+    case 'anthropic': {
+      const base = (cfg.baseUrl ?? DEFAULT_BASE_URL.anthropic).replace(/\/$/, '');
+      const r = (await getJSON(
+        `${base}/models?limit=1000`,
+        { 'x-api-key': cfg.apiKey, 'anthropic-version': '2023-06-01' },
+        cfg.noRedirect,
+      )) as { data?: Array<{ id?: string }> };
+      return (r?.data ?? []).map((m) => m.id ?? '').filter((n) => !!n).sort();
+    }
+    case 'gemini': {
+      const r = (await getJSON(
+        `${GEMINI_NATIVE_BASE_URL}/models?pageSize=1000`,
+        { 'x-goog-api-key': cfg.apiKey },
+        cfg.noRedirect,
+      )) as { models?: Array<{ name?: string; supportedGenerationMethods?: string[] }> };
+      return (r?.models ?? [])
+        .filter((m) => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent'))
+        .map((m) => stripGeminiPrefix(m.name ?? ''))
+        .filter((n) => !!n)
+        .sort();
+    }
+    default:
+      return listModels(cfg);
+  }
+}
+
 /** Resolves a config from persisted settings + transient overrides. */
 export function mergeConfig(
   saved: { provider: string; apiKey: string | null; baseUrl: string | null; model: string | null },
@@ -505,4 +607,4 @@ export function mergeConfig(
   };
 }
 
-export { DEFAULT_MODEL };
+export { DEFAULT_BASE_URL, DEFAULT_MODEL };

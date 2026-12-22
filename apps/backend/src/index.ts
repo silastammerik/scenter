@@ -33,6 +33,9 @@ import { landingSsrRouter } from '@/routes/landingSsr';
 import { searchRouter } from '@/routes/search';
 import { cveAutoApplyRouter } from '@/routes/cveAutoApply';
 import { changelogRouter } from '@/routes/changelog';
+import { prisma } from '@/lib/prisma';
+import { createWorkspaceAiRouter } from '@/routes/workspaceAi';
+import { workspaceAi } from '@/lib/workspaceAiStore';
 import {
   collectionQueue,
   proxyProbeQueue,
@@ -189,6 +192,23 @@ app.use('/api/v1', v1Router);
 // Gerenciamento de API keys pelo usuário logado (JWT). Mostra keys do
 // workspace + permite criar/revogar.
 app.use('/api/account/api-keys', requireAuth, apiKeysRouter);
+
+// Chaves de IA do próprio workspace (cada cliente usa a sua). Escrita só
+// pra quem gerencia o workspace — checado dentro do router.
+app.use(
+  '/api/workspace/ai-keys',
+  requireAuth,
+  createWorkspaceAiRouter({
+    service: workspaceAi,
+    getUserRole: async (userId, wid) => {
+      const user = await prisma.user.findFirst({
+        where: { id: userId, workspaceId: wid },
+        select: { role: true },
+      });
+      return user?.role ?? null;
+    },
+  }),
+);
 
 
 // Bull Board — operational view of the queue. Atrás de login admin

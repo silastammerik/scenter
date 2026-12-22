@@ -255,7 +255,7 @@ export interface ServerDTO {
 
 // ── Administration: AI settings ───────────────────────────────────
 
-export type AIProvider = 'ollama' | 'openai' | 'anthropic' | 'vllm' | 'gemini';
+export type AIProvider = 'ollama' | 'openai' | 'anthropic' | 'vllm' | 'gemini' | 'xai';
 
 export interface AIListModelsInput {
   provider?: AIProvider;
@@ -309,6 +309,76 @@ export interface AITestResult {
   latencyMs: number;
   reply: string | null;
   error: string | null;
+}
+
+// ── Workspace: chaves de IA do próprio cliente ─────────────────────
+
+/** Provedores de nuvem que um workspace pode conectar com a própria chave. */
+export const WORKSPACE_AI_PROVIDERS = ['anthropic', 'openai', 'gemini', 'xai'] as const;
+export type WorkspaceAiProvider = (typeof WORKSPACE_AI_PROVIDERS)[number];
+
+/**
+ * Estado de um provedor no workspace. A chave é só de escrita: nenhum campo
+ * daqui carrega a chave, nem parte dela.
+ */
+export interface WorkspaceAiKeyDTO {
+  provider: WorkspaceAiProvider;
+  hasKey: boolean;
+  /** Modelo escolhido; `null` = usa o padrão do provedor (`defaultModel`). */
+  model: string | null;
+  defaultModel: string;
+  active: boolean;
+  /** Provedor usado quando uma função pede o provedor "padrão" do workspace. */
+  isDefault: boolean;
+  lastTestedAt: string | null;
+  lastTestOk: boolean | null;
+  updatedAt: string | null;
+}
+
+export interface WorkspaceAiKeysResponse {
+  providers: WorkspaceAiKeyDTO[];
+  /** O usuário logado pode salvar, testar e remover chaves. */
+  canManage: boolean;
+  /** `false` = o servidor está sem a chave mestra de criptografia. */
+  encryptionReady: boolean;
+}
+
+export interface WorkspaceAiKeySaveInput {
+  apiKey: string;
+  model?: string | null;
+}
+
+export interface WorkspaceAiKeyUpdateInput {
+  model?: string | null;
+  active?: boolean;
+  isDefault?: boolean;
+}
+
+/** Motivo da falha num teste, já classificado (o texto do provedor não sai). */
+export type WorkspaceAiTestErrorCode =
+  | 'invalid_key'
+  | 'rate_limited'
+  | 'provider_unavailable'
+  | 'timeout'
+  | 'network'
+  | 'unknown';
+
+export interface WorkspaceAiKeyTestResult {
+  ok: boolean;
+  provider: WorkspaceAiProvider;
+  latencyMs: number;
+  /** Quantos modelos a chave enxerga (0 quando falhou). */
+  modelCount: number;
+  errorCode: WorkspaceAiTestErrorCode | null;
+  /** Mensagem traduzida do `errorCode`. */
+  error: string | null;
+  key: WorkspaceAiKeyDTO;
+}
+
+export interface WorkspaceAiModelsResult {
+  provider: WorkspaceAiProvider;
+  models: string[];
+  defaultModel: string;
 }
 
 export interface AIChatMessage {

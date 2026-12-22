@@ -92,6 +92,13 @@ const AI_PROVIDERS: Array<{
     defaultBase: 'https://generativelanguage.googleapis.com/v1beta/openai',
     defaultModel: 'gemini-2.0-flash',
   },
+  {
+    id: 'xai',
+    name: 'xAI (Grok)',
+    keyMode: 'required',
+    defaultBase: 'https://api.x.ai/v1',
+    defaultModel: 'grok-4.3',
+  },
 ];
 
 

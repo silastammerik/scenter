@@ -137,6 +137,11 @@
   "tenant": {
     "workspace_missing": "workspaceId missing — invalid authentication token"
   },
+  "secrets": {
+    "key_missing": "secret encryption is not configured on the server: set SECRETS_ENCRYPTION_KEY (ask the administrator of this installation)",
+    "key_invalid": "invalid SECRETS_ENCRYPTION_KEY: it must be 32 bytes in hex or base64 (ask the administrator of this installation)",
+    "decrypt_failed": "could not read the saved key (the server encryption key changed or the data was modified); save the key again"
+  },
   "object_storage": {
     "not_configured": "object storage is not configured",
     "disabled": "object storage is disabled or missing",

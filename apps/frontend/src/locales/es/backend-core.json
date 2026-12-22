@@ -137,6 +137,11 @@
   "tenant": {
     "workspace_missing": "falta el workspaceId — token de autenticación inválido"
   },
+  "secrets": {
+    "key_missing": "el cifrado de secretos no está configurado en el servidor: define SECRETS_ENCRYPTION_KEY (pídeselo al administrador de la instalación)",
+    "key_invalid": "SECRETS_ENCRYPTION_KEY inválida: debe tener 32 bytes en hex o base64 (pídeselo al administrador de la instalación)",
+    "decrypt_failed": "no se pudo leer la clave guardada (la clave de cifrado del servidor cambió o el dato fue modificado); guarda la clave de nuevo"
+  },
   "object_storage": {
     "not_configured": "object storage no configurado",
     "disabled": "object storage desactivado o ausente",

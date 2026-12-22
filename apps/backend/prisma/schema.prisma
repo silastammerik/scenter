@@ -75,6 +75,7 @@ model Workspace {
   backupDestinations   BackupDestination[]
   securityFindings     SecurityFinding[]
   tickets              Ticket[]
+  aiKeys               WorkspaceAiKey[]
 }
 
 /**
@@ -665,6 +666,38 @@ model User {
   roadmapItems           RoadmapItem[]            @relation("RoadmapCreator")
   roadmapVotes           RoadmapVote[]            @relation("RoadmapVoter")
 
+  @@index([workspaceId])
+}
+
+/**
+ * Chave de API de um provedor de IA, do próprio workspace (cada cliente usa a
+ * sua). No máximo uma por (workspace, provedor).
+ *
+ * `encryptedKey` é o texto cifrado pelo `lib/secretBox` (AES-256-GCM, formato
+ * `v1.<iv>.<tag>.<ciphertext>`), amarrado a `ws:<workspaceId>:ai:<provider>`.
+ * A chave em claro nunca é gravada nem devolvida por endpoint algum.
+ */
+model WorkspaceAiKey {
+  id           Int       @id @default(autoincrement())
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  workspaceId  Int
+  /** 'anthropic' | 'openai' | 'gemini' | 'xai' (ver WORKSPACE_AI_PROVIDERS). */
+  provider     String
+  encryptedKey String
+  /** Modelo escolhido; null = padrão do provedor. */
+  model        String?
+  active       Boolean   @default(true)
+  /** Provedor usado quando uma função pede o "padrão" do workspace. */
+  isDefault    Boolean   @default(false)
+  lastTestedAt DateTime?
+  lastTestOk   Boolean?
+  /** Email de quem salvou / alterou por último (audit trail). */
+  createdBy    String?
+  updatedBy    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([workspaceId, provider])
   @@index([workspaceId])
 }
 
