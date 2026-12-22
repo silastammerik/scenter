@@ -114,7 +114,7 @@ router.get('/stats', async (_req: Request, res: Response, next: NextFunction) =>
   }
 });
 
-const PROVIDERS = ['ollama', 'openai', 'anthropic', 'vllm', 'gemini'] as const;
+const PROVIDERS = ['ollama', 'openai', 'anthropic', 'vllm', 'gemini', 'xai'] as const;
 
 interface DbAISettings {
   id: number;
