@@ -121,7 +121,9 @@
     "command_too_long": "command supera los 8000 caracteres",
     "timeout_out_of_range": "timeoutSec debe estar entre 1 y 7200",
     "task_not_found": "Tarea no encontrada",
-    "task_already_terminal": "La tarea ya está en un estado terminal: {{status}}"
+    "task_already_terminal": "La tarea ya está en un estado terminal: {{status}}",
+    "tool_not_supported_windows": "La herramienta {{tool}} no está disponible en servidores Windows",
+    "windows_update_id_invalid": "Identificador de actualización de Windows no válido (usa el KB o el UpdateID)"
   },
   "probes": {
     "target_empty": "El target está vacío",

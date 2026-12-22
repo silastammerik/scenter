@@ -121,7 +121,9 @@
     "command_too_long": "command exceeds 8000 characters",
     "timeout_out_of_range": "timeoutSec must be between 1 and 7200",
     "task_not_found": "Task not found",
-    "task_already_terminal": "Task is already in a terminal state: {{status}}"
+    "task_already_terminal": "Task is already in a terminal state: {{status}}",
+    "tool_not_supported_windows": "The {{tool}} tool is not available on Windows servers",
+    "windows_update_id_invalid": "Invalid Windows update identifier (use the KB or the UpdateID)"
   },
   "probes": {
     "target_empty": "Target is empty",

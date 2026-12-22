@@ -27,6 +27,8 @@ import type {
   ServerProcess,
   ServerService,
   ServerSnapshotDTO,
+  WindowsInventoryDTO,
+  WindowsSystemInfo,
 } from '@repo/types';
 import { prisma } from '@/lib/prisma';
 import { cached, invalidate } from '@/lib/cache';
@@ -73,6 +75,7 @@ import {
 } from '@/lib/scheduledShell';
 import { pingHost } from '@/lib/icmpPing';
 import { t } from '@/lib/i18n';
+import { WINDOWS_UPDATE_ID_RE, isToolSupportedOn, windowsInstallCommand } from '@/lib/windowsAgent';
 
 const AGENT_ONLINE_THRESHOLD_MS = 3 * 60_000;
 
@@ -146,6 +149,7 @@ interface DbServer {
   agentToken: string | null;
   agentLastSeen: Date | null;
   agentVersion: string | null;
+  osFamily?: string | null;
 }
 
 interface DbSnapshot {
@@ -202,6 +206,7 @@ interface DbSnapshot {
   publicIp4: string | null;
   publicIp6: string | null;
   securityJson: string | null;
+  windowsJson?: string | null;
   source: string;
 }
 
@@ -346,6 +351,7 @@ function toServerDTO(
       mdadm: parseJson<ServerMdArray[]>(agentSnap?.mdadmJson ?? null, []),
       panels: parseJson<ServerDetectedPanel[]>(agentSnap?.panelsJson ?? null, []),
       securityCounts: computeSecurityCounts(agentSnap?.securityJson ?? null),
+      windows: parseJson<WindowsSystemInfo | null>(agentSnap?.windowsJson ?? null, null),
       source,
     };
   }
@@ -396,6 +402,7 @@ function toServerDTO(
     lastError: s.lastError,
     latestSnapshot,
     agent: agentInfo,
+    osFamily: s.osFamily === 'windows' ? 'windows' : s.osFamily === 'linux' ? 'linux' : null,
   };
 }
 
@@ -762,6 +769,7 @@ router.get('/:id/agent-token', async (req: Request, res: Response, next: NextFun
       agentToken: row.agentToken,
       base,
       installCommand,
+      installCommandWindows: windowsInstallCommand(base, row.agentToken),
     });
   } catch (err) {
     next(err);
@@ -836,6 +844,20 @@ router.post('/:id/tasks', async (req: Request, res: Response, next: NextFunction
     }
     const server = await loadOwnedServer(req, publicId);
     const id = server.id;
+
+    // Ferramentas só de Linux (SSH, sudoers, cPanel…) não viram task em
+    // servidor Windows: o agente responderia "tool desconhecida".
+    if (!isToolSupportedOn(server.osFamily, parsed.data.tool)) {
+      throw new ValidationError(
+        t('backend-api:servers.tool_not_supported_windows', { tool: parsed.data.tool }),
+      );
+    }
+    if (server.osFamily === 'windows' && parsed.data.tool === 'package_apply_one') {
+      const name = (normalizedParams as Record<string, unknown> | null)?.name;
+      if (typeof name !== 'string' || !WINDOWS_UPDATE_ID_RE.test(name)) {
+        throw new ValidationError(t('backend-api:servers.windows_update_id_invalid'));
+      }
+    }
 
     const requiredFeature = TOOL_FEATURE[parsed.data.tool];
     if (requiredFeature) {
@@ -1241,6 +1263,26 @@ router.get('/:id/package-updates', async (req: Request, res: Response, next: Nex
     } catch {
       res.json({ report: null });
     }
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Inventário do Windows (hotfixes + programas instalados). O agente manda
+// a cada ~6h, então buscamos o último snapshot que trouxe o campo.
+router.get('/:id/windows-inventory', async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const publicId = (req.params.id ?? '').trim();
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
+    const server = await loadOwnedServer(req, publicId);
+    const snap = await prisma.snapshot.findFirst({
+      where: { serverId: server.id, source: 'agent', windowsInventoryJson: { not: null } },
+      orderBy: { collectedAt: 'desc' },
+      select: { windowsInventoryJson: true },
+    });
+    res.json({
+      inventory: parseJson<WindowsInventoryDTO | null>(snap?.windowsInventoryJson ?? null, null),
+    });
   } catch (err) {
     next(err);
   }

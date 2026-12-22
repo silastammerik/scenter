@@ -223,7 +223,53 @@ export interface ServerSnapshotDTO {
     unknown: number;
   } | null;
 
+  /** Ficha do Windows — só em servidores com o agente Windows. */
+  windows?: WindowsSystemInfo | null;
+
   source: 'whm' | 'agent' | 'merged';
+}
+
+/** Família do sistema operacional, derivada do heartbeat do agente. */
+export type OsFamily = 'linux' | 'windows';
+
+/** Ficha do sistema enviada pelo agente Windows em todo heartbeat. */
+export interface WindowsSystemInfo {
+  /** "10.0.20348" */
+  version?: string | null;
+  /** "10.0.20348.2849" (versão + UBR). */
+  build?: string | null;
+  /** "21H2" */
+  displayVersion?: string | null;
+  /** "ServerStandard" */
+  edition?: string | null;
+  /** "Server", "Server Core" ou "Client". */
+  installType?: string | null;
+  isServer?: boolean;
+  domain?: string | null;
+  partOfDomain?: boolean;
+  psVersion?: string | null;
+}
+
+export interface WindowsHotfix {
+  /** "KB5031364" */
+  id: string;
+  description?: string | null;
+  installedOn?: string | null;
+}
+
+export interface WindowsSoftware {
+  name: string;
+  version?: string | null;
+  publisher?: string | null;
+  /** "x64" | "x86" */
+  arch?: string | null;
+}
+
+/** Inventário do Windows (enviado a cada ~6h). */
+export interface WindowsInventoryDTO {
+  collectedAt: string;
+  hotfixes: WindowsHotfix[];
+  software: WindowsSoftware[];
 }
 
 export type ServerMode = 'agent-only' | 'whm-only' | 'both' | 'pending';
@@ -251,6 +297,8 @@ export interface ServerDTO {
   lastError: string | null;
   latestSnapshot: ServerSnapshotDTO | null;
   agent: AgentInfoDTO;
+  /** Null enquanto o agente não mandou o primeiro heartbeat. */
+  osFamily?: OsFamily | null;
 }
 
 // ── Administration: AI settings ───────────────────────────────────
@@ -1042,7 +1090,7 @@ export interface AgentHeartbeat {
 
 // ── Package updates ───────────────────────────────────────────────────────
 
-export type PackageManager = 'apt' | 'dnf' | 'yum' | 'zypper' | 'unknown';
+export type PackageManager = 'apt' | 'dnf' | 'yum' | 'zypper' | 'windows-update' | 'unknown';
 
 export interface PackageUpdate {
   name: string;
@@ -1052,6 +1100,12 @@ export interface PackageUpdate {
   /** True se vier de um repo de segurança (apt: `-security`/`-updates`,
    * dnf: `--security`, zypper: pattern). */
   security: boolean;
+  /** Windows Update: título completo do update (`name` é o KB ou o UpdateID). */
+  title?: string | null;
+  /** Windows Update: severidade MSRC do update ("Critical", "Important"…). */
+  severity?: string | null;
+  /** Windows Update: tamanho máximo do download, em bytes. */
+  sizeBytes?: number | null;
 }
 
 export interface PackageUpdatesReport {
@@ -1250,6 +1304,8 @@ export interface AgentRootLoginEntry {
   from: string;
   /** "logged in" | "still logged in" | "logged out" */
   status: string;
+  /** Windows: conta de administrador que entrou ("DOMINIO\\usuario"). */
+  user?: string;
 }
 
 /** Sessão ATIVA no momento da coleta (via `who`). */
@@ -1278,7 +1334,20 @@ export type SecurityCheckId =
   | 'firewall_active'
   | 'fail2ban_active'
   | 'shadow_perms'
-  | 'sudoers_perms';
+  | 'sudoers_perms'
+  // ── Windows (agent.ps1) ───────────────────────────────────────────────
+  | 'win_firewall_profiles'
+  | 'win_defender_realtime'
+  | 'win_defender_signatures'
+  | 'win_rdp_nla'
+  | 'win_smb1_disabled'
+  | 'win_auto_updates'
+  | 'win_admins_count'
+  | 'win_guest_disabled'
+  | 'win_password_policy'
+  | 'win_account_lockout'
+  | 'win_bitlocker'
+  | 'win_tls_legacy';
 
 export type SecurityCheckStatus = 'pass' | 'fail' | 'warn' | 'unknown';
 

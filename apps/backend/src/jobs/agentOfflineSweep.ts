@@ -37,7 +37,7 @@ export async function runAgentOfflineSweepOnce(): Promise<{ opened: number }> {
   // dedup abaixo.
   const servers = await prisma.server.findMany({
     where: { agentLastSeen: { not: null } },
-    select: { id: true, workspaceId: true, label: true, agentLastSeen: true },
+    select: { id: true, workspaceId: true, label: true, agentLastSeen: true, osFamily: true },
     take: 1000, // safety cap por tick
   });
 
@@ -55,6 +55,8 @@ export async function runAgentOfflineSweepOnce(): Promise<{ opened: number }> {
         packageUpdates: null,
         now,
         ruleConfigs,
+        // Muda só o texto do alerta (tarefa agendada em vez de systemd).
+        osFamily: s.osFamily === 'windows' ? 'windows' : 'linux',
       };
 
       const violation = evaluateAgentOffline(ctx);
