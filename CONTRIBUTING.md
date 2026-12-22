@@ -1,34 +1,36 @@
-# Contribuindo com o sCenter
+**English** · [Português](docs/pt-BR/CONTRIBUTING.md) · [Español](docs/es/CONTRIBUTING.md)
 
-Obrigado pelo interesse em contribuir. Correções, melhorias, traduções e
-relatos de bug são bem-vindos.
+# Contributing to sCenter
 
-> **Achou uma falha de segurança?** Não abra issue pública. Siga o
+Thanks for your interest in contributing. Fixes, improvements, translations
+and bug reports are welcome.
+
+> **Found a security flaw?** Do not open a public issue. Follow
 > [SECURITY.md](SECURITY.md).
 
-## Antes de começar
+## Before you start
 
-- **Bug ou dúvida:** abra uma [issue](https://github.com/silastammerik/scenter/issues)
-  descrevendo o que aconteceu, o que você esperava e como reproduzir
-  (versão do sCenter, self-hosted ou SaaS, sistema do servidor monitorado).
-- **Mudança grande** (feature nova, alteração de schema, troca de dependência):
-  abra uma issue antes para alinhar a ideia. Evita trabalho jogado fora.
-- **Mudança pequena** (typo, ajuste de texto, correção pontual): pode mandar
-  o PR direto.
+- **Bug or question:** open an [issue](https://github.com/silastammerik/scenter/issues)
+  describing what happened, what you expected and how to reproduce it
+  (sCenter version, self-hosted or SaaS, OS of the monitored server).
+- **Large change** (new feature, schema change, dependency swap): open an
+  issue first to align on the idea. It avoids wasted work.
+- **Small change** (typo, text tweak, one-off fix): you can send the PR
+  directly.
 
-## Ambiente de desenvolvimento
+## Development environment
 
-**Pré-requisitos:** Node 22.x, pnpm 10.x, Postgres 16+ e Redis 7+ rodando.
-Docker não é obrigatório.
+**Prerequisites:** Node 22.x, pnpm 10.x, Postgres 16+ and Redis 7+ running.
+Docker is not required.
 
 ```bash
-git clone https://github.com/<seu-usuario>/scenter
+git clone https://github.com/<your-username>/scenter
 cd scenter
 pnpm install
 
 cp apps/backend/.env.example apps/backend/.env
 cp apps/frontend/.env.example apps/frontend/.env
-# edite DATABASE_URL, REDIS_URL etc. no .env do backend
+# edit DATABASE_URL, REDIS_URL etc. in the backend .env
 
 pnpm --filter @scenter/backend prisma db push
 pnpm --filter @scenter/backend prisma generate
@@ -36,70 +38,82 @@ pnpm --filter @scenter/backend prisma generate
 pnpm dev
 ```
 
-O backend sobe em `:3010` e o frontend em `:5174`. Mais detalhes na seção
-"Setup local (dev)" do [README](README.md).
+The backend starts on `:3010` and the frontend on `:5174`. More details in
+the "Local setup (dev)" section of the [README](README.md).
 
-Para testar o build self-hosted (sem telas de cobrança), suba o backend com
-`SELF_HOSTED=true` e o frontend com `VITE_SELF_HOSTED=true`.
+To test the self-hosted build (no billing screens), start the backend with
+`SELF_HOSTED=true` and the frontend with `VITE_SELF_HOSTED=true`.
 
-## Fluxo de branches
+## Branch flow
 
 ```
-sua branch  ──PR──▶  develop  ──merge──▶  main  ──▶  release (tag vX.Y.Z)
+your branch  ──PR──▶  develop  ──merge──▶  main  ──▶  release (tag vX.Y.Z)
 ```
 
-- Crie sua branch a partir da `develop` (`feat/minha-feature`, `fix/meu-bug`).
-- Abra o PR **para a `develop`**, nunca direto para a `main`.
-- A `main` só recebe merges da `develop`. A versão e o `CHANGELOG.md` são
-  atualizados pelo mantenedor na hora da release, então **não altere a
-  versão nem o CHANGELOG no seu PR**.
+- Create your branch from `develop` (`feat/my-feature`, `fix/my-bug`).
+- Open the PR **against `develop`**, never directly against `main`.
+- `main` only receives merges from `develop`. The version and `CHANGELOG.md`
+  are updated by the maintainer at release time, so **do not change the
+  version or the CHANGELOG in your PR**.
 
 ## Commits
 
-Usamos [Conventional Commits](https://www.conventionalcommits.org/pt-br/),
-com mensagens em pt-BR. O tipo do commit decide o número da próxima versão
-e o que entra no CHANGELOG.
+We use [Conventional Commits](https://www.conventionalcommits.org/en/),
+with messages in pt-BR. They are still required because they keep the
+history and the CHANGELOG readable, but they no longer drive the version
+automatically: releases are manual (the maintainer bumps the version, writes
+the CHANGELOG section and creates the tag).
 
-| Tipo | Quando usar |
+| Type | When to use |
 |---|---|
-| `feat:` | funcionalidade nova |
-| `fix:` | correção de bug |
-| `perf:` | melhoria de desempenho |
-| `docs:` | só documentação |
-| `refactor:` | mudança interna sem alterar comportamento |
-| `chore:` / `ci:` | manutenção, dependências, automação |
+| `feat:` | new functionality |
+| `fix:` | bug fix |
+| `perf:` | performance improvement |
+| `docs:` | documentation only |
+| `refactor:` | internal change with no change in behavior |
+| `chore:` / `ci:` | maintenance, dependencies, automation |
 
-Exemplo: `fix(agent): tratar timeout na coleta de pacotes`
+Example: `fix(agent): tratar timeout na coleta de pacotes`
 
-## Convenções de código
+## Code conventions
 
-- **Textos de tela nunca em hardcode.** Use `t('namespace:key')` via i18next,
-  com a chave em `apps/frontend/src/locales/`.
-- **O backend valida toda entrada com Zod** antes de tocar o Prisma.
-- **Tipos compartilhados ficam em `@repo/types`.** Nada de tipo duplicado
-  entre front e back.
-- **Sem arquivos de migration do Prisma.** O schema é declarativo
-  (`prisma db push`) e a fonte de verdade é o `schema.prisma`.
-- **Nunca commite segredos**: `.env`, tokens, chaves, senhas ou dados de
-  clientes reais (inclusive em exemplos e testes).
+- **UI text is never hardcoded.** Use `t('namespace:key')` via i18next,
+  with the key in `apps/frontend/src/locales/`.
+- **The backend validates every input with Zod** before touching Prisma.
+- **Shared types live in `@repo/types`.** No types duplicated between front
+  and back.
+- **No Prisma migration files.** The schema is declarative
+  (`prisma db push`) and the source of truth is `schema.prisma`.
+- **Never commit secrets**: `.env`, tokens, keys, passwords or real customer
+  data (including in examples and tests).
 
-## Antes de abrir o PR
+## Translations
+
+sCenter ships in Portuguese, English and Spanish, and accepts community
+languages. The steps to add or fix a language are in the
+[translation guide](docs/TRANSLATING.md). The rule for anyone changing code:
+
+- user-facing text is never hardcoded;
+- new keys go into `pt-BR`, `en` and `es` in the same pull request;
+- `pnpm i18n:check` must pass.
+
+## Before opening the PR
 
 ```bash
 pnpm type-check
 pnpm build
 ```
 
-Os dois precisam passar. No PR, conte:
+Both must pass. In the PR, tell us:
 
-- o que muda e por quê;
-- como você testou;
-- se altera o `schema.prisma`, variáveis de ambiente ou o agent (isso afeta
-  quem já tem o sCenter instalado).
+- what changes and why;
+- how you tested it;
+- whether it changes `schema.prisma`, environment variables or the agent
+  (that affects everyone who already has sCenter installed).
 
-PRs pequenos e focados em um assunto são revisados mais rápido.
+Small PRs focused on a single topic get reviewed faster.
 
-## Licença
+## License
 
-O projeto usa a licença [MIT](LICENSE). Ao enviar uma contribuição, você
-concorda que ela seja distribuída sob a mesma licença.
+The project uses the [MIT](LICENSE) license. By submitting a contribution,
+you agree that it is distributed under the same license.

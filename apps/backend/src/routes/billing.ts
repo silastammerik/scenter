@@ -52,6 +52,7 @@ async function resolveCurrency(
 import { ValidationError, HttpError } from '@/lib/errors';
 import { buildInvoicePdf, loadInvoicePdfData } from '@/lib/invoicePdf';
 import type { CheckoutSubscriptionResponse, InvoiceDTO, InvoiceListResponse } from '@repo/types';
+import { t } from '@/lib/i18n';
 
 const router = Router();
 
@@ -225,7 +226,7 @@ router.post(
     let provider: GatewayProvider = 'abacatepay';
     try {
       const parsed = checkoutSubSchema.safeParse(req.body);
-      if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+      if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
       const { planCode, methods, returnUrl } = parsed.data;
 
       const wid = req.user!.wid;
@@ -242,7 +243,7 @@ router.post(
       const gateway = getGateway(provider);
 
       const plan = await prisma.plan.findUnique({ where: { code: planCode } });
-      if (!plan || !plan.active) throw new ValidationError('plano não disponível');
+      if (!plan || !plan.active) throw new ValidationError(t('backend-api:common.plan_unavailable'));
 
       // Valor na moeda escolhida: BRL usa o campo legado do plano; demais
       // moedas vêm de PlanPrice.
@@ -253,23 +254,23 @@ router.post(
           where: { planId_currency: { planId: plan.id, currency } },
         });
         if (!pp || pp.amountCents <= 0) {
-          throw new ValidationError(`plano sem preço configurado em ${currency}`);
+          throw new ValidationError(t('backend-api:billing.plan_no_price', { currency }));
         }
         amountCents = pp.amountCents;
         planPrice = { id: pp.id, gatewayPriceId: pp.gatewayPriceId };
       }
-      if (amountCents <= 0) throw new ValidationError('plano gratuito não precisa de checkout');
+      if (amountCents <= 0) throw new ValidationError(t('backend-api:billing.free_plan_no_checkout'));
 
       const user = await prisma.user.findUnique({
         where: { id: uid },
         select: { email: true, name: true },
       });
-      if (!user) throw new HttpError(401, 'usuário não encontrado');
+      if (!user) throw new HttpError(401, t('backend-api:common.user_not_found'));
 
       // Guard-rail: lifetime nunca passa por checkout (defesa de servidor;
       // o front já esconde o botão).
       if (sub?.lifetime) {
-        throw new HttpError(409, 'seu workspace já tem assinatura lifetime — checkout não é necessário');
+        throw new HttpError(409, t('backend-api:billing.lifetime_no_checkout'));
       }
 
       // Colunas de cache do customer por gateway.
@@ -318,7 +319,7 @@ router.post(
       // de persistir refs.
       if (!sub) {
         const freePlan = await prisma.plan.findUnique({ where: { code: 'free' } });
-        if (!freePlan) throw new HttpError(500, 'catálogo de planos não inicializado');
+        if (!freePlan) throw new HttpError(500, t('backend-api:common.plan_catalog_not_initialized'));
         sub = await prisma.workspaceSubscription.create({
           data: { workspaceId: wid, planId: freePlan.id, status: 'active' },
         });
@@ -371,7 +372,7 @@ router.post(
       res.json(out);
     } catch (err) {
       if (err instanceof BillingNotConfigured) {
-        next(new HttpError(503, 'gateway de pagamento não configurado'));
+        next(new HttpError(503, t('backend-api:billing.gateway_not_configured')));
         return;
       }
       if (err instanceof GatewayApiError) {
@@ -381,7 +382,7 @@ router.post(
           err.message,
           JSON.stringify(err.payload),
         );
-        next(new HttpError(502, `gateway: ${err.message}`));
+        next(new HttpError(502, t('backend-api:billing.gateway_error', { message: err.message })));
         return;
       }
       next(err);
@@ -406,16 +407,16 @@ router.post(
       const provider: GatewayProvider = sub?.activeProvider === 'stripe' ? 'stripe' : 'abacatepay';
       const activeId = provider === 'stripe' ? sub?.stripeSubscriptionId : sub?.abacateSubscriptionId;
       if (!sub || !activeId) {
-        throw new ValidationError('nenhuma assinatura ativa');
+        throw new ValidationError(t('backend-api:billing.no_active_subscription'));
       }
       try {
         await getGateway(provider).cancelSubscription(activeId);
       } catch (err) {
         if (err instanceof BillingNotConfigured) {
-          throw new HttpError(503, 'gateway de pagamento não configurado');
+          throw new HttpError(503, t('backend-api:billing.gateway_not_configured'));
         }
         if (err instanceof GatewayApiError) {
-          throw new HttpError(502, `gateway: ${err.message}`);
+          throw new HttpError(502, t('backend-api:billing.gateway_error', { message: err.message }));
         }
         throw err;
       }
@@ -441,12 +442,12 @@ const currencyOverrideSchema = z.object({ currency: z.enum(['BRL', 'USD']) });
 router.post('/currency', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = currencyOverrideSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const { currency } = parsed.data;
 
     const actives = await activeCurrencies();
     if (!actives.includes(currency)) {
-      throw new ValidationError(`moeda ${currency} indisponível (gateway inativo)`);
+      throw new ValidationError(t('backend-api:billing.currency_unavailable', { currency }));
     }
 
     const wid = req.user!.wid;
@@ -458,7 +459,7 @@ router.post('/currency', requireAuth, async (req: Request, res: Response, next: 
       });
     } else {
       const freePlan = await prisma.plan.findUnique({ where: { code: 'free' } });
-      if (!freePlan) throw new HttpError(500, 'catálogo de planos não inicializado');
+      if (!freePlan) throw new HttpError(500, t('backend-api:common.plan_catalog_not_initialized'));
       await prisma.workspaceSubscription.create({
         data: { workspaceId: wid, planId: freePlan.id, status: 'active', billingCurrency: currency },
       });
@@ -491,20 +492,20 @@ router.post('/trial/start', requireAuth, async (req: Request, res: Response, nex
     ]);
 
     if (!settings.trialEnabled) {
-      throw new ValidationError('trial Pro indisponível no momento');
+      throw new ValidationError(t('backend-api:billing.trial_unavailable'));
     }
     if (!proPlan || !freePlan) {
-      throw new HttpError(500, 'catálogo de planos não inicializado');
+      throw new HttpError(500, t('backend-api:common.plan_catalog_not_initialized'));
     }
     if (sub?.lifetime) {
-      throw new ValidationError('seu workspace já tem assinatura lifetime');
+      throw new ValidationError(t('backend-api:billing.already_lifetime'));
     }
     if (sub?.trialUsedAt) {
-      throw new ValidationError('seu workspace já utilizou o trial');
+      throw new ValidationError(t('backend-api:billing.trial_already_used'));
     }
     // Só libera trial pra quem está efetivamente no Free.
     if (sub && sub.plan.code !== 'free') {
-      throw new ValidationError('trial disponível apenas para workspaces no plano Free');
+      throw new ValidationError(t('backend-api:billing.trial_free_only'));
     }
 
     const trialDays = settings.trialDays > 0 ? settings.trialDays : 14;
@@ -610,7 +611,7 @@ router.get(
     try {
       const wid = req.user!.wid;
       const data = await loadInvoicePdfData(req.params.publicId!, { workspaceId: wid });
-      if (!data) throw new HttpError(404, 'fatura não encontrada');
+      if (!data) throw new HttpError(404, t('backend-api:billing.invoice_not_found'));
       const pdf = await buildInvoicePdf(data);
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="fatura-${data.number}.pdf"`);

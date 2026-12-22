@@ -245,7 +245,7 @@ export function InstallApprove({
                     )}
                     {meta.ipReported && (
                       <div className="flex gap-2">
-                        <span className="text-zinc-500 w-20">ip origem:</span>
+                        <span className="text-zinc-500 w-20">{t('install.field_source_ip')}</span>
                         <span className="text-zinc-200">{meta.ipReported}</span>
                       </div>
                     )}

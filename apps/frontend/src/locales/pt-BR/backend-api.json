@@ -1,0 +1,158 @@
+{
+  "common": {
+    "invalid_payload": "payload inválido",
+    "invalid_query": "query inválida",
+    "invalid_id": "id inválido",
+    "unauthenticated": "não autenticado",
+    "forbidden": "sem permissão",
+    "user_not_found": "usuário não encontrado",
+    "plan_catalog_not_initialized": "catálogo de planos não inicializado",
+    "plan_unavailable": "plano não disponível",
+    "invalid_cron": "cronExpr inválido: {{expr}}",
+    "unknown_error": "erro desconhecido"
+  },
+  "auth": {
+    "invalid_credentials": "email ou senha inválidos",
+    "missing_authentication": "autenticação ausente",
+    "token_invalid_or_expired": "token inválido ou expirado",
+    "account_disabled": "esta conta foi desativada",
+    "account_inactive": "conta desativada",
+    "google_not_configured": "login com Google não está configurado",
+    "google_token_invalid": "token Google inválido: {{message}}",
+    "google_email_unverified_existing": "email já cadastrado mas o Google não verificou esta conta — faça login com senha primeiro",
+    "google_email_unverified": "Google não verificou este email",
+    "refresh_cookie_missing": "refresh cookie ausente",
+    "refresh_token_invalid": "refresh token inválido",
+    "refresh_token_reused": "refresh token já usado",
+    "session_revoked": "sessão revogada",
+    "user_missing": "usuário inexistente",
+    "slug_generation_failed": "não foi possível gerar slug único",
+    "email_taken": "email já cadastrado",
+    "verification_email_failed": "não foi possível enviar o email de verificação: {{reason}}",
+    "resend_email_failed": "falha ao reenviar email: {{reason}}",
+    "invalid_preferences": "preferências inválidas",
+    "invalid_password": "senha inválida",
+    "google_account_no_password": "esta conta usa login Google; senha local não definida"
+  },
+  "api_keys": {
+    "invalid": "API key inválida",
+    "header_missing": "header X-API-Key ausente",
+    "expired": "API key expirada",
+    "not_found": "api key não encontrada"
+  },
+  "plans": {
+    "feature_not_included": "Feature \"{{feature}}\" não está incluída no plano atual",
+    "none_of_features_included": "Nenhuma das features {{features}} está incluída",
+    "server_limit_reached": "Limite do plano {{plan}} atingido ({{limit}} servidores)."
+  },
+  "billing": {
+    "invoice_not_found": "fatura não encontrada",
+    "gateway_not_configured": "gateway de pagamento não configurado",
+    "gateway_error": "gateway: {{message}}",
+    "plan_no_price": "plano sem preço configurado em {{currency}}",
+    "free_plan_no_checkout": "plano gratuito não precisa de checkout",
+    "lifetime_no_checkout": "seu workspace já tem assinatura lifetime — checkout não é necessário",
+    "no_active_subscription": "nenhuma assinatura ativa",
+    "currency_unavailable": "moeda {{currency}} indisponível (gateway inativo)",
+    "trial_unavailable": "trial Pro indisponível no momento",
+    "already_lifetime": "seu workspace já tem assinatura lifetime",
+    "trial_already_used": "seu workspace já utilizou o trial",
+    "trial_free_only": "trial disponível apenas para workspaces no plano Free"
+  },
+  "landing": {
+    "invalid_locale_use": "locale inválido (use: {{locales}})",
+    "invalid_locale": "locale inválido",
+    "unknown_key_named": "key desconhecida: {{key}}",
+    "unknown_key": "key desconhecida"
+  },
+  "install": {
+    "device_code_not_found": "device-code",
+    "device_code_expired": "device-code expirou — gere um novo no servidor",
+    "device_code_already_approved": "device-code já foi aprovado anteriormente"
+  },
+  "tickets": {
+    "not_found": "chamado não encontrado",
+    "attachment_not_found": "anexo não encontrado",
+    "invalid_server": "servidor inválido",
+    "closed": "chamado encerrado — não aceita novas respostas",
+    "file_missing": "arquivo ausente",
+    "unsupported_file_type": "tipo de arquivo não suportado"
+  },
+  "alert_rules": {
+    "unknown_rule": "regra desconhecida: {{ruleId}}"
+  },
+  "roadmap": {
+    "item_not_found": "item não encontrado",
+    "voting_closed": "este item não está aberto a votos"
+  },
+  "activities": {
+    "not_found": "atividade não encontrada"
+  },
+  "admin": {
+    "invalid_server_id": "serverId inválido",
+    "cannot_remove_own_admin": "você não pode remover seu próprio papel de admin",
+    "cannot_delete_self": "você não pode excluir sua própria conta",
+    "internal_workspace_protected": "o workspace interno não pode ser desativado",
+    "workspace_no_subscription": "workspace não tem assinatura",
+    "lifetime_not_cancelable": "assinatura lifetime/founder não é cancelável por aqui",
+    "already_free": "workspace já está no plano Free",
+    "plan_code_exists": "já existe plano com code \"{{code}}\"",
+    "plan_not_found": "plano não encontrado",
+    "core_plan_no_deactivate": "plano core \"{{code}}\" não pode ser inativado",
+    "core_plan_no_delete": "plano core \"{{code}}\" não pode ser deletado",
+    "plan_in_use": "plano em uso por {{workspaces}} workspace(s) — migre antes de deletar",
+    "api_key_required_first": "apiKey precisa estar configurada antes",
+    "webhook_https_required": "webhook endpoint precisa ser HTTPS — configure PUBLIC_API_URL",
+    "webhook_secret_required_first": "webhookSecret precisa estar configurado antes",
+    "billing_inactive": "billing inativo — ative antes de registrar webhook",
+    "public_id_required": "publicId obrigatório",
+    "event_not_found": "evento não encontrado",
+    "client_id_required": "clientId é obrigatório quando active=true"
+  },
+  "servers": {
+    "not_found": "servidor não encontrado",
+    "server_missing": "servidor",
+    "schedule_missing": "agendamento",
+    "probe_missing": "probe",
+    "nothing_to_update": "nenhum campo pra atualizar",
+    "hostname_conflict": "já existe outro servidor com hostname={{host}} neste workspace",
+    "hostname_port_taken": "já existe um servidor cadastrado com esse hostname e porta",
+    "command_required": "command obrigatório",
+    "command_too_long": "command excede 8000 caracteres",
+    "timeout_out_of_range": "timeoutSec deve estar entre 1 e 7200",
+    "task_not_found": "task não encontrada",
+    "task_already_terminal": "task já em estado terminal: {{status}}"
+  },
+  "probes": {
+    "target_empty": "target vazio",
+    "target_invalid_icmp": "target inválido (use IP ou hostname pra ICMP)",
+    "target_invalid_http": "target inválido pra http — esperado URL completa (https://host/path): {{reason}}",
+    "target_invalid_tcp": "target inválido (use IP ou hostname pra TCP)",
+    "tcp_port_invalid": "tcp: port inválido (1-65535)",
+    "target_invalid_dns": "target inválido (use hostname pra DNS)",
+    "dns_record_type_invalid": "dns: recordType inválido ({{allowed}})",
+    "target_invalid_ssl": "target inválido (use hostname pra SSL)",
+    "ssl_port_invalid": "ssl_expiry: port inválido (1-65535)"
+  },
+  "validation": {
+    "invalid_hostname": "hostname inválido",
+    "empty_message": "mensagem vazia",
+    "nothing_to_update": "nada para atualizar",
+    "min_8_chars": "mínimo 8 caracteres",
+    "max_255_chars": "máximo 255 caracteres",
+    "code_9_digits": "código precisa ter 9 dígitos",
+    "locale_unavailable": "idioma não disponível",
+    "new_password_same": "a nova senha precisa ser diferente da atual",
+    "subject_too_short": "assunto muito curto",
+    "title_too_short": "título muito curto",
+    "invalid_color": "cor inválida (formato #rrggbb)",
+    "invalid_url": "URL inválida",
+    "invalid_host": "host inválido (só hostname ou IP)",
+    "invalid_region": "região inválida (ex.: us-east-1, sa-east-1)",
+    "invalid_access_key": "access key inválida",
+    "invalid_email": "email inválido",
+    "invalid_feature_code": "feature code inválido — use o catálogo (`/api/admin/plans` retorna a lista).",
+    "wildcard_exclusive": "`*` (wildcard) não pode coexistir com outros codes — use só ele ou só os codes.",
+    "invalid_plan_code": "code só aceita lowercase, dígitos e hífen, começando com letra"
+  }
+}

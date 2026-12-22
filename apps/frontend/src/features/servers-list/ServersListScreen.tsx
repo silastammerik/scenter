@@ -12,6 +12,8 @@
 
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { activeIntlTag } from '@/lib/intl';
 import type { AlertDTO, ServerDTO } from '@repo/types';
 import { I } from '@/components/icons';
 import { Btn, Card, StatusDot } from '@/components/ui';
@@ -151,7 +153,7 @@ export function ServersListScreen({
       if (oa !== ob) return oa - ob;
       // 2ª chave: o sort escolhido (ou nome asc se nenhum).
       if (!sortKey) {
-        return (a.label ?? '').localeCompare(b.label ?? '', 'pt-BR', { sensitivity: 'base' });
+        return (a.label ?? '').localeCompare(b.label ?? '', activeIntlTag(), { sensitivity: 'base' });
       }
       const va = sortValue(a, sortKey);
       const vb = sortValue(b, sortKey);
@@ -159,7 +161,7 @@ export function ServersListScreen({
       if (va == null) return 1;
       if (vb == null) return -1;
       if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * dir;
-      return String(va).localeCompare(String(vb), 'pt-BR') * dir;
+      return String(va).localeCompare(String(vb), activeIntlTag()) * dir;
     });
     return arr;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -363,7 +365,7 @@ export function ServersListScreen({
                                   cPanel {snap.cpanelVersion}{' '}
                                   <span
                                     className="inline-flex items-center gap-1 px-1 py-px rounded bg-amber-500/15 text-amber-300 ring-1 ring-amber-500/30"
-                                    title={`Nova versão patch disponível (${snap.latestCpanelVersion}). Abra o servidor pra aplicar pelo sCenter.`}
+                                    title={t('servers_list.cpanel_patch_available', { version: snap.latestCpanelVersion })}
                                   >
                                     <I.ArrowR size={9} /> {snap.latestCpanelVersion}
                                   </span>
@@ -451,7 +453,12 @@ export function ServersListScreen({
                             fail = sc.fail;
                             warn = sc.warn;
                             const total = sc.fail + sc.warn + sc.pass + sc.unknown;
-                            titleAttr = `${sc.fail} vulneráveis · ${sc.warn} avisos · ${sc.pass} ok (de ${total} checks)`;
+                            titleAttr = t('servers_list.security_counts_tooltip', {
+                              fail: sc.fail,
+                              warn: sc.warn,
+                              pass: sc.pass,
+                              total,
+                            });
                           } else if (serverAlerts.length > 0) {
                             fail = serverAlerts.filter((a) => a.severity === 'critical').length;
                             warn = serverAlerts.filter((a) => a.severity === 'warning').length;

@@ -15,11 +15,11 @@
   "account": {
     "signout_all": {
       "title": "Cerrar sesión en todos los dispositivos",
-      "body": "Finaliza la sesión en todos los navegadores y dispositivos donde estás conectado — incluido este. Usalo si sospechás de acceso indebido o dejaste una sesión abierta en otro lado.",
+      "body": "Finaliza la sesión en todos los navegadores y dispositivos donde estás conectado — incluido este. Usalo si sospechas de acceso indebido o dejaste una sesión abierta en otro lado.",
       "cta": "Cerrar todas",
       "confirm": "Confirmar — cerrar todas",
       "submitting": "Cerrando…",
-      "error_generic": "No se pudieron cerrar las sesiones. Intentá de nuevo."
+      "error_generic": "No se pudieron cerrar las sesiones. Intenta de nuevo."
     },
     "session_timeout": {
       "title": "Tiempo de sesión (auto-logout)",

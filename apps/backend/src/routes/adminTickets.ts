@@ -19,6 +19,7 @@ import { ValidationError, NotFoundError } from '@/lib/errors';
 import { toAdminTicketDTO } from '@/lib/tickets';
 import { getSignedDownloadUrl } from '@/lib/objectStorage';
 import { notifyUserStaffReply, type TicketMailContext } from '@/lib/ticketMail';
+import { t } from '@/lib/i18n';
 
 const router = Router();
 router.use(requireAuth, requireRole('admin'));
@@ -27,14 +28,14 @@ const statusSchema = z.enum(['open', 'pending', 'answered', 'resolved', 'closed'
 const prioritySchema = z.enum(['low', 'normal', 'high', 'urgent']);
 
 const replySchema = z.object({
-  body: z.string().trim().min(1, 'mensagem vazia').max(10_000),
+  body: z.string().trim().min(1, 'backend-api:validation.empty_message').max(10_000),
   isInternal: z.boolean().optional(),
 });
 
 const patchSchema = z
   .object({ status: statusSchema.optional(), priority: prioritySchema.optional() })
   .refine((v) => v.status !== undefined || v.priority !== undefined, {
-    message: 'nada para atualizar',
+    message: 'backend-api:validation.nothing_to_update',
   });
 
 const detailInclude = {
@@ -49,7 +50,7 @@ const detailInclude = {
 
 async function loadTicket(publicId: string) {
   const row = await prisma.ticket.findUnique({ where: { publicId }, include: detailInclude });
-  if (!row) throw new NotFoundError('chamado não encontrado');
+  if (!row) throw new NotFoundError(t('backend-api:tickets.not_found'));
   return row;
 }
 
@@ -127,7 +128,7 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
 router.post('/:id/messages', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = replySchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const ticket = await loadTicket((req.params.id ?? '').trim());
     const uid = req.user!.uid;
     const isInternal = parsed.data.isInternal ?? false;
@@ -179,7 +180,7 @@ router.post('/:id/messages', async (req: Request, res: Response, next: NextFunct
 router.patch('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = patchSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const ticket = await loadTicket((req.params.id ?? '').trim());
     await prisma.ticket.update({
       where: { id: ticket.id },
@@ -202,7 +203,7 @@ router.get('/:id/attachments/:aid', async (req: Request, res: Response, next: Ne
     const att = await prisma.ticketAttachment.findFirst({
       where: { publicId: (req.params.aid ?? '').trim(), ticketId: ticket.id },
     });
-    if (!att) throw new NotFoundError('anexo não encontrado');
+    if (!att) throw new NotFoundError(t('backend-api:tickets.attachment_not_found'));
     const inline = req.query.disposition === 'inline';
     const url = await getSignedDownloadUrl('tickets', att.storageKey, {
       filename: att.filename,

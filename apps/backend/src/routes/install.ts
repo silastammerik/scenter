@@ -26,6 +26,7 @@ import { workspaceId } from '@/lib/tenant';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 import { isValidDeviceCode } from '@/lib/deviceCode';
 import { generateAgentToken } from '@/routes/agent';
+import { t } from '@/lib/i18n';
 
 const router = Router();
 router.use(requireAuth);
@@ -33,9 +34,9 @@ router.use(requireAuth);
 router.get('/:code', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const code = String(req.params.code ?? '').toUpperCase();
-    if (!isValidDeviceCode(code)) throw new NotFoundError('device-code');
+    if (!isValidDeviceCode(code)) throw new NotFoundError(t('backend-api:install.device_code_not_found'));
     const row = await prisma.agentDeviceCode.findUnique({ where: { code } });
-    if (!row) throw new NotFoundError('device-code');
+    if (!row) throw new NotFoundError(t('backend-api:install.device_code_not_found'));
     // Expirado ou já aprovado → frontend mostra estado correto.
     res.json({
       code: row.code,
@@ -61,7 +62,7 @@ const approveSchema = z.object({
     .string()
     .min(1)
     .max(255)
-    .regex(/^[a-zA-Z0-9._\-:]+$/, 'hostname inválido'),
+    .regex(/^[a-zA-Z0-9._\-:]+$/, 'backend-api:validation.invalid_hostname'),
   /** Grupo opcional. */
   group: z.string().max(60).nullable().optional(),
 });
@@ -69,9 +70,9 @@ const approveSchema = z.object({
 router.post('/:code/approve', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const code = String(req.params.code ?? '').toUpperCase();
-    if (!isValidDeviceCode(code)) throw new NotFoundError('device-code');
+    if (!isValidDeviceCode(code)) throw new NotFoundError(t('backend-api:install.device_code_not_found'));
     const parsed = approveSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
 
     const wid = workspaceId(req);
     const email = (req as Request & { user?: { email?: string } }).user?.email ?? null;
@@ -79,12 +80,12 @@ router.post('/:code/approve', async (req: Request, res: Response, next: NextFunc
     // Transação: valida code + cria server + emite token + marca aprovado.
     const result = await prisma.$transaction(async (tx) => {
       const row = await tx.agentDeviceCode.findUnique({ where: { code } });
-      if (!row) throw new NotFoundError('device-code');
+      if (!row) throw new NotFoundError(t('backend-api:install.device_code_not_found'));
       if (row.status === 'expired' || row.expiresAt.getTime() < Date.now()) {
-        throw new ValidationError('device-code expirou — gere um novo no servidor');
+        throw new ValidationError(t('backend-api:install.device_code_expired'));
       }
       if (row.status === 'approved') {
-        throw new ValidationError('device-code já foi aprovado anteriormente');
+        throw new ValidationError(t('backend-api:install.device_code_already_approved'));
       }
       const agentToken = generateAgentToken();
       const server = await tx.server.create({

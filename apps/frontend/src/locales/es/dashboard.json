@@ -1,8 +1,8 @@
 {
   "cve_policy": {
     "title": "Auto-aplicación de CVEs",
-    "subtitle": "Elegí si sCenter debe aplicar solo las actualizaciones de seguridad que cierran CVEs, y qué severidades entran en esa automatización.",
-    "onboarding_subtitle": "¡Bienvenido! Definí cómo sCenter maneja las vulnerabilidades de tus servidores. Podés cambiarlo después cuando quieras.",
+    "subtitle": "Elige si sCenter debe aplicar solo las actualizaciones de seguridad que cierran CVEs, y qué severidades entran en esa automatización.",
+    "onboarding_subtitle": "¡Bienvenido! Define cómo sCenter maneja las vulnerabilidades de tus servidores. Puedes cambiarlo después cuando quieras.",
     "toggle_label": "Aplicar updates de CVE automáticamente",
     "toggle_hint": "Cuando está activo, sCenter aplica vía agent los updates de seguridad de las severidades elegidas — sin que hagas clic en cada uno.",
     "severities_label": "Qué severidades aplicar",
@@ -14,7 +14,7 @@
       "low": "Baja"
     },
     "kev_note": "Incluye CVEs en explotación activa (CISA KEV) — siempre tratadas como críticas.",
-    "warning": "⚠️ La automatización corre apt/dnf upgrade en los paquetes afectados, sin confirmación manual. Empezá conservador (solo críticas) y ampliá con confianza.",
+    "warning": "⚠️ La automatización corre apt/dnf upgrade en los paquetes afectados, sin confirmación manual. Empieza conservador (solo críticas) y amplía con confianza.",
     "window_label": "Ventana de mantenimiento",
     "window_hint": "sCenter aplica los updates 1×/día a esta hora (UTC), en bajo tráfico.",
     "window_local": "= {{time}} en tu horario local",
@@ -24,8 +24,8 @@
     "saving": "Guardando…",
     "loading": "cargando…",
     "saved": "Política guardada.",
-    "banner_title": "Configurá tu política de auto-update de CVEs",
-    "banner_body": "Definí si sCenter aplica solo las actualizaciones de seguridad — y cuáles.",
+    "banner_title": "Configura tu política de auto-update de CVEs",
+    "banner_body": "Define si sCenter aplica solo las actualizaciones de seguridad — y cuáles.",
     "banner_dismiss": "Ahora no",
     "banner_cta": "Configurar",
     "timing_label": "Cuándo aplicar",
@@ -46,12 +46,12 @@
     "group_nav": "Navegación",
     "group_servers": "Servidores",
     "group_accounts": "Cuentas y dominios",
-    "hint": "Escribí para buscar servidores, cuentas y dominios…",
+    "hint": "Escribe para buscar servidores, cuentas y dominios…",
     "searching": "Buscando…",
     "empty": "Nada encontrado."
   },
   "auth": {
-    "inactivity_logout": "Sesión cerrada por inactividad (15 min sin interacción). Iniciá sesión de nuevo."
+    "inactivity_logout": "Sesión cerrada por inactividad (15 min sin interacción). Inicia sesión de nuevo."
   },
   "nav": {
     "home": "Dashboard",
@@ -84,7 +84,8 @@
     "admin_billing": "Pasarela de pago",
     "admin_finance": "Finanzas",
     "changelog": "Changelog",
-    "admin_overview": "Visión general"
+    "admin_overview": "Visión general",
+    "admin_google_oauth": "Login con Google"
   },
   "sidebar": {
     "home_aria": "Inicio",
@@ -254,6 +255,8 @@
       "disk": "Disco",
       "alerts": "Alertas"
     },
-    "sort_tooltip": "Ordenar"
+    "sort_tooltip": "Ordenar",
+    "cpanel_patch_available": "Nueva versión de parche disponible ({{version}}). Abre el servidor para aplicarla desde sCenter.",
+    "security_counts_tooltip": "{{fail}} vulnerables · {{warn}} avisos · {{pass}} ok (de {{total}} checks)"
   }
 }

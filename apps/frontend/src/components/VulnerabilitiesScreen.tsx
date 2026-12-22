@@ -18,6 +18,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { fmtDateTime, fmtNumber } from '@/lib/intl';
 import type { SecurityFindingDTO, SecurityFindingsSummary } from '@repo/types';
 import { api } from '@/lib/api';
 import { Btn, Card } from '@/components/ui';
@@ -399,7 +400,7 @@ function KpiCard({
     <Card className="p-3">
       <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-mono">{label}</div>
       <div className={`text-[24px] font-semibold mt-1 tabnum ${color}`}>
-        {value.toLocaleString()}
+        {fmtNumber(value)}
       </div>
       {hint && <div className="text-[10px] text-zinc-500 mt-0.5">{hint}</div>}
     </Card>
@@ -674,13 +675,13 @@ function FindingDrawer({
             <div>
               <span className="text-zinc-500">{t('drawer.first_seen')}</span>{' '}
               <span className="text-zinc-300">
-                {new Date(finding.firstSeenAt).toLocaleString()}
+                {fmtDateTime(finding.firstSeenAt)}
               </span>
             </div>
             <div>
               <span className="text-zinc-500">{t('drawer.last_seen')}</span>{' '}
               <span className="text-zinc-300">
-                {new Date(finding.lastSeenAt).toLocaleString()}
+                {fmtDateTime(finding.lastSeenAt)}
               </span>
             </div>
           </div>

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActivityDTO, AlertDTO, SecurityFindingsSummary, ServerDTO } from '@repo/types';
+import i18n from '@/i18n';
 import { api } from '@/lib/api';
 import { getStoredToken } from '@/lib/auth';
 import { isRefreshPaused, onRefreshResume } from '@/lib/refreshGuard';
@@ -322,9 +323,9 @@ export function useNowTick(tickMs: number = 1_000): number {
 }
 
 export function formatAge(epochMs: number | null | undefined, now: number): string {
-  if (epochMs == null) return 'nunca';
+  if (epochMs == null) return i18n.t('common:time.never');
   const sec = Math.max(0, Math.floor((now - epochMs) / 1000));
-  if (sec < 5) return 'agora';
+  if (sec < 5) return i18n.t('common:time.now');
   if (sec < 60) return `${sec}s`;
   if (sec < 3600) return `${Math.floor(sec / 60)}m`;
   if (sec < 86400) return `${Math.floor(sec / 3600)}h`;

@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { fmtTime } from '@/lib/intl';
 import { api, type CveAutoApplyMode, type CveAutoApplyPolicy, type CveSeverity } from '@/lib/api';
 import { Btn, Card } from '@/components/ui';
 import { I } from '@/components/icons';
@@ -212,7 +213,7 @@ export function CveAutoApplyScreen({
             </select>
             <span className="text-[12px] text-zinc-500">
               {t('window_local', {
-                time: new Date(Date.UTC(2000, 0, 1, hourUtc, 0)).toLocaleTimeString([], {
+                time: fmtTime(new Date(Date.UTC(2000, 0, 1, hourUtc, 0)), {
                   hour: '2-digit',
                   minute: '2-digit',
                 }),

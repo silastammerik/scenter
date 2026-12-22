@@ -22,6 +22,8 @@
  * Resto é hard-coded (paleta zinc do Tailwind, casa com o app).
  */
 
+import { intlTag, SOURCE_LOCALE, tr } from '@/lib/i18n';
+
 /** Escape mínimo pra HTML — só os 5 chars que importam. */
 export function escapeHtml(s: string): string {
   return s
@@ -84,7 +86,7 @@ export function makeTheme(accent: string): EmailTheme {
 
 interface BrandedEmailOpts {
   title: string;
-  /** Tag no canto direito do header. Default "MENSAGEM". */
+  /** Tag no canto direito do header. Default "MENSAGEM" (traduzido). */
   tag?: string;
   /** Conteúdo HTML do corpo (use os helpers `emailParagraph` etc.). */
   bodyHtml: string;
@@ -93,11 +95,13 @@ interface BrandedEmailOpts {
   uuid?: string;
   /** Timestamp do envio (default = agora, formatado em SP). */
   sentAt?: Date;
+  /** Idioma do destinatário — traduz rodapé/tag default e formata a data. Default pt-BR. */
+  locale?: string;
 }
 
-/** Formata Date como "16/05/2026 14:32:08 BRT" pro footer. */
-function formatFooterTimestamp(d: Date): string {
-  const fmt = new Intl.DateTimeFormat('pt-BR', {
+/** Formata Date como "16/05/2026 14:32:08 BRT" pro footer (no formato do idioma). */
+function formatFooterTimestamp(d: Date, locale: string): string {
+  const fmt = new Intl.DateTimeFormat(intlTag(locale), {
     timeZone: 'America/Sao_Paulo',
     day: '2-digit',
     month: '2-digit',
@@ -123,18 +127,21 @@ function formatFooterTimestamp(d: Date): string {
  */
 export function renderBrandedEmail(opts: BrandedEmailOpts): string {
   const t = opts.theme ?? makeTheme('#f97316');
-  const tag = opts.tag ?? 'mensagem';
-  const ts = formatFooterTimestamp(opts.sentAt ?? new Date());
+  const locale = opts.locale ?? SOURCE_LOCALE;
+  const e = (key: string) => tr(locale, `backend-emails:template.${key}`);
+  const tag = opts.tag ?? e('default_tag');
+  const ts = formatFooterTimestamp(opts.sentAt ?? new Date(), locale);
+  const sentLabel = escapeHtml(e('sent_label'));
   const D = t.dark;
   const L = t.light;
 
   const uuidLine = opts.uuid
     ? `<div class="e-meta" style="margin-top:8px;font-size:10px;color:${D.textMute};font-family:'SF Mono',Menlo,Consolas,monospace;letter-spacing:0.04em;line-height:1.5;word-break:break-all;">
         id: <span class="e-text-sec" style="color:${D.textSec};">${escapeHtml(opts.uuid)}</span>
-        &nbsp;·&nbsp; enviado: <span class="e-text-sec" style="color:${D.textSec};">${escapeHtml(ts)}</span>
+        &nbsp;·&nbsp; ${sentLabel}: <span class="e-text-sec" style="color:${D.textSec};">${escapeHtml(ts)}</span>
       </div>`
     : `<div class="e-meta" style="margin-top:8px;font-size:10px;color:${D.textMute};font-family:'SF Mono',Menlo,Consolas,monospace;letter-spacing:0.04em;line-height:1.5;">
-        enviado: <span class="e-text-sec" style="color:${D.textSec};">${escapeHtml(ts)}</span>
+        ${sentLabel}: <span class="e-text-sec" style="color:${D.textSec};">${escapeHtml(ts)}</span>
       </div>`;
 
   // `!important` é necessário porque inline-style tem mais especificidade
@@ -156,7 +163,7 @@ export function renderBrandedEmail(opts: BrandedEmailOpts): string {
   `;
 
   return `<!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="${escapeHtml(locale)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -201,7 +208,7 @@ export function renderBrandedEmail(opts: BrandedEmailOpts): string {
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
                 <tr>
                   <td class="e-text-mute" style="font-size:11px;color:${D.textMute};font-family:'SF Mono',Menlo,Consolas,monospace;letter-spacing:0.04em;">
-                    sCenter · painel central de servidores
+                    ${escapeHtml(e('footer_tagline'))}
                   </td>
                   <td align="right" style="font-size:11px;font-family:'SF Mono',Menlo,Consolas,monospace;">
                     <a href="https://scenter.cloud" class="e-link" style="color:${D.textMute};text-decoration:none;">scenter.cloud</a>

@@ -7,7 +7,7 @@
 // fonte de verdade do que o admin pode editar. Adicionar/remover chave =
 // editar essa constante.
 
-import { isSupportedLocale, listLocales } from '@/lib/i18n';
+import { currentLocale, isSupportedLocale, listLocales, tr } from '@/lib/i18n';
 import { prisma } from '@/lib/prisma';
 
 /** Código de um idioma disponível (pasta em `apps/frontend/src/locales/`). */
@@ -146,6 +146,26 @@ export const KNOWN_LANDING_KEYS: LandingKeyDef[] = [
     maxChars: 200,
   },
 ];
+
+/**
+ * Catálogo com label/hint no idioma pedido (default: o do request atual) —
+ * é o que o editor do admin mostra. Textos em `backend-core.json` →
+ * `landing_keys.*`; o catálogo acima é a origem pt-BR e o fallback.
+ */
+export function localizedLandingKeys(locale: string = currentLocale()): LandingKeyDef[] {
+  const pick = (key: string, fallback: string) => {
+    const out = tr(locale, key);
+    return out === key ? fallback : out;
+  };
+  return KNOWN_LANDING_KEYS.map((d) => {
+    const base = `backend-core:landing_keys.${d.key.replace(/\./g, '_')}`;
+    return {
+      ...d,
+      label: pick(`${base}.label`, d.label),
+      ...(d.hint ? { hint: pick(`${base}.hint`, d.hint) } : {}),
+    };
+  });
+}
 
 /** Lookup rápido: key → def. */
 const KEY_DEFS_INDEX = new Map(KNOWN_LANDING_KEYS.map((d) => [d.key, d] as const));

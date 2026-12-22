@@ -1,0 +1,403 @@
+{
+  "changelog": {
+    "v0_9_0": {
+      "title": "CVE pipeline + página de Vulnerabilidades",
+      "item_1": "Nova página /vulnerabilities — CVEs em pacotes do sistema, agrupadas por servidor + ordenadas por severidade",
+      "item_2": "Selo 🚨 CISA KEV em vermelho intenso quando a vulnerabilidade está sendo explorada no mundo real",
+      "item_3": "Drawer de detalhe com link pro NVD, advisory oficial (USN/RHSA/DSA) e comando shell pronto pra colar",
+      "item_4": "Ingest automático de feeds: NVD + CISA KEV + Ubuntu USN + RedHat Errata + Debian DSA (loop horário)",
+      "item_5": "Matcher cruza pacotes pendentes do agent com advisories da distro (Ubuntu, RHEL, Debian) — fix verde claro",
+      "item_6": "Admin → CVE Feeds: API key do NVD, kill switch, sync manual, log de ingestões",
+      "item_7": "KPI \"CVEs pendentes\" na home substitui card \"Certs em 30 dias\" mockado",
+      "item_8": "Novas seções de Ajuda: glossário (CVE / KEV / Advisory) + Vulnerabilidades + CVE Feeds",
+      "item_9": "Sidebar separa \"Vulnerabilidades\" (CVE em pacotes) de \"Hardening\" (audit de configuração)"
+    },
+    "v0_8_0": {
+      "title": "Suporte & Ajuda + busca + changelog",
+      "item_1": "Nova página /help com 17 seções cobrindo todas as features",
+      "item_2": "Busca client-side por palavra-chave (keywords curados por seção)",
+      "item_3": "Ícone (?) contextual nos cabeçalhos das principais features",
+      "item_4": "TOC lateral fixo + URL permanente com anchor (/help#cpanel-upgrade)"
+    },
+    "v0_7_9": {
+      "title": "Probes via proxy + upgrade cPanel robusto",
+      "item_1": "Nova aba \"Conectividade\" — probes HTTP agendados via proxy com gráfico de latência (até 7d)",
+      "item_2": "Configuração de proxy outbound (webshare HTTP/SOCKS5)",
+      "item_3": "Botão \"Ping via proxy\" no header do servidor + endpoint /servers/:id/proxy-probe",
+      "item_4": "cpanel_upgrade roda detached (setsid+nohup) — sobrevive a restart do agent",
+      "item_5": "Reattach automático: clicar \"Atualizar cPanel\" durante upcp em curso reusa a sessão",
+      "item_6": "Watchdog auto-expira tasks \"claimed\" > 90 min (limpa zumbis)",
+      "item_7": "Botão \"cancelar task\" no terminal modal pra destravar manualmente"
+    },
+    "v0_7_8": {
+      "title": "Terminal + comandos agendados",
+      "item_1": "Aba \"Terminal\" no server detail — run_shell custom via agent",
+      "item_2": "Histórico de comandos da sessão (últimos 20)",
+      "item_3": "Section \"Agendamentos\" pra cron gerenciado pelo sCenter (sem mexer no crontab do servidor)",
+      "item_4": "Presets de cron clicáveis (5min, 15min, hourly, daily, weekly)"
+    },
+    "v0_7_7": {
+      "title": "Atualizar cPanel pelo sCenter",
+      "item_1": "Botão \"Atualizar cPanel\" no header quando há patch nova disponível",
+      "item_2": "Tool cpanel_upgrade (/scripts/upcp --force) com stream live de log",
+      "item_3": "Atividade dedicada cpanel_update_available no feed",
+      "item_4": "Edição de metadados do servidor (label, hostname, grupo, port, user)"
+    },
+    "v0_7_6": {
+      "title": "Fixes automáticos de segurança",
+      "item_1": "sec_fix_shadow_perms, sec_fix_sudoers_perms, sec_install_fail2ban, sec_install_unattended_upgrades",
+      "item_2": "Comandos manuais customizados por OS (apt/dnf/zypper/alpine)",
+      "item_3": "Status \"vulnerável\" em vez de \"falha\" (semântica mais clara)"
+    },
+    "v0_7_0": {
+      "title": "Multi-tenant + Postgres + cuid",
+      "item_1": "Migração SQLite → Postgres 17 com workspaceId em todos os modelos",
+      "item_2": "IDs públicos viraram cuid (URLs permanentes)",
+      "item_3": "Brand accent + favicon dinâmico configurável",
+      "item_4": "E-mail por SMTP, mail.baby ou Amazon SES"
+    }
+  },
+  "novidades": {
+    "title": "Novidades",
+    "intro": "Histórico das mudanças recentes do sCenter. Itens mais recentes no topo. Pra ver o que mudou desde a última vez que você usou, role daqui pra baixo até reconhecer."
+  },
+  "comecando": {
+    "title": "Começando",
+    "intro": "O sCenter monitora servidores Linux — com cPanel, Plesk, ou agent-only. O fluxo típico em 3 passos:",
+    "step_add": "Adicione o servidor em <kbd>Servidores → Adicionar</kbd> informando label e hostname.",
+    "step_install": "Instale o agent rodando o comando bash exibido após o cadastro (1 linha, copy & paste). O agent é um shell script, sem dependências exóticas.",
+    "step_snapshot": "Em ~60s o primeiro snapshot chega e o servidor aparece online no dashboard.",
+    "callout": "Se o servidor for cPanel ou Plesk, você pode <strong>opcionalmente</strong> adicionar um API token do painel pra coletar dados extras (contas, certificados, DNS, etc.). Não é obrigatório — o agent já dá conta da maior parte."
+  },
+  "servidores": {
+    "title": "Servidores",
+    "intro": "A lista principal de servidores (página inicial e <kbd>/servers</kbd>) mostra cada host com bolinha de status, OS/painel detectado, CPU%, RAM%, Disco%, e — se houver patch nova do cPanel publicada — um chip âmbar <amber>→ versão.X.Y</amber>.",
+    "add": {
+      "title": "Adicionar",
+      "intro": "Clique <strong>Adicionar servidor</strong> no topo. Campos:",
+      "label": "<strong>Label</strong> — nome amigável (aparece em tudo).",
+      "hostname": "<strong>Hostname</strong> — FQDN ou IP. Pra cPanel, use o hostname público.",
+      "group": "<strong>Grupo</strong> (opcional) — pra organizar por cliente/ambiente.",
+      "whm": "Credenciais WHM (opcional, agent-first é OK)."
+    },
+    "edit": {
+      "title": "Editar / Excluir",
+      "body": "Botão <strong>Editar</strong> no header do server detail. Você pode mudar label, hostname, grupo, porta/usuário WHM e flag de TLS insecure. Trocar API token tem fluxo separado (<strong>Adicionar token</strong>) com validação de live ping. <strong>Excluir</strong> remove snapshots, tasks, alertas, atividades — cascade total."
+    }
+  },
+  "agent": {
+    "title": "Agent",
+    "intro": "O agent é um script bash (<mono>/opt/scenter/agent.sh</mono>) executado via systemd. A cada ~60s ele coleta um snapshot do host e envia autenticado via token único.",
+    "collect": {
+      "title": "Coleta inclui",
+      "cpu": "CPU, RAM, swap, load average, disco, filesystems",
+      "network": "Interfaces de rede + ping latency",
+      "processes": "Top processos (CPU e memória)",
+      "services": "Serviços systemd ativos",
+      "panel": "Versão cPanel/Plesk e principais checks de segurança",
+      "packages": "Pacotes pendentes de update (apt/dnf/zypper)",
+      "logins": "Logins do root (via <mono>last -F root</mono>)",
+      "reboot": "Estado de reboot pendente (needrestart, dnf-utils, etc.)"
+    },
+    "auto_update": {
+      "title": "Auto-update",
+      "body": "O agent verifica a versão dele a cada tick contra o backend. Quando há versão nova, baixa, valida assinatura básica (shebang + AGENT_VERSION), substitui e reinicia. Você nunca precisa SSH no servidor pra atualizar o agent — toda atualização do sCenter chega sozinha em ~60s."
+    },
+    "reinstall": {
+      "title": "Reinstalar",
+      "body": "Botão <strong>Reinstalar</strong> no header do server. Útil se o systemd unit quebrou, mudou de hostname, ou só pra ter certeza do estado. O comando rola o mesmo <mono>install.sh</mono> via curl|bash."
+    }
+  },
+  "painel-whm": {
+    "title": "Painel WHM/Plesk",
+    "intro": "Pra servidores cPanel ou Plesk você pode gravar um API token. Isso habilita:",
+    "accounts": "Listar contas/domínios diretamente do WHM (aba <strong>Contas</strong>)",
+    "php": "Versões PHP instaladas + handler em uso (aba <strong>PHP</strong>)",
+    "ssl": "Certificados SSL com expiração (aba <strong>SSL</strong>)",
+    "ips": "IPs adicionais",
+    "sso": "Plesk SSO Login (gera link assinado de uso único)",
+    "where": "<strong>cPanel</strong>: WHM → Home → Development → Manage API Tokens. <strong>Plesk</strong>: passa <mono>cli</mono> ou usa key gerado pelo admin do Plesk.",
+    "validation": "O sCenter <strong>valida o token na hora</strong> com um probe <mono>version</mono> antes de gravar. Se a credencial falhar, você vê a mensagem na mesma janela — nenhum dado quebrado entra no banco."
+  },
+  "monitoramento": {
+    "title": "Monitoramento",
+    "charts": "Cada servidor tem aba <strong>Gráficos</strong> com séries históricas das métricas principais (CPU, RAM, load, disco, ping, conexões). Default janela 3h, ajustável. Lacunas no gráfico = agent estava offline ou WHM API timed out — não é interpolação mentirosa, mostra honestamente os gaps.",
+    "home": "A página <strong>Home</strong> consolida visão de todos os servidores: contagem total, alertas ativos por severidade, lista resumida com utilização agora, e o feed <strong>Atividade Recente</strong>."
+  },
+  "alertas": {
+    "title": "Alertas",
+    "intro": "O sCenter roda um <strong>threshold engine</strong> em cima de cada snapshot que chega. Regras embutidas (com severidades):",
+    "load_high": "<strong>load_high</strong> (warn/crit): load 5min &gt; 1× cores → warn; &gt; 2× → crit.",
+    "ram_high": "<strong>ram_high</strong> (warn/crit): RAM% &gt; 85% / 95%.",
+    "disk": "<strong>disk_high</strong> (warn) e <strong>disk_critical</strong> (crit): qualquer FS &gt; 80% / 90%.",
+    "agent_offline": "<strong>agent_offline</strong> (warn/crit): sem heartbeat &gt; 5 / 15 min.",
+    "security": "<strong>security_*</strong>: checks do audit (shadow perms, fail2ban, ssh, firewall, etc.).",
+    "updates_pending": "<strong>updates_pending</strong>: pacotes com CVE crítico pendente.",
+    "cpanel_outdated": "<strong>cpanel_outdated</strong>: nova patch publicada no mesmo tier do cPanel.",
+    "reboot_required": "<strong>reboot_required</strong>: needrestart/dnf-needs-restarting aponta reboot.",
+    "outro": "Alertas se resolvem sozinhos quando o problema some no próximo snapshot. Cada transição abre/fecha uma entrada no feed de Atividade."
+  },
+  "atividades": {
+    "title": "Atividades",
+    "intro": "Feed cronológico append-only de eventos relevantes: novos logins do root, alertas abertos/resolvidos, agent online/offline, 1ª coleta, reboot necessário, nova versão do cPanel. Cada atividade tem página própria (URL permanente) com renderização específica por tipo:",
+    "load_high": "<strong>load_high</strong> → top processos por CPU + load avg do momento.",
+    "ram_high": "<strong>ram_high</strong> → top processos por memória + uso atual.",
+    "disk": "<strong>disk_*</strong> → tabela de filesystems.",
+    "agent_offline": "<strong>agent_offline</strong> → diagnóstico + comando pra debug local.",
+    "security": "<strong>security_*</strong> → embute o checklist do servidor.",
+    "root_login": "<strong>root_login</strong> → detalhes da sessão + IP + comando pra revogar.",
+    "cpanel_update": "<strong>cpanel_update_available</strong> → versão atual → nova + botão \"Aplicar upgrade pelo sCenter\".",
+    "retention": "<strong>Retenção</strong>: configurável (dias e/ou número máximo de linhas). Job de purge roda 1×/h."
+  },
+  "vulnerabilidades": {
+    "title": "Vulnerabilidades (CVE)",
+    "intro": "Página <strong>Vulnerabilidades</strong> (na sidebar) mostra CVEs ativas nos pacotes instalados dos seus servidores, agrupadas por servidor e ordenadas por severidade. É o \"moment of magic\" do sCenter: você loga e vê <em>exatamente</em> o que precisa patchear pra evitar o próximo ataque.",
+    "detect": {
+      "title": "Como o sCenter detecta cada vulnerabilidade",
+      "report": "Agent reporta a cada ~1h os <strong>pacotes pendentes de update</strong> (output do <mono>apt list --upgradable</mono> / <mono>dnf check-update</mono>).",
+      "advisories": "sCenter cruza esse pacote contra <strong>advisories oficiais da distro</strong> (Ubuntu USN, RedHat RHSA, Debian DSA) — cada advisory diz \"fix de CVE-X é a versão Y do pacote Z\".",
+      "compare": "Se a versão instalada for <strong>menor</strong> que a versão fixada AND a fixada estiver disponível no repo (apt/dnf consegue aplicar) → finding aberto.",
+      "kev": "Cruza com <strong>CISA KEV</strong>: se o CVE está sendo explorado no mundo real, finding ganha selo <rose>🚨 KEV</rose> e sobe pro topo da fila.",
+      "resolved": "Quando o pacote é atualizado e some da lista de pendências, o finding vira <mono>resolved</mono> automaticamente."
+    },
+    "priority": {
+      "title": "Cores e prioridade",
+      "kev": "<rose>🚨 KEV</rose> — vermelho intenso. <strong>Patche hoje.</strong> Tem ataque ativo no mundo real (CISA confirma).",
+      "critical": "<rose>⨯ critical</rose> — CVSS ≥ 9.0, RCE remoto ou bypass crítico. Janela curta antes de virar KEV.",
+      "high": "<orange>▲ high</orange> — CVSS 7.0–8.9. Patche na próxima janela de manutenção.",
+      "medium": "<amber>medium</amber> — CVSS 4.0–6.9. Patche no próximo ciclo."
+    },
+    "fix": {
+      "title": "Como corrigir",
+      "body": "Click no finding abre o drawer com comando exato pra colar no terminal — ex: <mono>apt-get install --only-upgrade openssh-server</mono>. Você pode rodar via aba <strong>Terminal</strong> do servidor (sCenter executa via agent), ou aplicar TODOS os updates de segurança de uma vez via <strong>Atualizações → aplicar security updates</strong>.",
+      "kernel": "Findings de kernel exigem <strong>reboot</strong> após o update. O sCenter detecta isso e mostra o aviso <mono>reboot pendente</mono> no detalhe do servidor."
+    }
+  },
+  "cve-glossario": {
+    "title": "O que é CVE",
+    "intro": "<strong>CVE</strong> (Common Vulnerabilities and Exposures) é o identificador público padrão pra uma vulnerabilidade de segurança em software. Cada CVE tem ID no formato <mono>CVE-YYYY-NNNN</mono> e é mantido pela <mitre>MITRE</mitre> + enriquecido pelo <nvd>NVD</nvd> (NIST).",
+    "contents": {
+      "title": "O que vem num CVE",
+      "description": "<strong>Descrição técnica</strong> da falha (ex: \"buffer overflow no parser X permite RCE remoto autenticado\").",
+      "cvss": "<strong>CVSS v3.1</strong>: score 0.0–10.0 que mede gravidade (vetor de ataque, complexidade, privilégios, impacto). O sCenter usa esse score pra derivar severity: <mono>critical</mono> (≥9), <mono>high</mono> (≥7), <mono>medium</mono> (≥4), <mono>low</mono> (&gt;0).",
+      "cpe": "<strong>CPE</strong>: lista de pacotes/versões afetadas (formato <mono>cpe:2.3:a:vendor:product:version:...</mono>).",
+      "references": "<strong>References</strong>: links pra advisories, exploits públicos, patches."
+    },
+    "not_enough": {
+      "title": "Por que CVE sozinho não basta",
+      "body": "O CVE descreve a falha em abstrato. Ele NÃO diz \"no Ubuntu 22.04 esse bug foi fixado no pacote <mono>openssh-server 8.9p1-3ubuntu0.10</mono>\". Por isso o sCenter cruza CVE com <strong>advisories de distro</strong> (USN/RHSA/DSA) — eles trazem o \"fix verde claro\" pra cada release da distro."
+    }
+  },
+  "kev-glossario": {
+    "title": "O que é CISA KEV",
+    "intro": "<strong>KEV</strong> = Known Exploited Vulnerabilities. É um catálogo mantido pela <cisa>CISA</cisa> (US Cybersecurity Agency) listando CVEs que estão sendo <strong>exploradas ATIVAMENTE</strong> em ataques no mundo real — não em PoC, não em teoria, mas em incidentes confirmados.",
+    "why": {
+      "title": "Por que isso importa muito",
+      "body": "Um CVE crítico com CVSS 9.8 pode passar meses ou anos sem nunca ser explorado. Um CVE médio com CVSS 6.0 pode ser o vetor usado em um surto de ransomware na semana seguinte ao disclosure. O catálogo KEV cruza essas duas realidades — é a lista do que está <strong>matando empresas agora</strong>."
+    },
+    "handling": {
+      "title": "Como o sCenter trata",
+      "sync": "Sincroniza o catálogo KEV inteiro a cada hora (~1.500 entradas, todas as CVEs ativamente exploradas desde 2021).",
+      "override": "Quando um finding bate em CVE do KEV, ganha <strong>override de severity</strong> — sempre vira <rose>critical</rose> no display, mesmo se o CVSS for menor.",
+      "badge": "O selo <rose>🚨 KEV</rose> aparece em todos os lugares: KPI da home, lista de findings, drawer de detalhe."
+    },
+    "rule": "<strong>Regra prática:</strong> KEV pendente = patche hoje. Não amanhã."
+  },
+  "advisory-glossario": {
+    "title": "O que é Advisory (USN/RHSA/DSA)",
+    "intro": "Distro security advisory é o documento oficial da distribuição (Ubuntu, RedHat, Debian, etc.) dizendo <em>\"esses CVEs foram patcheados, aqui está o fix\"</em>. É a fonte que cruza \"vulnerabilidade abstrata\" com \"pacote concreto do seu sistema\".",
+    "sources": {
+      "title": "Os três que o sCenter ingere hoje",
+      "usn": "<strong>USN</strong> — Ubuntu Security Notice. Formato <mono>USN-XXXX-Y</mono>. Cobre Ubuntu (jammy 22.04, noble 24.04, etc.). Fonte: <usn>ubuntu.com/security/notices</usn>.",
+      "rhsa": "<strong>RHSA</strong> — RedHat Security Advisory. Formato <mono>RHSA-YYYY:NNNN</mono>. Cobre RHEL, Rocky Linux, AlmaLinux, CentOS Stream, Oracle Linux (todos compartilham o mesmo errata stream). Fonte: <rhsa>access.redhat.com/security</rhsa>.",
+      "dsa": "<strong>DSA</strong> — Debian Security Advisory. Formato <mono>DSA-XXXX-Y</mono>. Cobre Debian estável (bookworm, bullseye). Fonte: <dsa>debian.org/security</dsa>."
+    },
+    "contents": {
+      "title": "O que cada advisory carrega",
+      "cves": "<strong>CVEs cobertos</strong> — uma advisory geralmente patcheia vários CVEs do mesmo pacote de uma vez.",
+      "fixed_version": "<strong>Versão fixada por release</strong> — ex: \"bookworm: openssh 8.4p1-5+deb12u3, bullseye: 8.4p1-5+deb11u3\". Cada release tem sua versão própria com o backport.",
+      "vendor_severity": "<strong>Severity do vendor</strong> — RedHat classifica como <mono>Critical/Important/Moderate/Low</mono>. Ubuntu não tem severity própria (deriva do CVE). Debian também não."
+    },
+    "why": {
+      "title": "Por que mais de uma fonte é necessário",
+      "body": "O matcher do sCenter NÃO usaria advisories se confiasse só no NVD: o NVD diz \"OpenSSH 8.9 tem CVE-X\", mas não sabe que o Ubuntu 22.04 já backportou o fix no pacote <mono>8.9p1-3ubuntu0.10</mono>. Sem advisory, alertaríamos esse server como vulnerável quando ele já está patcheado — falso-positivo em escala. Com advisory, sabemos exatamente a versão segura pra cada release."
+    }
+  },
+  "cve-feeds-admin": {
+    "title": "CVE Feeds (admin)",
+    "intro": "Página <strong>Administração → CVE Feeds</strong> controla a sincronização das fontes de vulnerabilidade. Só admin global vê.",
+    "sources": {
+      "title": "Fontes",
+      "nvd": "<strong>NVD</strong> (NIST) — catálogo central de CVEs com CVSS e descrição. Rate limit: 5 req/30s sem API key, 50 req/30s com key. Pegue a chave grátis em <nvdkey>nvd.nist.gov/developers</nvdkey>.",
+      "kev": "<strong>CISA KEV</strong> — catálogo de exploração ativa. Sem auth. Sincronização inteira a cada hora (~2MB, &lt;10s).",
+      "usn": "<strong>Ubuntu USN</strong> — sem auth, paginado newest-first.",
+      "redhat": "<strong>RedHat Errata</strong> — sem auth, endpoint hydra com filtro por data.",
+      "dsa": "<strong>Debian DSA</strong> — parser do arquivo canonical no salsa GitLab."
+    },
+    "config": {
+      "title": "Configuração",
+      "api_key": "<strong>API Key NVD</strong> — opcional mas recomendada (backfill 365d sem key leva ~25min, com key ~5min). Salva criptografada no banco, nunca devolvida pela API.",
+      "auto_sync": "<strong>Sync automático</strong> — kill switch global. Útil em dev/staging.",
+      "interval": "<strong>Intervalo</strong> — frequência do loop (default 60 min, recomendado).",
+      "backfill": "<strong>Backfill inicial</strong> — quantos dias puxar no primeiro run (default 365).",
+      "sync_now": "<strong>Sincronizar agora</strong> — dispara um sync manual em background + roda matcher em todos os servidores depois."
+    },
+    "audit": {
+      "title": "Auditoria",
+      "body": "Cada execução é logada em <mono>CveIngestLog</mono> com <em>items fetched / inserted / updated / lastModEndDate / error</em>. A tabela \"Últimos syncs\" mostra os 12 mais recentes — pra debug rápido quando um feed começa a falhar."
+    }
+  },
+  "hardening": {
+    "title": "Hardening (audit de configuração)",
+    "intro": "<strong>Hardening</strong> é diferente de CVE: aqui o problema não é bug em pacote, é <strong>configuração insegura</strong> do servidor (ex: SSH com login por senha, /etc/shadow com permissão errada, fail2ban faltando, root via SSH permitido). Não tem feed externo — o sCenter define o checklist e o agent roda local.",
+    "statuses": "O agent roda esse audit a cada ~10 minutos e marca cada check como <emerald>ok</emerald>, <amber>aviso</amber>, <rose>vulnerável</rose> ou <zinc>n/d</zinc>. Visão consolidada na aba <strong>Hardening</strong> (sidebar global) e detalhe por servidor na sub-aba <strong>Segurança</strong>.",
+    "auto_fixes": {
+      "title": "Fixes automáticos (safeAutomate)",
+      "intro": "Checks marcados como seguros pra automação ganham botão <strong>Aplicar fix</strong>. Tools disponíveis:",
+      "shadow": "<mono>sec_fix_shadow_perms</mono> — chmod 640 /etc/shadow.",
+      "sudoers": "<mono>sec_fix_sudoers_perms</mono> — chmod 440 /etc/sudoers (valida com visudo -c antes).",
+      "fail2ban": "<mono>sec_install_fail2ban</mono> — instala + enable + start via gerenciador da distro.",
+      "unattended": "<mono>sec_install_unattended_upgrades</mono> — apt-only (Debian/Ubuntu)."
+    },
+    "manual": {
+      "title": "Checks NÃO automatizados (risco de lockout)",
+      "body": "SSH root login, SSH password auth, SSH port, firewall enable, UID 0 extras — esses ficam só com botão <strong>Ver comando</strong> que mostra o snippet pra OS detectado (apt/dnf/zypper). Você roda manualmente em janela de manutenção."
+    }
+  },
+  "atualizacoes": {
+    "title": "Atualizações de pacote",
+    "intro": "Aba <strong>Atualizações</strong> no server detail. Lista pacotes pendentes com filtro, destaque pra CVEs críticos, e botão <strong>Aplicar atualizações</strong> (com confirmação dupla — digite o nome do server pra confirmar).",
+    "command": "O comando real depende da distro: <mono>apt-get -y upgrade</mono>, <mono>dnf -y upgrade</mono>, <mono>zypper --non-interactive update</mono>. Timeout duro 30min. Stream live no terminal modal."
+  },
+  "cpanel-upgrade": {
+    "title": "Upgrade cPanel (upcp)",
+    "intro": "Quando aparece o badge âmbar <amber>→ 11.X.Y.Z</amber> na coluna OS/Painel: o cPanel publicou uma patch nova no <strong>mesmo tier</strong> que você está. Pra aplicar:",
+    "step_open": "Abre o server detail → botão laranja <strong>Atualizar cPanel</strong> no header.",
+    "step_confirm": "Modal de confirmação (15-60 min, reinicia serviços, recomendar janela de manutenção).",
+    "step_apply": "<strong>Sim, aplicar agora</strong> → terminal abre mostrando <mono>/scripts/upcp --force</mono> ao vivo.",
+    "step_background": "Pode fechar a janela — <strong>roda em background</strong>. Volta no header e clica em <strong>Acompanhar upgrade · há Xmin</strong> pra reabrir.",
+    "tier": {
+      "title": "Tier (MAJOR.MINOR) é crítico",
+      "body": "cPanel versiona <mono>11.MAJOR.MINOR.PATCH</mono>. O par <mono>MAJOR.MINOR</mono> identifica o tier (LTS, STABLE, RELEASE, CURRENT). <mono>upcp</mono> só anda dentro do tier configurado em <mono>cpupdate.conf</mono>. Por isso o sCenter agrupa por tier — só sugere updates que o upcp consegue aplicar. Pra mudar de tier (ex.: 132.0 → 132.1), vá em <strong>WHM → Update Preferences</strong>."
+    },
+    "survives": {
+      "title": "Sobrevive a restart do agent",
+      "body": "O upcp é tocado com <mono>setsid nohup</mono> — sessão própria, sobrevive se o agent morrer no meio. Tem PID file e log fixos (<mono>/var/run/scenter-cpanel-upgrade.pid</mono>, <mono>/var/log/scenter-cpanel-upgrade.log</mono>). Se você disparar de novo enquanto está rodando, ele entra em modo <strong>reattach</strong>: streama o log existente sem respawnar."
+    },
+    "stuck": {
+      "title": "Travou?",
+      "diagnose": "Se o upcp pendurar (típico em <mono>find_outdated_services --auto</mono>), use a aba <strong>Terminal</strong> pra diagnosticar:",
+      "cancel": "Depois clique em <strong>cancelar task</strong> no rodapé do terminal modal pra destravar o sCenter. Watchdog auto-expira tasks \"claimed\" &gt; 90 min."
+    }
+  },
+  "terminal": {
+    "title": "Terminal",
+    "intro": "Aba <strong>Terminal</strong> no server detail (só aparece quando tem agent instalado). Permite rodar comandos bash custom via tool <mono>run_shell</mono>. Não é um shell interativo: cada execução é uma task isolada (sem stdin, sem PTY, sem ANSI colors).",
+    "usage": {
+      "title": "Uso",
+      "textarea": "Textarea pro comando, atalho <kbd>Ctrl/⌘+Enter</kbd> pra executar.",
+      "timeout": "Timeout configurável 1-7200s (default 300).",
+      "output": "Output streamado ao vivo, auto-scroll inteligente (não atrapalha se você rolou pra cima ler).",
+      "history": "Histórico em memória da sessão (últimos 20) — click reabre o log."
+    },
+    "limits": {
+      "title": "Limitações conscientes",
+      "stdin": "Sem stdin: <mono>apt install</mono> sem <mono>-y</mono> trava até timeout. Sempre use flags non-interactive.",
+      "pty": "Sem PTY: <mono>top</mono>/<mono>htop</mono> não funcionam. Use <mono>ps</mono>, <mono>vmstat</mono>, etc.",
+      "state": "Sem state entre comandos: <mono>cd /var && ls</mono> precisa estar na mesma linha."
+    }
+  },
+  "agendado": {
+    "title": "Comandos agendados",
+    "intro": "Na mesma aba Terminal, section <strong>Agendamentos</strong>. Cria comandos recorrentes gerenciados pelo sCenter (sem mexer no crontab do servidor). Útil pra healthchecks, limpeza periódica, rotation de logs, snapshots de status, etc.",
+    "cron": "Cron 5-field UTC. Presets clicáveis (5min, 15min, hourly, daily 03:00/06:00 UTC, weekly). Cada agendamento mostra última execução, próximo disparo, uptime visual (verde/vermelho/cinza pausado), botões <strong>Executar / Pausar / Editar / Excluir</strong>.",
+    "callout": "Cron é em UTC. Pra rodar diário às 06:00 BRT (UTC−3), use <mono>0 9 * * *</mono>."
+  },
+  "proxy": {
+    "title": "Proxy outbound",
+    "intro": "Configure um proxy HTTP ou SOCKS5 (ex.: webshare.io) pra fazer probes saindo de um IP diferente do seu. Útil pra:",
+    "use_outside": "Confirmar se o servidor responde \"de fora\" (do ponto de vista público).",
+    "use_rate_limit": "Não queimar o IP da sua VPS em alvos com rate-limit.",
+    "use_firewall": "Testar firewall específico (se ping via proxy passa mas a coleta direta falha → IP allowlist no servidor).",
+    "http_vs_socks": {
+      "title": "HTTP vs SOCKS5",
+      "body": "HTTP (CONNECT): simples, funciona pra qualquer HTTPS. SOCKS5: roteia DNS pelo proxy também (mais anônimo) e suporta protocolos não-HTTP. Pra ping HTTPS, ambos servem — use o que o webshare entregou."
+    },
+    "test": {
+      "title": "Botão Testar",
+      "body": "Antes de salvar você pode testar com os valores do form. O probe usa <mono>api.ipify.org</mono> e devolve o <strong>IP visto</strong> — se for diferente do IP da sua VPS, o tráfego passou pelo proxy ✓."
+    },
+    "callout": "Senha tratada como secret. Quando salva, a API só devolve <mono>hasPassword: boolean</mono>. Pra trocar, redigite. Pra limpar, botão dedicado."
+  },
+  "backups": {
+    "title": "Backups",
+    "intro": "A tela de Backups consolida a matriz <strong>conta × dia</strong> dos jobs de backup do cPanel (e, futuramente, de outros painéis). Cada célula mostra o estado do backup daquela conta no dia correspondente: <strong>verde</strong> = backup íntegro, <strong>amarelo</strong> = backup com aviso (parcial / atraso), <strong>vermelho</strong> = falha, <strong>cinza</strong> = ainda não rodou ou conta nova.",
+    "source": {
+      "title": "De onde vêm os dados",
+      "body": "O agent lê o estado do <mono>/usr/local/cpanel/whostmgr/docroot/cgi/backup/</mono> e o resultado dos jobs do WHM (Backup Configuration → Daily/Weekly/Monthly). Para painéis sem integração nativa, o estado fica como \"aguardando integração\" — você continua vendo o servidor e a lista de contas, mas a matriz só popula quando o painel suportado estiver presente."
+    },
+    "filters": {
+      "title": "Filtros",
+      "server": "Por servidor (multi-select)",
+      "window": "Por janela de tempo (7 / 14 / 30 dias)",
+      "problems": "Só com problemas (esconde verdes)"
+    },
+    "callout": "Backup é o último plano B. Mesmo com tudo verde, faça <strong>restore-teste</strong> periodicamente em conta sandbox — backup que nunca foi restaurado não conta como backup."
+  },
+  "probes": {
+    "title": "Probes de conectividade",
+    "intro": "Aba <strong>Conectividade</strong> no server detail. Cria probes HTTP agendados que saem do backend pelo proxy, gravando time-series de latência. Cada probe tem:",
+    "target": "Target URL (preset chips: 443 / WHM 2087 / Plesk 8443 / cPanel 2083).",
+    "cron": "Cron (mesmo formato dos comandos agendados).",
+    "timeout": "Timeout 1-60s.",
+    "chart": "Gráfico de latência com janela 1h / 3h / 12h / 24h / 7d.",
+    "uptime": "Uptime % calculado em cima da janela escolhida.",
+    "ping_now": "Botão <strong>Pingar agora</strong> que fura a fila.",
+    "retention": "<strong>Retenção</strong> 30 dias por probe. Erros viram pontos no banco (gap no gráfico + mensagem inline) — sem invisibilidade silenciosa."
+  },
+  "atalhos": {
+    "title": "Atalhos & URLs",
+    "keyboard": {
+      "title": "Atalhos de teclado",
+      "toggle": "<kbd>Ctrl/⌘+K</kbd> — alterna entre Landing e Dashboard.",
+      "run": "<kbd>Ctrl/⌘+Enter</kbd> — executa comando no Terminal tab.",
+      "esc": "<kbd>Esc</kbd> — fecha modais."
+    },
+    "urls": {
+      "title": "URLs permanentes",
+      "intro": "Toda navegação reflete na URL (History API), então você pode favoritar/compartilhar links diretos:",
+      "home": "/ — home",
+      "servers": "/servers",
+      "server_detail": "/servers/<cuid> — server detail",
+      "server_tab": "/servers/<cuid>/terminal — abre direto na aba",
+      "activity": "/activities/<cuid> — atividade específica",
+      "others": "/security · /monitoring · /alerts · /backups · /settings · /help"
+    }
+  },
+  "troubleshooting": {
+    "title": "Troubleshooting",
+    "agent_offline": {
+      "title": "Agent offline mas o servidor está ligado",
+      "status": "SSH no servidor → <mono>systemctl status scenter-agent</mono>",
+      "log": "Veja o log: <mono>journalctl -u scenter-agent -n 100</mono>",
+      "outbound": "Conectividade outbound: <mono>curl -v https://app.scenter.cloud/api/health</mono>",
+      "token": "Token quebrou? Botão <strong>Reinstalar</strong> regenera o agent com novo token."
+    },
+    "claimed": {
+      "title": "Task \"claimed\" pra sempre",
+      "body": "Acontece quando o agent é reiniciado no meio (típico durante <mono>upcp</mono> ou <mono>apt upgrade</mono> com restart de serviços). Use o botão <strong>cancelar task</strong> no terminal modal ou aguarde o watchdog (auto-expira tasks &gt; 90 min)."
+    },
+    "proxy_407": {
+      "title": "Ping via proxy devolve HTTP 407",
+      "body": "Auth do proxy falhou — credencial incorreta no webshare ou senha não enviada. Confira no painel do webshare e redigite no campo Password antes de Salvar."
+    },
+    "cpanel_badge": {
+      "title": "Badge \"atualizar para\" do cPanel não some após upgrade",
+      "body": "Confira se a versão alvo realmente corresponde ao seu tier (MAJOR.MINOR igual à instalada). Se não corresponder, o sCenter sugeriu errado — reporta o bug. Caso contrário, espere ~60s pro próximo snapshot do agent reportar a nova versão."
+    },
+    "invalid_payload": {
+      "title": "\"Payload inválido\" ao aplicar fix de segurança",
+      "body": "Quase sempre desincronização frontend/backend após deploy. Force reload com <kbd>Ctrl+Shift+R</kbd>."
+    }
+  }
+}

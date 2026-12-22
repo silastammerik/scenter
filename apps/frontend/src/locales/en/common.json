@@ -57,7 +57,10 @@
     "empty": "—",
     "search": "Search",
     "filter": "Filter",
-    "all": "All"
+    "all": "All",
+    "loading_lower": "loading…",
+    "no_data": "no data",
+    "help": "Help"
   },
   "language": {
     "label": "Language",
@@ -89,7 +92,8 @@
     "submitting": "Adding…",
     "success_title": "Server added",
     "success_body": "The agent finished installing and is already sending data. Open the server to see it.",
-    "success_cta": "Open server"
+    "success_cta": "Open server",
+    "field_source_ip": "source ip:"
   },
   "changelog": {
     "title": "Changelog",
@@ -98,5 +102,38 @@
     "empty": "No releases yet.",
     "latest": "latest",
     "view_on_github": "View on GitHub ↗"
+  },
+  "help_link": {
+    "title": "{{label}} — opens the #{{anchor}} section of the documentation"
+  },
+  "theme": {
+    "toggle": "Toggle theme"
+  },
+  "time": {
+    "never": "never",
+    "now": "now"
+  },
+  "service_state": {
+    "ok": "running",
+    "down": "stopped",
+    "na": "not installed"
+  },
+  "security_status": {
+    "pass": "ok",
+    "fail": "vulnerable",
+    "warn": "warning",
+    "unknown": "n/a"
+  },
+  "accent": {
+    "orange": "Orange",
+    "emerald": "Emerald",
+    "cyan": "Cyan",
+    "lime": "Lime",
+    "violet": "Violet"
+  },
+  "api_errors": {
+    "download_failed": "download failed (HTTP {{status}})",
+    "upload_failed": "upload failed (HTTP {{status}})",
+    "unauthorized": "unauthorized"
   }
 }

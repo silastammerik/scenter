@@ -16,9 +16,11 @@ import { workspaceId } from '@/lib/tenant';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 import {
   ALERT_RULE_REGISTRY,
+  localizeRuleDef,
   RULE_ORDER,
 } from '@/lib/alertRuleRegistry';
 import type { AlertRuleId, ServerAlertRuleStateDTO } from '@repo/types';
+import { t } from '@/lib/i18n';
 
 const router = Router({ mergeParams: true });
 router.use(requireAuth);
@@ -26,12 +28,12 @@ router.use(requireAuth);
 async function loadServer(req: Request) {
   const wid = workspaceId(req);
   const publicId = String(req.params.id ?? '').trim();
-  if (!publicId) throw new ValidationError('id inválido');
+  if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
   const server = await prisma.server.findFirst({
     where: { publicId, workspaceId: wid },
     select: { id: true, workspaceId: true, publicId: true, label: true },
   });
-  if (!server) throw new NotFoundError('servidor');
+  if (!server) throw new NotFoundError(t('backend-api:servers.server_missing'));
   return server;
 }
 
@@ -97,7 +99,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
           }
         : null;
       return {
-        def,
+        def: localizeRuleDef(def),
         origin,
         effectiveEnabled,
         effectiveParams,
@@ -122,10 +124,10 @@ router.patch('/:ruleId', async (req: Request, res: Response, next: NextFunction)
     const server = await loadServer(req);
     const ruleId = String(req.params.ruleId ?? '') as AlertRuleId;
     const def = ALERT_RULE_REGISTRY[ruleId];
-    if (!def) throw new ValidationError(`regra desconhecida: ${ruleId}`);
+    if (!def) throw new ValidationError(t('backend-api:alert_rules.unknown_rule', { ruleId }));
 
     const parsed = updateSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
 
     // Sanitiza params: só chaves válidas + clamp pros bounds do registry.
     let paramsJson: string | null = null;
@@ -174,7 +176,7 @@ router.delete('/:ruleId', async (req: Request, res: Response, next: NextFunction
     const server = await loadServer(req);
     const ruleId = String(req.params.ruleId ?? '');
     if (!ALERT_RULE_REGISTRY[ruleId as AlertRuleId]) {
-      throw new ValidationError(`regra desconhecida: ${ruleId}`);
+      throw new ValidationError(t('backend-api:alert_rules.unknown_rule', { ruleId }));
     }
     await prisma.serverAlertRuleConfig
       .delete({ where: { serverId_ruleId: { serverId: server.id, ruleId } } })

@@ -60,11 +60,11 @@ export interface AccentPreset {
 }
 
 export const ACCENT_PRESETS: AccentPreset[] = [
-  { hex: '#f97316', name: 'Laranja',   soft: 'rgba(249,115,22,.14)', hover: '#fb923c' },
-  { hex: '#10b981', name: 'Esmeralda', soft: 'rgba(16,185,129,.14)', hover: '#34d399' },
-  { hex: '#06b6d4', name: 'Ciano',     soft: 'rgba(6,182,212,.14)',  hover: '#22d3ee' },
-  { hex: '#a3e635', name: 'Lima',      soft: 'rgba(163,230,53,.16)', hover: '#bef264' },
-  { hex: '#7c3aed', name: 'Violeta',   soft: 'rgba(124,58,237,.16)', hover: '#a78bfa' },
+  { hex: '#f97316', get name() { return i18n.t('common:accent.orange'); },   soft: 'rgba(249,115,22,.14)', hover: '#fb923c' },
+  { hex: '#10b981', get name() { return i18n.t('common:accent.emerald'); }, soft: 'rgba(16,185,129,.14)', hover: '#34d399' },
+  { hex: '#06b6d4', get name() { return i18n.t('common:accent.cyan'); },     soft: 'rgba(6,182,212,.14)',  hover: '#22d3ee' },
+  { hex: '#a3e635', get name() { return i18n.t('common:accent.lime'); },      soft: 'rgba(163,230,53,.16)', hover: '#bef264' },
+  { hex: '#7c3aed', get name() { return i18n.t('common:accent.violet'); },   soft: 'rgba(124,58,237,.16)', hover: '#a78bfa' },
 ];
 
 export type VulnSeverity = 'critical' | 'high' | 'medium' | 'low';

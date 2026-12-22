@@ -1,0 +1,97 @@
+{
+  "finance": {
+    "title": "Finanzas",
+    "subtitle": "Ingresos, suscripciones y facturas de todos los workspaces.",
+    "loading": "cargando…",
+    "revenue_chart_title": "Ingresos por mes (12 meses)",
+    "kpi_mrr_hint": "recurrente mensual",
+    "kpi_month_revenue": "Ingresos del mes",
+    "kpi_total_revenue": "Ingresos totales",
+    "kpi_total_hint": "desde el inicio",
+    "kpi_active_subs": "Suscripciones activas",
+    "kpi_subs_hint": "{{trialing}} trial · {{past_due}} en mora · {{canceled}} cancel.",
+    "by_plan": "Por plan (activos)",
+    "no_active_subs": "ninguna suscripción activa",
+    "invoices": "Facturas",
+    "filter": {
+      "all": "todas",
+      "paid": "pagadas",
+      "open": "pendientes",
+      "void": "anuladas"
+    },
+    "col_number": "N.º",
+    "col_date": "Fecha",
+    "col_plan": "Plan",
+    "col_amount": "Importe",
+    "col_status": "Estado",
+    "no_invoices": "ninguna factura",
+    "generating": "generando…",
+    "download": "Descargar"
+  },
+  "billing_settings": {
+    "gateway_active": "activo",
+    "gateway_inactive": "inactivo",
+    "status_error": "error"
+  },
+  "plans": {
+    "price_usd": "Precio (USD)",
+    "price_usd_help": "Se cobra vía Stripe. Vacío = sin opción en USD."
+  },
+  "email_logs": {
+    "title": "Logs de email",
+    "subtitle": "Auditoría de envíos SMTP · response crudo del provider + UUID que va en el pie del email.",
+    "auto_refresh": "auto-refresh 15s",
+    "reload": "recargar",
+    "recipient": "destinatario",
+    "contains_placeholder": "contiene…",
+    "uuid_placeholder": "coincidencia exacta",
+    "status": "estado",
+    "filter_all": "todos",
+    "total": "total",
+    "col_sent": "enviado",
+    "col_subject": "asunto",
+    "col_latency": "latencia",
+    "loading": "cargando…",
+    "empty": "no se encontró ningún log para este filtro.",
+    "close": "Cerrar",
+    "copy": "Copiar",
+    "detail": {
+      "sent": "Enviado",
+      "recipient": "Destinatario",
+      "subject": "Asunto",
+      "latency": "Latencia",
+      "source_ip": "IP de origen",
+      "provider_response": "response del provider"
+    }
+  },
+  "overview": {
+    "never": "nunca",
+    "loading": "cargando estadísticas…",
+    "load_failed": "error al cargar",
+    "title": "Resumen del sistema",
+    "subtitle": "Estadísticas globales · actualizado {{date}}",
+    "refresh": "Actualizar",
+    "donut_servers": "servidores",
+    "kpi": {
+      "users": "Usuarios",
+      "users_sub": "{{admins}} admin(s) · +{{new_7d}} en 7d",
+      "workspaces_sub": "tenants activos",
+      "servers": "Servidores",
+      "servers_sub": "{{online}} online · {{offline}} offline · +{{new_7d}} en 7d",
+      "cves_open": "CVEs abiertos",
+      "cves_sub": "{{critical}} crítica(s) · {{kev}} CISA KEV",
+      "alerts_open": "Alertas abiertas",
+      "alerts_sub": "{{critical}} crítica(s)",
+      "collection": "Recolección (24h)",
+      "collection_sub": "últ. recolección: {{date}}",
+      "activity": "Actividad (24h)",
+      "activity_sub": "eventos en el feed",
+      "subscriptions": "Suscripciones",
+      "subscriptions_sub": "{{trialing}} en trial"
+    },
+    "servers_by_plan": "Servidores por plan",
+    "no_data": "sin datos",
+    "customers_by_servers": "Clientes por n.º de servidores",
+    "no_customers": "ningún cliente"
+  }
+}

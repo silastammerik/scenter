@@ -12,10 +12,11 @@
  */
 import type { Request } from 'express';
 import { HttpError } from '@/lib/errors';
+import { t } from '@/lib/i18n';
 
 class TenantMissingError extends HttpError {
   constructor() {
-    super(401, 'workspaceId ausente — token de autenticação inválido');
+    super(401, t('backend-core:tenant.workspace_missing'));
   }
 }
 

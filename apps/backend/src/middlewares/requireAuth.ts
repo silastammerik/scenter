@@ -3,6 +3,7 @@ import type { UserRole } from '@repo/types';
 import { verifyAccessToken, verifyToken, type JwtClaims } from '@/lib/auth';
 import { COOKIE_ACCESS } from '@/lib/cookies';
 import { HttpError } from '@/lib/errors';
+import { t } from '@/lib/i18n';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -14,13 +15,13 @@ declare global {
 }
 
 class UnauthorizedError extends HttpError {
-  constructor(message = 'não autenticado') {
+  constructor(message = t('backend-api:common.unauthenticated')) {
     super(401, message);
   }
 }
 
 class ForbiddenError extends HttpError {
-  constructor(message = 'sem permissão') {
+  constructor(message = t('backend-api:common.forbidden')) {
     super(403, message);
   }
 }
@@ -51,12 +52,12 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction): v
   const auth = req.headers.authorization ?? '';
   const m = /^Bearer\s+(.+)$/i.exec(auth);
   if (!m) {
-    next(new UnauthorizedError('autenticação ausente'));
+    next(new UnauthorizedError(t('backend-api:auth.missing_authentication')));
     return;
   }
   const claims = verifyToken(m[1]!);
   if (!claims) {
-    next(new UnauthorizedError('token inválido ou expirado'));
+    next(new UnauthorizedError(t('backend-api:auth.token_invalid_or_expired')));
     return;
   }
   req.user = claims;

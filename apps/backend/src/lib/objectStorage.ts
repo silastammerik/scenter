@@ -22,6 +22,7 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { prisma } from '@/lib/prisma';
 import { HttpError } from '@/lib/errors';
+import { t } from '@/lib/i18n';
 import type { ObjectStorageSettingsDTO, ObjectStorageTestResult } from '@repo/types';
 
 export async function getObjectStorageSettings(): Promise<ObjectStorageSettingsDTO> {
@@ -92,7 +93,7 @@ function buildClient(opts: {
  * pro caller (feature indisponível enquanto o admin não configura).
  */
 export class ObjectStorageNotConfiguredError extends HttpError {
-  constructor(message = 'object storage não configurado') {
+  constructor(message = t('backend-core:object_storage.not_configured')) {
     super(503, message);
   }
 }
@@ -110,7 +111,7 @@ async function resolveClient(
 ): Promise<{ client: S3Client; bucket: string; region: string }> {
   const stored = await prisma.objectStorageSettings.findUnique({ where: { id: 1 } });
   if (!stored || !stored.active) {
-    throw new ObjectStorageNotConfiguredError('object storage desativado ou ausente');
+    throw new ObjectStorageNotConfiguredError(t('backend-core:object_storage.disabled'));
   }
   const endpoint = stored.endpoint ?? '';
   const accessKey = stored.accessKey ?? '';
@@ -119,12 +120,15 @@ async function resolveClient(
   const purposeBucket = purpose === 'tickets' ? stored.ticketsBucket : stored.backupsBucket;
   const bucket = (purposeBucket || stored.defaultBucket) ?? '';
   if (!endpoint || !accessKey || !secretKey) {
-    throw new ObjectStorageNotConfiguredError('endpoint/credenciais ausentes no object storage');
+    throw new ObjectStorageNotConfiguredError(t('backend-core:object_storage.missing_credentials'));
   }
   if (!bucket) {
-    const label = purpose === 'tickets' ? 'de anexos de chamados' : 'de backups';
     throw new ObjectStorageNotConfiguredError(
-      `nenhum bucket ${label} configurado (defina o bucket no admin de Object Storage)`,
+      t(
+        purpose === 'tickets'
+          ? 'backend-core:object_storage.no_bucket_tickets'
+          : 'backend-core:object_storage.no_bucket_backups',
+      ),
     );
   }
   const client = buildClient({ endpoint, region, accessKey, secretKey, pathStyle: stored.pathStyle });

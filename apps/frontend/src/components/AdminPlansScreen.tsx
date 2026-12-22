@@ -25,6 +25,7 @@ import type {
   FeatureCatalogEntry,
 } from '@repo/types';
 import { api } from '@/lib/api';
+import { activeIntlTag } from '@/lib/intl';
 import { I } from '@/components/icons';
 
 export function AdminPlansScreen() {
@@ -59,7 +60,7 @@ export function AdminPlansScreen() {
   const currencyFmt = useMemo(() => {
     const lang = i18n.language || 'pt-BR';
     const currency = lang === 'pt-BR' ? 'BRL' : 'USD';
-    return new Intl.NumberFormat(lang, { style: 'currency', currency });
+    return new Intl.NumberFormat(activeIntlTag(), { style: 'currency', currency });
   }, [i18n.language]);
 
   const handleDelete = useCallback(
@@ -267,6 +268,7 @@ function PlanFormModal({
   onSaved: () => Promise<void> | void;
 }) {
   const { t } = useTranslation('admin', { keyPrefix: 'plans.form' });
+  const { t: tOps } = useTranslation('admin-ops', { keyPrefix: 'plans' });
   const isNew = !plan;
   const isCore = plan?.isCore ?? false;
 
@@ -454,7 +456,7 @@ function PlanFormModal({
               </div>
               <div>
                 <label className="text-[11.5px] text-zinc-500 font-mono uppercase tracking-wider">
-                  {t('price_usd', { defaultValue: 'Preço (USD)' })}
+                  {tOps('price_usd')}
                 </label>
                 <input
                   type="number"
@@ -466,7 +468,7 @@ function PlanFormModal({
                   className="mt-1 w-full h-9 rounded-md border hairline bg-[#070709] text-zinc-100 px-2.5 text-[12.5px] tabnum outline-none focus:ring-1 focus:ring-amber-500/40"
                 />
                 <p className="text-[10.5px] text-zinc-500 mt-1">
-                  {t('price_usd_help', { defaultValue: 'Cobrado via Stripe. Vazio = sem opção em USD.' })}
+                  {tOps('price_usd_help')}
                 </p>
               </div>
             </div>

@@ -3,9 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { eventBus } from '@/lib/eventBus';
 import {
   SECURITY_RULE_IDS,
-  MASKED_SECURITY_TITLE,
-  MASKED_SECURITY_MESSAGE,
-  MASKED_SECURITY_RESOLVED_TITLE,
+  maskedSecurityText,
 } from '@/lib/alerts';
 
 export interface CreateActivityInput {
@@ -98,8 +96,8 @@ export function toActivityDTO(
       serverLabel,
       kind: row.kind as ActivityKind,
       severity: row.severity as ActivitySeverity,
-      title: resolved ? MASKED_SECURITY_RESOLVED_TITLE : MASKED_SECURITY_TITLE,
-      detail: resolved ? null : MASKED_SECURITY_MESSAGE,
+      title: maskedSecurityText(resolved ? 'resolved_title' : 'title'),
+      detail: resolved ? null : maskedSecurityText('message'),
       data: null, // não vaza ruleId/severity/found do detalhe
       occurredAt: row.occurredAt.toISOString(),
     };

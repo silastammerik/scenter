@@ -1,11 +1,13 @@
-# Docker — operação do sCenter (dev/staging)
+**English** · [Português](docs/pt-BR/DOCKER.md) · [Español](docs/es/DOCKER.md)
 
-Esta é a configuração de containers pra **dev/staging na VM** (mesma máquina onde
-rodam Cloudflare Tunnel + Postgres + Redis). Quando migrar pra k8s no futuro, o
-`Dockerfile` e a `docker-compose.yml` continuam servindo de fonte de verdade pros
-manifests — cada `service` aqui vira `Deployment + Service` lá.
+# Docker: running sCenter (dev/staging)
 
-## Arquitetura atual
+This is the container setup for **dev/staging on the VM** (the same machine
+that runs Cloudflare Tunnel + Postgres + Redis). When we migrate to k8s in the
+future, the `Dockerfile` and `docker-compose.yml` remain the source of truth for
+the manifests: each `service` here becomes a `Deployment + Service` there.
+
+## Current architecture
 
 ```
 ┌────────────────────── VM ──────────────────────┐
@@ -35,121 +37,124 @@ manifests — cada `service` aqui vira `Deployment + Service` lá.
         app.scenter.cloud   api.scenter.cloud
 ```
 
-Postgres e Redis ficam **fora** dos containers nessa fase — o backend conecta
-neles via `host.docker.internal:5432` / `host.docker.internal:6379`. Migração pra
-Postgres/Redis em container (ou managed) entra numa fase futura.
+Postgres and Redis stay **outside** the containers at this stage: the backend
+connects to them via `host.docker.internal:5432` / `host.docker.internal:6379`.
+Moving to Postgres/Redis in containers (or managed) comes in a future phase.
 
-## Pré-requisitos
+## Prerequisites
 
 - Docker Engine ≥ 24
 - `docker compose` (plugin v2)
-- `apps/backend/.env` preenchido (já existe)
+- `apps/backend/.env` filled in (it already exists)
 
-> **⚠️ `JWT_SECRET` é obrigatório.** O backend agora **falha no boot** se
-> `JWT_SECRET` estiver vazio (segurança: chave vazia = qualquer um forja
-> login). Se a sua VM ainda roda sem, gere antes de deployar:
+> **⚠️ `JWT_SECRET` is required.** The backend now **fails on boot** if
+> `JWT_SECRET` is empty (security: an empty key means anyone can forge a
+> login). If your VM still runs without one, generate it before deploying:
 >
 > ```bash
-> # gera e injeta no .env (apenas na 1ª vez)
+> # generate and inject into the .env (first time only)
 > openssl rand -hex 32
 > ```
 >
-> edite `apps/backend/.env` e preencha `JWT_SECRET=<o valor gerado>`.
-> Trocar o secret invalida as sessões ativas (todos logam de novo) — esperado
-> quando ele era vazio. No **self-hosted** (`docker-compose.selfhosted.yml`)
-> isso é automático: o compose gera e persiste o secret no volume de dados.
+> edit `apps/backend/.env` and set `JWT_SECRET=<the generated value>`.
+> Changing the secret invalidates active sessions (everyone signs in again),
+> which is expected when it used to be empty. In **self-hosted**
+> (`docker-compose.selfhosted.yml`) this is automatic: the compose generates
+> the secret and persists it in the data volume.
 
-## Override de `DATABASE_URL` para container
+## Overriding `DATABASE_URL` for the container
 
-O `.env` do backend atual aponta pra `localhost:5432` (Postgres no host). Dentro
-do container, `localhost` é o PRÓPRIO container — quebra. A solução é criar um
-**`apps/backend/.env.docker`** ao lado do `.env`, com só as vars que precisam
-mudar:
+The current backend `.env` points to `localhost:5432` (Postgres on the host).
+Inside the container, `localhost` is the container ITSELF, so it breaks. The
+solution is to create an **`apps/backend/.env.docker`** next to the `.env`, with
+only the vars that need to change:
 
 ```bash
 cp apps/backend/.env.docker.example apps/backend/.env.docker
-# Edita pra preencher usuário/senha do Postgres.
+# Edit it to fill in the Postgres user/password.
 ```
 
-O compose carrega `.env` PRIMEIRO, depois `.env.docker` — o segundo sobrescreve
-as keys repetidas. `.env.docker` está no `.gitignore` (segredos não entram no
-repo). Quando rodar dev local sem container, esse arquivo é ignorado e o
-`.env` original vale.
+The compose loads `.env` FIRST, then `.env.docker`: the second one overrides
+the repeated keys. `.env.docker` is in `.gitignore` (secrets do not go into the
+repo). When you run local dev without containers, this file is ignored and the
+original `.env` applies.
 
-> **Atenção** — o Postgres do host precisa aceitar conexões da subnet do Docker.
-> Edite `/etc/postgresql/16/main/pg_hba.conf` (ajuste versão) pra incluir:
+> **Attention**: the host Postgres must accept connections from the Docker
+> subnet. Edit `/etc/postgresql/16/main/pg_hba.conf` (adjust the version) to
+> include:
 >
 > ```
 > host    scenter    scenter    172.17.0.0/16    md5
 > ```
 >
-> e em `postgresql.conf` ative `listen_addresses = '*'` (ou pelo menos
+> and in `postgresql.conf` enable `listen_addresses = '*'` (or at least
 > `'localhost,172.17.0.1'`). Restart Postgres.
 
-## Comandos básicos
+## Basic commands
 
 ```bash
-# Subir tudo (build + start em background)
+# Start everything (build + start in the background)
 docker compose up -d --build
 
-# Logs ao vivo (apenas backend)
+# Live logs (backend only)
 docker compose logs -f backend
 
-# Logs ao vivo (tudo)
+# Live logs (everything)
 docker compose logs -f
 
 # Status + health
 docker compose ps
 
-# Restart de um serviço só (depois de git pull)
+# Restart a single service (after git pull)
 docker compose up -d --build backend
 
-# Parar tudo (containers ficam, podem ser religados)
+# Stop everything (containers stay, can be started again)
 docker compose stop
 
-# Derrubar tudo (apaga containers — não toca volumes)
+# Tear everything down (removes containers, does not touch volumes)
 docker compose down
 
-# Rodar migrations manualmente (já roda no entrypoint, mas se precisar)
+# Run migrations manually (already runs in the entrypoint, but if needed)
 docker compose exec backend pnpm prisma migrate deploy
 
-# Shell dentro do backend pra debug
+# Shell inside the backend for debugging
 docker compose exec backend sh
 ```
 
-## Deploy de mudanças
+## Deploying changes
 
 ```bash
 git pull
 docker compose up -d --build backend frontend
-# ~1-2 min de build, ~3s de switch (down velho + up novo)
+# ~1-2 min of build, ~3s of switch (old down + new up)
 ```
 
-Se quiser zero-downtime no futuro, troca por:
+If you want zero-downtime in the future, replace it with:
 
 ```bash
 docker compose up -d --build --no-deps --scale backend=2 backend
-# warm-up do novo container
+# warm-up of the new container
 docker compose up -d --no-deps --scale backend=1 backend
 ```
 
-…mas só quando o Cloudflare Tunnel souber load-balancear entre dois. Por ora os
-~3s de gap não importam.
+…but only once Cloudflare Tunnel knows how to load-balance between two. For
+now the ~3s gap does not matter.
 
-## Próximo passo — k8s
+## Next step: k8s
 
-Quando bater o momento de migrar, a conversão é mecânica:
+When the time comes to migrate, the conversion is mechanical:
 
 | docker-compose         | k8s                                 |
 | ---------------------- | ----------------------------------- |
 | `service.backend`      | `Deployment` + `Service` + `Ingress`|
 | `env_file`             | `Secret` + `envFrom`                |
-| `extra_hosts`          | `Service` interno (banco em pod) ou `ExternalName Service` (managed) |
+| `extra_hosts`          | internal `Service` (database in a pod) or `ExternalName Service` (managed) |
 | `healthcheck`          | `livenessProbe` + `readinessProbe`  |
-| `restart: unless-stopped` | já é o default do `Deployment`   |
+| `restart: unless-stopped` | already the `Deployment` default |
 | `ports`                | `Service.ClusterIP` + `Ingress`     |
-| `build`                | CI/CD pushando pra registry         |
+| `build`                | CI/CD pushing to a registry         |
 
-Postgres e Redis decidem na hora: managed (Cloud SQL/ElastiCache/Upstash) ou
-StatefulSet no cluster. Pra um produto SaaS com poucos workspaces, managed
-costuma sair mais barato (operação zero) que rodar o próprio.
+Postgres and Redis get decided at that point: managed (Cloud SQL/ElastiCache/
+Upstash) or a StatefulSet in the cluster. For a SaaS product with few
+workspaces, managed usually ends up cheaper (zero operations) than running your
+own.

@@ -1,4 +1,7 @@
 import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+import { fmtTime } from '@/lib/intl';
 import type { HistoryPoint } from '@repo/types';
 
 interface LineChartProps {
@@ -138,6 +141,7 @@ export function LineChart({
   /** Converte X do viewBox pra pixels físicos (pra posicionar tooltip HTML). */
   const vbXToPx = (vbX: number) => (vbX / width) * renderedW;
 
+  const { t } = useTranslation('common');
   const id = useMemo(() => `lc${Math.random().toString(36).slice(2, 8)}`, []);
   const hovered = hoverIdx != null ? allXY[hoverIdx] : null;
   const showTooltip = hovered && !Number.isNaN(hovered.y);
@@ -148,7 +152,7 @@ export function LineChart({
         className="grid w-full place-items-center text-zinc-600 text-[11px] font-mono"
         style={{ height }}
       >
-        sem dados
+        {t('common.no_data')}
       </div>
     );
   }
@@ -241,7 +245,7 @@ export function LineChart({
             {unit}
           </div>
           <div className="text-zinc-500 text-[9.5px]">
-            {new Date(hovered.p.t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+            {fmtTime(hovered.p.t, { hour: '2-digit', minute: '2-digit' })}
           </div>
         </div>
       )}

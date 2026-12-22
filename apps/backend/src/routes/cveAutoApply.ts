@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { ValidationError } from '@/lib/errors';
 import { workspaceId } from '@/lib/tenant';
 import { getCveAutoApplyPolicy, setCveAutoApplyPolicy } from '@/lib/cveAutoApply';
+import { t } from '@/lib/i18n';
 
 export const cveAutoApplyRouter = Router();
 
@@ -30,7 +31,7 @@ const putBody = z.object({
 cveAutoApplyRouter.put('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = putBody.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const wid = workspaceId(req);
     const policy = await setCveAutoApplyPolicy(wid, parsed.data);
     res.json(policy);

@@ -88,6 +88,9 @@
     ]
   },
   "security": {
+    "sr_crit": "critical:",
+    "sr_warn": "warning:",
+    "sr_ok": "ok:",
     "eyebrow": "security",
     "headline_l1": "The critical CVE won't",
     "headline_l2": "wait until you finish your coffee.",
@@ -140,6 +143,13 @@
     ]
   },
   "showcase": {
+    "monitoring_col_server": "Server",
+    "monitoring_col_disk": "Disk",
+    "monitoring_col_traffic": "Traffic",
+    "alert_disk_full": "Disk almost full",
+    "alert_agent_offline": "Agent offline",
+    "alert_ram_high": "High RAM usage",
+    "alert_updates_pending": "Pending security updates",
     "eyebrow": "in action",
     "headline_l1": "See it",
     "headline_em": "running",

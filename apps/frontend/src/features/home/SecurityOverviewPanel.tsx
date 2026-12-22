@@ -6,6 +6,7 @@
  */
 
 import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { AlertDTO, ServerDTO } from '@repo/types';
 import { Card } from '@/components/ui';
 import { formatAge, useNowTick } from '@/hooks/useServers';
@@ -19,6 +20,7 @@ export function SecurityOverviewPanel({
   alerts: AlertDTO[];
   onOpenServer: (dto: ServerDTO) => void;
 }) {
+  const { t } = useTranslation('ops');
   const now = useNowTick();
   const secAlerts = useMemo(
     () => alerts.filter((a) => a.ruleId === 'security_fail' || a.ruleId === 'security_warn'),
@@ -52,29 +54,29 @@ export function SecurityOverviewPanel({
     <Card className="overflow-hidden">
       <div className="flex items-center justify-between px-4 h-11 border-b hairline">
         <div className="flex items-center gap-3">
-          <h2 className="text-[14px] font-medium">Segurança · visão consolidada</h2>
-          <span className="text-[10px] font-mono text-emerald-400">● ao vivo</span>
+          <h2 className="text-[14px] font-medium">{t('security_overview.title')}</h2>
+          <span className="text-[10px] font-mono text-emerald-400">{t('security_overview.live')}</span>
         </div>
         <div className="flex items-center gap-3 text-[11px] font-mono">
           <span className="inline-flex items-center gap-1.5 text-zinc-400">
             <span className="w-2 h-2 rounded-full bg-rose-500" />
-            crítico <span className="text-zinc-100 tabnum">{failServers.length}</span>
+            {t('severity.crit')} <span className="text-zinc-100 tabnum">{failServers.length}</span>
           </span>
           <span className="inline-flex items-center gap-1.5 text-zinc-400">
             <span className="w-2 h-2 rounded-full bg-amber-500" />
-            aviso <span className="text-zinc-100 tabnum">{warnServers.length}</span>
+            {t('severity.warn')} <span className="text-zinc-100 tabnum">{warnServers.length}</span>
           </span>
           <span className="inline-flex items-center gap-1.5 text-zinc-400">
             <span className="w-2 h-2 rounded-full bg-emerald-500" />
-            ok <span className="text-zinc-100 tabnum">{okCount}</span>
+            {t('severity.ok')} <span className="text-zinc-100 tabnum">{okCount}</span>
           </span>
         </div>
       </div>
       {rows.length === 0 ? (
         <div className="px-4 py-6 text-center text-[12.5px] text-zinc-500">
           {servers.length === 0
-            ? 'sem servidores cadastrados.'
-            : 'nenhuma falha ou aviso de segurança nos servidores monitorados. ✓'}
+            ? t('security_overview.no_servers')
+            : t('security_overview.all_ok')}
         </div>
       ) : (
         <div className="divide-y hairline">
@@ -102,26 +104,26 @@ export function SecurityOverviewPanel({
                     <span className="font-mono text-[12.5px] truncate">{s.label}</span>
                     {crit.length > 0 && (
                       <span className="text-[10.5px] font-mono text-rose-400 tabnum shrink-0">
-                        {crit.length} crít.
+                        {t('security_overview.crit_count', { count: crit.length })}
                       </span>
                     )}
                     {warn.length > 0 && (
                       <span className="text-[10.5px] font-mono text-amber-400 tabnum shrink-0">
-                        {warn.length} aviso{warn.length === 1 ? '' : 's'}
+                        {t('security_overview.warn_count', { count: warn.length })}
                       </span>
                     )}
                   </div>
                   <div className="text-[11.5px] text-zinc-500 truncate">{headline}</div>
                 </div>
                 <span className="text-[10.5px] font-mono text-zinc-500 tabnum shrink-0">
-                  há {formatAge(oldest, now)}
+                  {t('common.ago', { age: formatAge(oldest, now) })}
                 </span>
               </button>
             );
           })}
           {rows.length > 8 && (
             <div className="px-4 py-2 text-[11.5px] text-zinc-500 text-center">
-              + {rows.length - 8} servidor{rows.length - 8 === 1 ? '' : 'es'} com problemas de segurança
+              {t('security_overview.more', { count: rows.length - 8 })}
             </div>
           )}
         </div>

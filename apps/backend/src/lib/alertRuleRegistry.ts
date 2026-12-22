@@ -18,6 +18,7 @@
  *   3. Adicionar entrada aqui
  */
 import type { AlertRuleId } from '@repo/types';
+import { currentLocale, tr } from '@/lib/i18n';
 
 export type ParamType = 'percent' | 'minutes' | 'days' | 'ratio' | 'count';
 
@@ -196,6 +197,38 @@ export const ALERT_RULE_REGISTRY: Record<AlertRuleId, RuleDef> = {
     params: {},
   },
 };
+
+/** Traduz `key` em `locale`; sem tradução, devolve o texto do registry (pt-BR). */
+function trOr(locale: string, key: string, fallback: string): string {
+  const out = tr(locale, key);
+  return out === key ? fallback : out;
+}
+
+/**
+ * Cópia da regra com label/descrição/params no idioma pedido (default: o do
+ * request atual). Os textos ficam em `backend-core.json` → `alert_rules.*`;
+ * o que está no registry acima é a origem pt-BR e o fallback.
+ */
+export function localizeRuleDef(def: RuleDef, locale: string = currentLocale()): RuleDef {
+  const params: Record<string, ParamDef> = {};
+  for (const [key, p] of Object.entries(def.params)) {
+    params[key] = {
+      ...p,
+      label: trOr(locale, `backend-core:alert_rules.params.${key}`, p.label),
+      unit: trOr(locale, `backend-core:alert_rules.units.${p.type}`, p.unit),
+    };
+  }
+  return {
+    ...def,
+    label: trOr(locale, `backend-core:alert_rules.rules.${def.id}.label`, def.label),
+    description: trOr(
+      locale,
+      `backend-core:alert_rules.rules.${def.id}.description`,
+      def.description,
+    ),
+    params,
+  };
+}
 
 /** Lista ordenada pra UI (mantém grouping por categoria). */
 export const RULE_CATEGORIES: Array<{ key: RuleDef['category']; order: number }> = [

@@ -11,6 +11,7 @@
  * lugar só.
  */
 import { CronExpressionParser } from 'cron-parser';
+import { t } from '@/lib/i18n';
 import type { ScheduledShellTaskDTO } from '@repo/types';
 
 /**
@@ -26,7 +27,10 @@ export function nextCronAfter(cronExpr: string, from: Date = new Date()): Date {
     return it.next().toDate();
   } catch (err) {
     throw new Error(
-      `Cron inválido: ${cronExpr} (${err instanceof Error ? err.message : String(err)})`,
+      t('backend-core:cron.invalid', {
+        expr: cronExpr,
+        detail: err instanceof Error ? err.message : String(err),
+      }),
     );
   }
 }

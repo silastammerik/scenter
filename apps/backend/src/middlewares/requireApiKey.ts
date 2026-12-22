@@ -2,9 +2,10 @@ import type { Request, Response, NextFunction } from 'express';
 import crypto from 'node:crypto';
 import { prisma } from '@/lib/prisma';
 import { HttpError } from '@/lib/errors';
+import { t } from '@/lib/i18n';
 
 class UnauthorizedError extends HttpError {
-  constructor(message = 'API key inválida') {
+  constructor(message = t('backend-api:api_keys.invalid')) {
     super(401, message);
   }
 }
@@ -45,7 +46,7 @@ export async function requireApiKey(
       if (m) raw = m[1]!;
     }
     if (!raw) {
-      next(new UnauthorizedError('header X-API-Key ausente'));
+      next(new UnauthorizedError(t('backend-api:api_keys.header_missing')));
       return;
     }
     const row = await prisma.apiKey.findUnique({ where: { keyHash: hashApiKey(raw) } });
@@ -54,7 +55,7 @@ export async function requireApiKey(
       return;
     }
     if (row.expiresAt && row.expiresAt.getTime() < Date.now()) {
-      next(new UnauthorizedError('API key expirada'));
+      next(new UnauthorizedError(t('backend-api:api_keys.expired')));
       return;
     }
     // Best-effort: atualiza lastUsedAt sem bloquear (fire-and-forget).

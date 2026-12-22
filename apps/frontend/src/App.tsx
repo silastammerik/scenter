@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 // PoC. Isso tira o Dashboard inteiro (+admin +feature screens) do bundle
 // inicial da landing.
 import { Landing } from '@/pages/Landing';
-import { loadAppNamespaces } from '@/i18n';
+import i18n, { loadAppNamespaces } from '@/i18n';
 import { getActiveLocale } from '@/lib/router';
 // Dashboard + namespaces i18n do app carregam JUNTOS (gated pelo Suspense) —
 // garante que as traduções pesadas (server/dashboard/admin/...) estão prontas
@@ -200,7 +200,7 @@ function Shell() {
     if (loading) {
       return (
         <div className="min-h-screen grid place-items-center text-zinc-500 font-mono text-[12px]">
-          carregando…
+          {i18n.t('common:common.loading_lower')}
         </div>
       );
     }
@@ -249,7 +249,7 @@ function Shell() {
   if (loading) {
     return (
       <div className="min-h-screen grid place-items-center text-zinc-500 font-mono text-[12px]">
-        carregando…
+        {i18n.t('common:common.loading_lower')}
       </div>
     );
   }
@@ -276,7 +276,7 @@ function Shell() {
 function ChunkLoading() {
   return (
     <div className="min-h-screen grid place-items-center text-zinc-500 font-mono text-[12px]">
-      carregando…
+      {i18n.t('common:common.loading_lower')}
     </div>
   );
 }

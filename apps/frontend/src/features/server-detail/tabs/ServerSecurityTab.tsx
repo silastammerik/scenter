@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { fmtDateTime } from '@/lib/intl';
 import type {
   AgentToolName,
   SecurityAuditReport,
@@ -156,7 +157,7 @@ export function ServerSecurityTab({
           <h2 className="text-[18px] font-medium tracking-tight">{t('title')}</h2>
           <p className="text-[12px] text-zinc-500 mt-0.5 font-mono">
             {t('collected_at', {
-              datetime: new Date(report.collectedAt).toLocaleString(),
+              datetime: fmtDateTime(report.collectedAt),
               version: report.version,
             })}
           </p>

@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import type { ProxyTestResult, ServerDTO } from '@repo/types';
 import { api } from '@/lib/api';
 import { Badge, Btn, Card, StatusDot, Tabs, type TabSpec } from '@/components/ui';
@@ -54,6 +54,8 @@ export function ServerDetail({
   onTabChange?: (tab: string) => void;
 }) {
   const { t } = useTranslation('server');
+  const { t: tUp } = useTranslation('ops', { keyPrefix: 'cpanel_upgrade' });
+  const { t: tOps } = useTranslation('ops');
   const { has } = useEntitlements();
   // Mapeia abas antigas (URLs salvos antes da unificação Contas+PHP) para
   // a nova aba "panel". Mantém retrocompat sem precisar de redirect.
@@ -668,29 +670,40 @@ export function ServerDetail({
 
       {cpanelUpgradeConfirmOpen && (
         <Modal
-          title="Confirmar upgrade do cPanel"
+          title={tUp('confirm_title')}
           onClose={() => !cpanelUpgradeBusy && setCpanelUpgradeConfirmOpen(false)}
         >
           <div className="space-y-3 text-[13px] text-zinc-300">
             <p>
-              O agent vai executar <span className="font-mono">/scripts/upcp --force</span> em{' '}
-              <span className="font-mono text-zinc-200">{dto.label}</span>{' '}
-              {snap?.cpanelVersion && snap.latestCpanelVersion && (
-                <>
-                  pra atualizar de{' '}
-                  <span className="font-mono text-zinc-200">{snap.cpanelVersion}</span> →{' '}
-                  <span className="font-mono text-amber-300">{snap.latestCpanelVersion}</span>.
-                </>
-              )}
+              <Trans
+                t={tUp}
+                i18nKey={
+                  snap?.cpanelVersion && snap.latestCpanelVersion
+                    ? 'confirm_body_versions'
+                    : 'confirm_body'
+                }
+                values={{
+                  server: dto.label,
+                  from: snap?.cpanelVersion ?? '',
+                  to: snap?.latestCpanelVersion ?? '',
+                }}
+                components={{
+                  mono: <span className="font-mono" />,
+                  srv: <span className="font-mono text-zinc-200" />,
+                  latest: <span className="font-mono text-amber-300" />,
+                }}
+              />
             </p>
             <ul className="list-disc list-inside text-[12.5px] text-zinc-400 space-y-1">
-              <li>Processo leva 15–60 min e reinicia serviços do cPanel durante o upgrade.</li>
-              <li>Webmail, WHM e Email podem ficar indisponíveis por alguns segundos a minutos.</li>
-              <li>É recomendado rodar em janela de manutenção.</li>
+              <li>{tUp('li_duration')}</li>
+              <li>{tUp('li_unavailable')}</li>
+              <li>{tUp('li_window')}</li>
               <li>
-                <span className="text-emerald-300">Roda em background</span> — o upcp continua no
-                servidor mesmo se você fechar o terminal ou perder conexão. Use o botão
-                "Acompanhar upgrade" no header pra reabrir o log a qualquer momento.
+                <Trans
+                  t={tUp}
+                  i18nKey="li_background"
+                  components={{ ok: <span className="text-emerald-300" /> }}
+                />
               </li>
             </ul>
             {cpanelUpgradeError && (
@@ -705,7 +718,7 @@ export function ServerDetail({
                 disabled={cpanelUpgradeBusy}
                 onClick={() => setCpanelUpgradeConfirmOpen(false)}
               >
-                Cancelar
+                {tOps('common.cancel')}
               </Btn>
               <Btn
                 variant="primary"
@@ -725,7 +738,7 @@ export function ServerDetail({
                   }
                 }}
               >
-                {cpanelUpgradeBusy ? 'Enfileirando…' : 'Sim, aplicar agora'}
+                {cpanelUpgradeBusy ? tUp('enqueueing') : tUp('confirm_yes')}
               </Btn>
             </div>
           </div>

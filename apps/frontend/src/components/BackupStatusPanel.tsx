@@ -13,6 +13,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { fmtNumber } from '@/lib/intl';
 import type { BackupMatrixResponse, BackupTimelinePoint } from '@repo/types';
 import { api } from '@/lib/api';
 import { BarStack, Card } from '@/components/ui';
@@ -138,7 +140,7 @@ export function BackupStatusPanel() {
           <div className="text-zinc-500 text-[11px] uppercase tracking-wider">{t('panel.stat_success_avg')}</div>
           <div className="text-zinc-100 mt-0.5 font-mono">
             {stats?.successPct != null
-              ? `${stats.successPct.toFixed(1).replace('.', ',')}%`
+              ? `${fmtDecimal1(stats.successPct)}%`
               : '—'}
           </div>
         </div>
@@ -167,11 +169,16 @@ function formatWeekday(iso: string, weekdays: string[]): string {
   return weekdays[date.getUTCDay()] ?? iso;
 }
 
+/** 1 casa decimal no separador do idioma ativo (pt-BR: `98,5`). */
+function fmtDecimal1(n: number): string {
+  return fmtNumber(n, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false });
+}
+
 function formatBytes(bytes: number): string {
   const gb = bytes / (1024 ** 3);
-  if (gb >= 1) return `${gb.toFixed(1).replace('.', ',')} GB`;
+  if (gb >= 1) return `${fmtDecimal1(gb)} GB`;
   const mb = bytes / (1024 ** 2);
-  return `${mb.toFixed(1).replace('.', ',')} MB`;
+  return `${fmtDecimal1(mb)} MB`;
 }
 
 function formatRelative(d: Date, t: (key: string, params?: Record<string, unknown>) => string): string {

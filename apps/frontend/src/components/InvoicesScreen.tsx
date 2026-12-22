@@ -7,25 +7,27 @@
  */
 
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { InvoiceDTO } from '@repo/types';
 import { api } from '@/lib/api';
+import { fmtCurrency, fmtDate } from '@/lib/intl';
 
 function formatBRL(cents: number, currency = 'BRL'): string {
-  return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency });
+  return fmtCurrency(cents / 100, currency);
 }
 
 function formatDate(iso: string): string {
-  const d = new Date(iso);
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  return fmtDate(iso, { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
 export function StatusBadge({ status }: { status: InvoiceDTO['status'] }) {
+  const { t } = useTranslation('billing');
   const map: Record<InvoiceDTO['status'], { label: string; cls: string }> = {
-    paid: { label: 'paga', cls: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30' },
-    open: { label: 'em aberto', cls: 'bg-amber-500/15 text-amber-300 ring-amber-500/30' },
-    uncollectible: { label: 'incobrável', cls: 'bg-rose-500/15 text-rose-300 ring-rose-500/30' },
-    void: { label: 'cancelada', cls: 'bg-zinc-500/15 text-zinc-400 ring-zinc-500/30' },
-    draft: { label: 'rascunho', cls: 'bg-zinc-500/15 text-zinc-400 ring-zinc-500/30' },
+    paid: { label: t('invoices.status.paid'), cls: 'bg-emerald-500/15 text-emerald-300 ring-emerald-500/30' },
+    open: { label: t('invoices.status.open'), cls: 'bg-amber-500/15 text-amber-300 ring-amber-500/30' },
+    uncollectible: { label: t('invoices.status.uncollectible'), cls: 'bg-rose-500/15 text-rose-300 ring-rose-500/30' },
+    void: { label: t('invoices.status.void'), cls: 'bg-zinc-500/15 text-zinc-400 ring-zinc-500/30' },
+    draft: { label: t('invoices.status.draft'), cls: 'bg-zinc-500/15 text-zinc-400 ring-zinc-500/30' },
   };
   const s = map[status] ?? map.draft;
   return (
@@ -38,6 +40,7 @@ export function StatusBadge({ status }: { status: InvoiceDTO['status'] }) {
 }
 
 export function InvoicesScreen() {
+  const { t } = useTranslation('billing');
   const [invoices, setInvoices] = useState<InvoiceDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -75,9 +78,9 @@ export function InvoicesScreen() {
   return (
     <div className="p-5 space-y-5 max-w-[1000px]">
       <div>
-        <h1 className="text-[22px] font-medium tracking-tight">Faturas</h1>
+        <h1 className="text-[22px] font-medium tracking-tight">{t('invoices.title')}</h1>
         <p className="text-[13px] text-zinc-500 mt-0.5">
-          Histórico de pagamentos da sua assinatura. Baixe o PDF de cada fatura.
+          {t('invoices.subtitle')}
         </p>
       </div>
 
@@ -88,12 +91,12 @@ export function InvoicesScreen() {
       )}
 
       {loading ? (
-        <div className="text-zinc-500 font-mono text-[12.5px]">carregando…</div>
+        <div className="text-zinc-500 font-mono text-[12.5px]">{t('loading')}</div>
       ) : invoices.length === 0 ? (
         <div className="rounded-xl border hairline surface-1 p-8 text-center">
-          <div className="text-[14px] text-zinc-400">Nenhuma fatura ainda</div>
+          <div className="text-[14px] text-zinc-400">{t('invoices.empty_title')}</div>
           <div className="text-[12px] text-zinc-500 mt-1">
-            Quando você assinar um plano pago, suas faturas aparecem aqui.
+            {t('invoices.empty_body')}
           </div>
         </div>
       ) : (
@@ -101,12 +104,12 @@ export function InvoicesScreen() {
           <table className="w-full text-[12.5px]">
             <thead>
               <tr className="border-b border-white/[.08] text-zinc-400">
-                <th className="text-left font-medium px-4 py-2.5">Nº</th>
-                <th className="text-left font-medium px-4 py-2.5">Data</th>
-                <th className="text-left font-medium px-4 py-2.5">Descrição</th>
-                <th className="text-left font-medium px-4 py-2.5">Período</th>
-                <th className="text-right font-medium px-4 py-2.5">Valor</th>
-                <th className="text-center font-medium px-4 py-2.5">Status</th>
+                <th className="text-left font-medium px-4 py-2.5">{t('invoices.col_number')}</th>
+                <th className="text-left font-medium px-4 py-2.5">{t('invoices.col_date')}</th>
+                <th className="text-left font-medium px-4 py-2.5">{t('invoices.col_description')}</th>
+                <th className="text-left font-medium px-4 py-2.5">{t('invoices.col_period')}</th>
+                <th className="text-right font-medium px-4 py-2.5">{t('invoices.col_amount')}</th>
+                <th className="text-center font-medium px-4 py-2.5">{t('invoices.col_status')}</th>
                 <th className="text-right font-medium px-4 py-2.5">PDF</th>
               </tr>
             </thead>
@@ -120,7 +123,7 @@ export function InvoicesScreen() {
                     {formatDate(inv.paidAt ?? inv.createdAt)}
                   </td>
                   <td className="px-4 py-2.5 text-zinc-200">
-                    {inv.description ?? inv.planName ?? 'Assinatura'}
+                    {inv.description ?? inv.planName ?? t('invoices.default_description')}
                   </td>
                   <td className="px-4 py-2.5 font-mono text-zinc-500 whitespace-nowrap">
                     {formatDate(inv.periodStart)} – {formatDate(inv.periodEnd)}
@@ -138,7 +141,7 @@ export function InvoicesScreen() {
                       disabled={downloading === inv.publicId}
                       className="text-[11.5px] px-2.5 py-1 rounded-md border hairline hover:bg-white/[.04] disabled:opacity-50 disabled:cursor-not-allowed font-mono"
                     >
-                      {downloading === inv.publicId ? 'gerando…' : 'Baixar'}
+                      {downloading === inv.publicId ? t('invoices.generating') : t('invoices.download')}
                     </button>
                   </td>
                 </tr>

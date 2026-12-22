@@ -23,6 +23,7 @@
 // Extraído de pages/Dashboard.tsx no slice #15. Sem mudanças de comportamento.
 
 import { useEffect, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import type { ActivityDTO, ServerDTO } from '@repo/types';
 import { I } from '@/components/icons';
 import { Btn, Card, StatusDot } from '@/components/ui';
@@ -33,6 +34,7 @@ import { UtilBar } from '@/features/home/UtilBar';
 import { formatAge, useNowTick } from '@/hooks/useServers';
 import { api } from '@/lib/api';
 import { fmtUptime } from '@/lib/format';
+import { fmtDateTime } from '@/lib/intl';
 
 export function ActivityDetailScreen({
   activityId,
@@ -45,6 +47,7 @@ export function ActivityDetailScreen({
   onOpenServer: (dto: ServerDTO) => void;
   onBack: () => void;
 }) {
+  const { t } = useTranslation('ops');
   const [activity, setActivity] = useState<ActivityDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -61,18 +64,18 @@ export function ActivityDetailScreen({
   }, [activityId]);
 
   if (loading) {
-    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">carregando…</div>;
+    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">{t('common.loading')}</div>;
   }
   if (error || !activity) {
     return (
       <div className="p-5 max-w-2xl mx-auto w-full space-y-3">
         <Btn variant="ghost" size="sm" onClick={onBack}>
-          <I.ChevronL size={12} /> voltar
+          <I.ChevronL size={12} /> {t('common.back')}
         </Btn>
         <Card className="p-6 text-center">
-          <div className="text-[14px] text-zinc-200 mb-1">atividade não encontrada</div>
+          <div className="text-[14px] text-zinc-200 mb-1">{t('activity_detail.not_found_title')}</div>
           <p className="text-[12.5px] text-zinc-500">
-            ela pode ter sido removida pelo job de purge ou o id é inválido.
+            {t('activity_detail.not_found_hint')}
           </p>
           {error && (
             <div className="mt-3 text-[12px] text-rose-300 font-mono">{error}</div>
@@ -94,23 +97,23 @@ export function ActivityDetailScreen({
           : 'border-zinc-500/30 bg-white/[.03]';
   const sevLabel =
     activity.severity === 'crit'
-      ? 'crítico'
+      ? t('severity.crit')
       : activity.severity === 'warn'
-        ? 'aviso'
+        ? t('severity.warn')
         : activity.severity === 'ok'
-          ? 'ok'
-          : 'info';
+          ? t('severity.ok')
+          : t('severity.info');
   const ruleId = typeof activity.data?.ruleId === 'string' ? activity.data.ruleId : null;
 
   return (
     <div className="p-5 max-w-4xl mx-auto w-full space-y-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <Btn variant="ghost" size="sm" onClick={onBack}>
-          <I.ChevronL size={12} /> voltar
+          <I.ChevronL size={12} /> {t('common.back')}
         </Btn>
         {srv && (
           <Btn variant="outline" size="sm" onClick={() => onOpenServer(srv)}>
-            <I.Server size={12} /> abrir servidor
+            <I.Server size={12} /> {t('activity_detail.open_server')}
           </Btn>
         )}
       </div>
@@ -145,10 +148,10 @@ export function ActivityDetailScreen({
                 <span>·</span>
                 <span>{activity.kind}{ruleId ? ` · ${ruleId}` : ''}</span>
                 <span>·</span>
-                <span>há {formatAge(occurredMs, now)}</span>
+                <span>{t('common.ago', { age: formatAge(occurredMs, now) })}</span>
                 <span>·</span>
                 <span>
-                  {new Date(activity.occurredAt).toLocaleString('pt-BR')}
+                  {fmtDateTime(activity.occurredAt)}
                 </span>
               </div>
             </div>
@@ -157,7 +160,7 @@ export function ActivityDetailScreen({
         {srv && (
           <div className="mt-3 pt-3 border-t hairline flex items-center gap-2 text-[12.5px]">
             <I.Server size={12} className="text-zinc-500" />
-            <span className="text-zinc-500">no servidor</span>
+            <span className="text-zinc-500">{t('activity_detail.on_server')}</span>
             <button
               type="button"
               onClick={() => onOpenServer(srv)}
@@ -190,10 +193,12 @@ function ActivityContext({
   activity: ActivityDTO;
   server: ServerDTO | null;
 }) {
+  const { t } = useTranslation('ops', { keyPrefix: 'activity_detail' });
+  const { t: tOps } = useTranslation('ops');
   if (!server) {
     return (
       <Card className="p-5 text-[12.5px] text-zinc-500">
-        Servidor relacionado foi excluído. Sem contexto pra mostrar.
+        {t('server_deleted')}
       </Card>
     );
   }
@@ -211,7 +216,7 @@ function ActivityContext({
       return (
         <Card className="overflow-hidden">
           <div className="px-4 h-11 border-b hairline flex items-center justify-between">
-            <h2 className="text-[14px] font-medium">Top processos por CPU agora</h2>
+            <h2 className="text-[14px] font-medium">{t('load_high.title')}</h2>
             <span className="text-[11.5px] font-mono text-zinc-500">
               load 1m/5m/15m:{' '}
               <span className="text-zinc-300">
@@ -221,20 +226,20 @@ function ActivityContext({
               </span>
               {snap?.cpuCores != null && (
                 <>
-                  {' '}· <span className="text-zinc-400">{snap.cpuCores} cores</span>
+                  {' '}· <span className="text-zinc-400">{t('load_high.cores', { count: snap.cpuCores })}</span>
                 </>
               )}
             </span>
           </div>
           {procs.length === 0 ? (
             <div className="p-5 text-[12.5px] text-zinc-500 text-center">
-              sem snapshot de processos disponível
+              {t('no_process_snapshot')}
             </div>
           ) : (
             <table className="w-full text-[12.5px]">
               <thead className="text-[10.5px] uppercase tracking-wider text-zinc-500 bg-white/[.015]">
                 <tr>
-                  {['PID', 'USER', 'CPU%', 'MEM%', 'RSS', 'COMANDO'].map((h) => (
+                  {['PID', 'USER', 'CPU%', 'MEM%', 'RSS', t('col_command')].map((h) => (
                     <th key={h} className="text-left font-medium px-3 py-2 border-b hairline">
                       {h}
                     </th>
@@ -283,9 +288,9 @@ function ActivityContext({
       return (
         <Card className="overflow-hidden">
           <div className="px-4 h-11 border-b hairline flex items-center justify-between">
-            <h2 className="text-[14px] font-medium">Top processos por memória</h2>
+            <h2 className="text-[14px] font-medium">{t('ram_high.title')}</h2>
             <span className="text-[11.5px] font-mono text-zinc-500">
-              uso atual: <span className="text-zinc-300">{ramPct?.toFixed(0) ?? '—'}%</span>
+              {t('ram_high.current_usage')} <span className="text-zinc-300">{ramPct?.toFixed(0) ?? '—'}%</span>
               {snap?.ramUsedKB != null && snap?.ramTotalKB != null && (
                 <>
                   {' '}({(snap.ramUsedKB / 1024 / 1024).toFixed(1)} /{' '}
@@ -296,13 +301,13 @@ function ActivityContext({
           </div>
           {procs.length === 0 ? (
             <div className="p-5 text-[12.5px] text-zinc-500 text-center">
-              sem snapshot de processos disponível
+              {t('no_process_snapshot')}
             </div>
           ) : (
             <table className="w-full text-[12.5px]">
               <thead className="text-[10.5px] uppercase tracking-wider text-zinc-500 bg-white/[.015]">
                 <tr>
-                  {['PID', 'USER', 'MEM%', 'RSS', 'CPU%', 'COMANDO'].map((h) => (
+                  {['PID', 'USER', 'MEM%', 'RSS', 'CPU%', t('col_command')].map((h) => (
                     <th key={h} className="text-left font-medium px-3 py-2 border-b hairline">
                       {h}
                     </th>
@@ -348,15 +353,15 @@ function ActivityContext({
       return (
         <Card className="overflow-hidden">
           <div className="px-4 h-11 border-b hairline flex items-center justify-between">
-            <h2 className="text-[14px] font-medium">Filesystems do servidor</h2>
+            <h2 className="text-[14px] font-medium">{t('disk.title')}</h2>
             <span className="text-[11.5px] font-mono text-zinc-500">
-              {fs.length} montados
+              {t('disk.mounted', { count: fs.length })}
             </span>
           </div>
           <table className="w-full text-[12.5px]">
             <thead className="text-[10.5px] uppercase tracking-wider text-zinc-500 bg-white/[.015]">
               <tr>
-                {['Mount', 'FS', 'Usado', 'Total', 'Uso'].map((h) => (
+                {[t('disk.col_mount'), t('disk.col_fs'), t('disk.col_used'), t('disk.col_total'), t('disk.col_usage')].map((h) => (
                   <th key={h} className="text-left font-medium px-3 py-2 border-b hairline">
                     {h}
                   </th>
@@ -392,17 +397,14 @@ function ActivityContext({
       const pkgs = snap?.rebootRequiredPkgs ?? [];
       return (
         <Card className="p-5 space-y-3">
-          <h2 className="text-[14px] font-medium">Reboot pendente</h2>
+          <h2 className="text-[14px] font-medium">{t('reboot.title')}</h2>
           <div className="text-[13px] text-zinc-300 leading-relaxed">
-            Uma atualização foi aplicada e está aguardando reinício pra ser ativada
-            (geralmente kernel, glibc ou OpenSSL). Enquanto o servidor não for
-            reiniciado, ele continua usando a versão antiga em memória — inclusive
-            patches de segurança.
+            {t('reboot.body')}
           </div>
           {pkgs.length > 0 && (
             <div>
               <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1.5">
-                Pacotes que pediram reboot ({pkgs.length})
+                {t('reboot.packages', { count: pkgs.length })}
               </div>
               <div className="rounded-md border hairline bg-white/[.02] px-3 py-2 max-h-48 overflow-auto">
                 {pkgs.map((p) => (
@@ -414,13 +416,13 @@ function ActivityContext({
             </div>
           )}
           <div className="text-[12.5px] text-zinc-400 leading-relaxed">
-            Pra aplicar em janela de manutenção, no servidor:
+            {t('reboot.apply_hint')}
           </div>
           <pre className="rounded-md border hairline bg-[#070709] p-3 text-[12px] font-mono text-zinc-200 overflow-x-auto">
             sudo reboot
           </pre>
           <div className="text-[11.5px] text-zinc-500">
-            Uptime atual:{' '}
+            {t('reboot.current_uptime')}{' '}
             <span className="font-mono text-zinc-300">
               {snap?.uptimeSec != null ? fmtUptime(snap.uptimeSec) : '—'}
             </span>
@@ -431,18 +433,22 @@ function ActivityContext({
     if (ruleId === 'agent_offline') {
       return (
         <Card className="p-5 space-y-3">
-          <h2 className="text-[14px] font-medium">Status do agent</h2>
+          <h2 className="text-[14px] font-medium">{t('agent_offline.title')}</h2>
           <div className="text-[13px] text-zinc-300 leading-relaxed">
-            O agent parou de enviar heartbeat. Último contato:{' '}
-            <span className="font-mono text-zinc-200">
-              {server.agent.lastSeenAt
-                ? new Date(server.agent.lastSeenAt).toLocaleString('pt-BR')
-                : 'nunca'}
-            </span>{' '}
-            ({server.agent.version ?? 'versão desconhecida'}).
+            <Trans
+              t={t}
+              i18nKey="agent_offline.body"
+              values={{
+                lastSeen: server.agent.lastSeenAt
+                  ? fmtDateTime(server.agent.lastSeenAt)
+                  : tOps('common.never'),
+                version: server.agent.version ?? t('agent_offline.unknown_version'),
+              }}
+              components={{ mono: <span className="font-mono text-zinc-200" /> }}
+            />
           </div>
           <div className="text-[12.5px] text-zinc-400 leading-relaxed">
-            Acesse o servidor por SSH e veja se o timer do systemd está ativo:
+            {t('agent_offline.ssh_hint')}
           </div>
           <pre className="rounded-md border hairline bg-[#070709] p-3 text-[12px] font-mono text-zinc-200 overflow-x-auto">
             sudo systemctl status scenter-tick.timer scenter-worker.service
@@ -459,10 +465,13 @@ function ActivityContext({
     return (
       <Card className="p-5 space-y-2">
         <div className="text-[13px] text-zinc-300">
-          {activity.detail ?? 'Sem contexto adicional registrado.'}
+          {activity.detail ?? t('generic.no_context')}
         </div>
         <div className="text-[11.5px] font-mono text-zinc-500">
-          rule: {ruleId ?? '(sem id)'} · severidade {String(activity.data?.severity ?? '?')}
+          {t('generic.meta', {
+            rule: ruleId ?? t('generic.no_id'),
+            severity: String(activity.data?.severity ?? '?'),
+          })}
         </div>
       </Card>
     );
@@ -476,36 +485,36 @@ function ActivityContext({
     const status = String(activity.data?.status ?? '?');
     return (
       <Card className="p-5 space-y-3">
-        <h2 className="text-[14px] font-medium">Detalhes do login</h2>
+        <h2 className="text-[14px] font-medium">{t('root_login.title')}</h2>
         <table className="text-[13px]">
           <tbody className="[&>tr>td]:py-1 [&>tr>td:first-child]:text-zinc-500 [&>tr>td:first-child]:pr-4">
             <tr>
-              <td>Quando</td>
+              <td>{t('root_login.when')}</td>
               <td className="font-mono text-zinc-200">
-                {new Date(at).toLocaleString('pt-BR')}
+                {fmtDateTime(at)}
               </td>
             </tr>
             <tr>
-              <td>Canal</td>
+              <td>{t('root_login.channel')}</td>
               <td className="font-mono text-zinc-200">{via}</td>
             </tr>
             <tr>
-              <td>Origem</td>
-              <td className="font-mono text-zinc-200">{from || '(local)'}</td>
+              <td>{t('root_login.source')}</td>
+              <td className="font-mono text-zinc-200">{from || t('root_login.local')}</td>
             </tr>
             <tr>
-              <td>Status</td>
+              <td>{t('root_login.status')}</td>
               <td className="font-mono text-zinc-200">{status}</td>
             </tr>
           </tbody>
         </table>
         <div className="text-[12px] text-zinc-500 pt-2 border-t hairline">
-          Se não foi você, no servidor:
+          {t('root_login.if_not_you')}
         </div>
         <pre className="rounded-md border hairline bg-[#070709] p-3 text-[12px] font-mono text-zinc-200 overflow-x-auto">
-          {`# encerra sessões ativas do root
+          {`${t('root_login.cmd_kill_sessions')}
 sudo who -u  &&  sudo pkill -KILL -u root --signal HUP
-# revisa o auth.log
+${t('root_login.cmd_review_log')}
 sudo journalctl -u sshd --since "1 hour ago"`}
         </pre>
       </Card>
@@ -523,12 +532,12 @@ sudo journalctl -u sshd --since "1 hour ago"`}
       <Card className="p-5 space-y-2 text-[13px] text-zinc-300">
         <p>
           {activity.kind === 'snapshot_first'
-            ? 'Esta foi a primeira coleta enviada por este servidor depois do agent ser instalado.'
-            : 'O agent voltou a reportar depois de um período offline.'}
+            ? t('snapshot_first')
+            : t('agent_online')}
         </p>
         {activity.detail && <p className="text-zinc-500 text-[12.5px]">{activity.detail}</p>}
         <p className="text-[12px] text-zinc-500 pt-2 border-t hairline">
-          Sem ação necessária — informativo.
+          {t('no_action')}
         </p>
       </Card>
     );
@@ -537,7 +546,7 @@ sudo journalctl -u sshd --since "1 hour ago"`}
   // ── Fallback: data cru ─────────────────────────────────────────────────
   return (
     <Card className="p-5 space-y-2">
-      <div className="text-[14px] text-zinc-300 mb-1">payload bruto</div>
+      <div className="text-[14px] text-zinc-300 mb-1">{t('raw_payload')}</div>
       <pre className="rounded-md border hairline bg-[#070709] p-3 text-[12px] font-mono text-zinc-200 overflow-x-auto">
         {JSON.stringify(activity.data ?? {}, null, 2)}
       </pre>
@@ -561,6 +570,10 @@ function CpanelUpdateActivityCard({
   activity: ActivityDTO;
   server: ServerDTO;
 }) {
+  const { t } = useTranslation('ops', { keyPrefix: 'activity_detail.cpanel' });
+  const { t: tUp } = useTranslation('ops', { keyPrefix: 'cpanel_upgrade' });
+  const { t: tOps } = useTranslation('ops');
+  const { t: tServer } = useTranslation('server');
   const snap = server.latestSnapshot;
   const current =
     typeof activity.data?.currentVersion === 'string'
@@ -585,8 +598,8 @@ function CpanelUpdateActivityCard({
     setError(null);
     setBusy(true);
     try {
-      const t = await api.enqueueTask(server.id, { tool: 'cpanel_upgrade' });
-      setTaskId(t.id);
+      const task = await api.enqueueTask(server.id, { tool: 'cpanel_upgrade' });
+      setTaskId(task.id);
       setConfirmOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -599,7 +612,7 @@ function CpanelUpdateActivityCard({
     <>
       <Card className="overflow-hidden">
         <div className="px-4 h-11 border-b hairline flex items-center justify-between">
-          <h2 className="text-[14px] font-medium">Nova versão do cPanel</h2>
+          <h2 className="text-[14px] font-medium">{t('title')}</h2>
           {latest && current && (
             <span className="text-[11.5px] font-mono text-zinc-400">
               <span className="text-zinc-300">{current}</span>
@@ -610,20 +623,20 @@ function CpanelUpdateActivityCard({
         </div>
         <div className="p-5 space-y-4 text-[13px] text-zinc-300">
           <p>
-            Uma nova versão patch foi publicada pelo cPanel dentro do mesmo major do que está
-            instalado. Esse tipo de upgrade é seguro (fixes/seg) — diferente de mudar de major,
-            que envolve troca de tier (LTS/CURRENT/STABLE).
+            {t('body')}
           </p>
 
           {stillOutdated && (
             <div className="rounded-md border hairline bg-white/[.02] p-3">
               <div className="text-[12.5px] text-zinc-200 font-medium mb-1.5">
-                Aplicar pelo sCenter
+                {t('apply_title')}
               </div>
               <p className="text-[12px] text-zinc-400 mb-2.5">
-                O agent vai rodar <span className="font-mono">/scripts/upcp --force</span>{' '}
-                diretamente no servidor. Você acompanha a saída ao vivo no terminal.
-                Processo leva tipicamente 15–60 min — pode fechar a janela depois de iniciar.
+                <Trans
+                  t={t}
+                  i18nKey="apply_body"
+                  components={{ mono: <span className="font-mono" /> }}
+                />
               </p>
               <div className="flex items-center gap-2 flex-wrap">
                 <Btn
@@ -632,11 +645,11 @@ function CpanelUpdateActivityCard({
                   disabled={!agentOnline || busy}
                   onClick={() => setConfirmOpen(true)}
                 >
-                  <I.Refresh size={12} /> Aplicar upgrade pelo sCenter
+                  <I.Refresh size={12} /> {t('apply_button')}
                 </Btn>
                 {!agentOnline && (
                   <span className="text-[11.5px] text-amber-300">
-                    agent offline — não dá pra disparar agora
+                    {t('agent_offline')}
                   </span>
                 )}
               </div>
@@ -644,33 +657,40 @@ function CpanelUpdateActivityCard({
           )}
 
           <div>
-            <div className="text-[12px] text-zinc-500 mb-1.5">ou aplicar manualmente via shell</div>
+            <div className="text-[12px] text-zinc-500 mb-1.5">{t('or_manual')}</div>
             <pre className="rounded-md border hairline bg-[#070709] p-3 text-[12px] font-mono text-zinc-200 overflow-x-auto">
 {`sudo /scripts/upcp --force`}
             </pre>
-            <div className="text-[12px] text-zinc-500 mt-2 mb-1.5">ou pelo WHM</div>
+            <div className="text-[12px] text-zinc-500 mt-2 mb-1.5">{t('or_whm')}</div>
             <pre className="rounded-md border hairline bg-[#070709] p-3 text-[12px] font-mono text-zinc-200 overflow-x-auto">
 {`WHM > Home > cPanel > Upgrade to Latest Version`}
             </pre>
           </div>
 
           <p className="text-[12px] text-zinc-500 pt-2 border-t hairline">
-            O alerta fecha sozinho assim que o agent reportar a nova versão.
+            {t('auto_close')}
           </p>
         </div>
       </Card>
 
       {confirmOpen && (
-        <Modal onClose={() => !busy && setConfirmOpen(false)} title="Confirmar upgrade do cPanel">
+        <Modal onClose={() => !busy && setConfirmOpen(false)} title={tUp('confirm_title')}>
           <div className="space-y-3 text-[13px] text-zinc-300">
             <p>
-              O agent vai executar <span className="font-mono">/scripts/upcp --force</span> em{' '}
-              <span className="font-mono text-zinc-200">{server.label}</span>.
+              <Trans
+                t={tUp}
+                i18nKey="confirm_body"
+                values={{ server: server.label }}
+                components={{
+                  mono: <span className="font-mono" />,
+                  srv: <span className="font-mono text-zinc-200" />,
+                }}
+              />
             </p>
             <ul className="list-disc list-inside text-[12.5px] text-zinc-400 space-y-1">
-              <li>Processo leva 15–60 min e reinicia serviços do cPanel durante o upgrade.</li>
-              <li>Webmail, WHM e Email podem ficar indisponíveis por alguns segundos a minutos.</li>
-              <li>É recomendado rodar em janela de manutenção.</li>
+              <li>{tUp('li_duration')}</li>
+              <li>{tUp('li_unavailable')}</li>
+              <li>{tUp('li_window')}</li>
             </ul>
             {error && (
               <div className="rounded-md border border-rose-500/30 bg-rose-500/10 p-2 text-[12px] text-rose-200">
@@ -679,10 +699,10 @@ function CpanelUpdateActivityCard({
             )}
             <div className="flex items-center justify-end gap-2 pt-2">
               <Btn variant="ghost" size="sm" disabled={busy} onClick={() => setConfirmOpen(false)}>
-                Cancelar
+                {tOps('common.cancel')}
               </Btn>
               <Btn variant="primary" size="sm" disabled={busy} onClick={enqueue}>
-                {busy ? 'Enfileirando…' : 'Sim, aplicar agora'}
+                {busy ? tUp('enqueueing') : tUp('confirm_yes')}
               </Btn>
             </div>
           </div>
@@ -693,7 +713,7 @@ function CpanelUpdateActivityCard({
         <SecurityFixTerminalModal
           serverId={server.id}
           taskId={taskId}
-          title={`Upgrade do cPanel: ${current ?? '?'} → ${latest ?? '?'}`}
+          title={tServer('cpanel_upgrade.modal_title', { from: current ?? '?', to: latest ?? '?' })}
           onClose={() => setTaskId(null)}
         />
       )}

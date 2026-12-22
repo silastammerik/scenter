@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { fmtTime } from '@/lib/intl';
 import { api, type ServerCveTiming } from '@/lib/api';
 import { Btn, Card } from '@/components/ui';
 import { useToast } from '@/components/Toast';
@@ -129,7 +130,7 @@ export function ServerTimingCard({ serverId }: { serverId: string }) {
           </select>
           <span className="text-[12px] text-zinc-500">
             {t('local', {
-              time: new Date(Date.UTC(2000, 0, 1, hour, 0)).toLocaleTimeString([], {
+              time: fmtTime(new Date(Date.UTC(2000, 0, 1, hour, 0)), {
                 hour: '2-digit',
                 minute: '2-digit',
               }),

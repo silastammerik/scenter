@@ -7,6 +7,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { AgentTaskDTO } from '@repo/types';
 import { api } from '@/lib/api';
 import { TerminalModal } from '@/components/TerminalModal';
@@ -22,16 +23,17 @@ export function SecurityFixTerminalModal({
   title: string;
   onClose: () => void;
 }) {
+  const { t } = useTranslation('ops', { keyPrefix: 'fix_terminal' });
   const [task, setTask] = useState<AgentTaskDTO | null>(null);
   const [cancelling, setCancelling] = useState(false);
   useEffect(() => {
     let mounted = true;
     const poll = async () => {
       try {
-        const t = await api.getTask(serverId, taskId);
+        const fetched = await api.getTask(serverId, taskId);
         if (!mounted) return;
-        setTask(t);
-        if (t.status === 'done' || t.status === 'failed' || t.status === 'expired') {
+        setTask(fetched);
+        if (fetched.status === 'done' || fetched.status === 'failed' || fetched.status === 'expired') {
           return;
         }
       } catch {
@@ -47,11 +49,7 @@ export function SecurityFixTerminalModal({
 
   const handleCancel = useCallback(async () => {
     if (cancelling) return;
-    if (
-      !window.confirm(
-        'Marcar esta task como expirada?\n\nIsso só destrava o sCenter — o processo no servidor (se ainda estiver rodando) continua. Use a aba Terminal pra verificar/matar manualmente.',
-      )
-    ) {
+    if (!window.confirm(t('confirm_expire'))) {
       return;
     }
     setCancelling(true);
@@ -63,7 +61,7 @@ export function SecurityFixTerminalModal({
     } finally {
       setCancelling(false);
     }
-  }, [serverId, taskId, cancelling]);
+  }, [serverId, taskId, cancelling, t]);
 
   const baseLog = task?.outputLog ?? '';
   const running = !task || task.status === 'pending' || task.status === 'claimed';
@@ -72,9 +70,9 @@ export function SecurityFixTerminalModal({
   // só re-roda no próximo heartbeat do agent (≤60s), então sem isso
   // ele vê "VULNERÁVEL" e acha que o fix falhou.
   const log = !running && ok
-    ? `${baseLog}\n\n──────────────────────────────────────\n✓ Fix aplicado com sucesso.\nO checklist é re-avaliado no próximo heartbeat do agent (≤60s). Feche este terminal e clique em "recarregar" no checklist.`
+    ? `${baseLog}\n\n──────────────────────────────────────\n${t('success_footer')}`
     : !running && !ok
-      ? `${baseLog}\n\n──────────────────────────────────────\n✗ Fix falhou. Veja o log acima pra diagnosticar.`
+      ? `${baseLog}\n\n──────────────────────────────────────\n${t('fail_footer')}`
       : baseLog;
   return (
     <TerminalModal

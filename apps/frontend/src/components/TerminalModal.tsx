@@ -13,7 +13,9 @@
  */
 
 import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { I } from '@/components/icons';
+import { fmtNumber } from '@/lib/intl';
 import { useModalGuard } from '@/lib/refreshGuard';
 
 export function TerminalModal({
@@ -39,6 +41,7 @@ export function TerminalModal({
   // Pausa o auto-refresh enquanto o terminal está aberto (apply/upgrade ao vivo
   // não pode sumir por um reload de fundo).
   useModalGuard();
+  const { t } = useTranslation('ops', { keyPrefix: 'terminal' });
   const scrollRef = useRef<HTMLPreElement | null>(null);
   // Mantém o scroll na ponta enquanto novos chunks chegam, MAS só se o
   // usuário já está perto do fim (não quebra a leitura manual).
@@ -74,7 +77,7 @@ export function TerminalModal({
         type="button"
         className="absolute inset-0"
         onClick={onClose}
-        aria-label="Fechar"
+        aria-label={t('close')}
       />
       <div className="relative w-full max-w-3xl rounded-lg border hairline surface-1 shadow-2xl flex flex-col max-h-[85vh]">
         <div className="flex items-center justify-between px-5 h-12 border-b hairline shrink-0">
@@ -86,12 +89,8 @@ export function TerminalModal({
             type="button"
             onClick={onClose}
             className="text-zinc-400 hover:text-zinc-200"
-            aria-label={running ? 'Fechar (a task continua em background)' : 'Fechar'}
-            title={
-              running
-                ? 'Fechar — a task continua em background no servidor. Reabra pelo banner no header.'
-                : 'Fechar'
-            }
+            aria-label={running ? t('close_running_aria') : t('close')}
+            title={running ? t('close_running_title') : t('close')}
           >
             <I.X size={14} />
           </button>
@@ -101,14 +100,14 @@ export function TerminalModal({
           onScroll={onScroll}
           className="flex-1 bg-black/80 p-4 text-[11.5px] font-mono text-zinc-200 leading-relaxed overflow-auto whitespace-pre-wrap break-all min-h-[280px]"
         >
-          {log || (running ? '⏳ aguardando primeira saída do agent…' : '(vazio)')}
+          {log || (running ? t('waiting_output') : t('empty'))}
           {running && <span className="inline-block w-2 h-3.5 ml-0.5 bg-zinc-300 animate-pulse align-text-bottom" />}
         </pre>
         <div className="px-5 h-10 border-t hairline flex items-center justify-between text-[11px] text-zinc-500 font-mono shrink-0 gap-3">
           <span className="truncate">
             {running
-              ? 'streaming · pode fechar — continua em background'
-              : `${log.length.toLocaleString('pt-BR')} chars`}
+              ? t('streaming')
+              : t('chars', { n: fmtNumber(log.length) })}
           </span>
           <div className="flex items-center gap-3 shrink-0">
             {running && onCancel && (
@@ -117,9 +116,9 @@ export function TerminalModal({
                 onClick={onCancel}
                 disabled={cancelling}
                 className="text-rose-300 hover:text-rose-200 disabled:opacity-50"
-                title="Marca a task como expirada no sCenter. O processo no servidor pode continuar rodando — use o Terminal pra verificar."
+                title={t('cancel_title')}
               >
-                {cancelling ? 'cancelando…' : 'cancelar task'}
+                {cancelling ? t('cancelling') : t('cancel_task')}
               </button>
             )}
             {!running && (
@@ -130,7 +129,7 @@ export function TerminalModal({
                 }}
                 className="text-zinc-400 hover:text-zinc-200"
               >
-                copiar log
+                {t('copy_log')}
               </button>
             )}
           </div>

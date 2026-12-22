@@ -11,6 +11,8 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { fmtDate } from '@/lib/intl';
 import type { BackupMatrixResponse } from '@repo/types';
 import { Btn, Card } from '@/components/ui';
 import { I } from '@/components/icons';
@@ -154,7 +156,7 @@ export function BackupsScreen() {
             >
               <div />
               {matrix.days.map((ymd) => {
-                const dayLabel = new Date(`${ymd}T00:00:00Z`).toLocaleDateString(undefined, {
+                const dayLabel = fmtDate(`${ymd}T00:00:00Z`, {
                   day: '2-digit',
                   month: '2-digit',
                   timeZone: 'UTC',

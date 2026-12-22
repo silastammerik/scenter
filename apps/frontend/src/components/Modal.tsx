@@ -11,6 +11,7 @@
  */
 
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { I } from '@/components/icons';
 import { useModalGuard } from '@/lib/refreshGuard';
 
@@ -23,6 +24,7 @@ export function Modal({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const { t } = useTranslation('common');
   // Enquanto este modal está montado, pausa o auto-refresh (SSE/polling) pra
   // não re-renderizar a tela por baixo e fechar o pop-up.
   useModalGuard();
@@ -36,7 +38,7 @@ export function Modal({
         type="button"
         className="absolute inset-0"
         onClick={onClose}
-        aria-label="Fechar"
+        aria-label={t('actions.close')}
       />
       <div className="relative w-full max-w-lg max-h-[calc(100vh-2rem)] overflow-y-auto rounded-lg border hairline surface-1 shadow-2xl">
         <div className="flex items-center justify-between px-5 h-12 border-b hairline">
@@ -45,7 +47,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             className="text-zinc-400 hover:text-zinc-200"
-            aria-label="Fechar"
+            aria-label={t('actions.close')}
           >
             <I.X size={14} />
           </button>

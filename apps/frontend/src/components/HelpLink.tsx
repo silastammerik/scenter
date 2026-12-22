@@ -4,15 +4,19 @@
  * Quando o anchor não está mapeado, cai pro índice `/help`.
  */
 
+import { useTranslation } from 'react-i18next';
+
 import { categoryOfSection } from '@/lib/helpRoutes';
 
 export function HelpLink({
   anchor,
-  label = 'Ajuda',
+  label: labelProp,
 }: {
   anchor: string;
   label?: string;
 }) {
+  const { t } = useTranslation('common');
+  const label = labelProp ?? t('common.help');
   const cat = categoryOfSection(anchor);
   const href = cat ? `/help/${cat}#${anchor}` : '/help';
   return (
@@ -23,7 +27,7 @@ export function HelpLink({
         window.history.pushState({}, '', href);
         window.dispatchEvent(new PopStateEvent('popstate'));
       }}
-      title={`${label} — abre a seção #${anchor} da documentação`}
+      title={t('help_link.title', { label, anchor })}
       className="inline-flex items-center justify-center w-5 h-5 rounded-full border hairline text-zinc-500 hover:text-zinc-100 hover:border-zinc-400 transition-colors text-[11px] font-mono"
       aria-label={label}
     >

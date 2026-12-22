@@ -20,10 +20,11 @@ import {
   getLandingOverridesForLocale,
   isKnownLandingKey,
   isLandingLocale,
-  KNOWN_LANDING_KEYS,
+  localizedLandingKeys,
   landingLocales,
   setLandingOverride,
 } from '@/lib/landingContent';
+import { t } from '@/lib/i18n';
 
 // ── Público (sem auth) ─────────────────────────────────────────────────
 
@@ -35,7 +36,7 @@ publicLandingContentRouter.get(
     try {
       const locale = req.params.locale;
       if (!locale || !isLandingLocale(locale)) {
-        throw new HttpError(400, `locale inválido (use: ${landingLocales().join(', ')})`);
+        throw new HttpError(400, t('backend-api:landing.invalid_locale_use', { locales: landingLocales().join(', ') }));
       }
       const overrides = await getLandingOverridesForLocale(locale);
       // Cache curto na CDN — landing.json muda raramente; revalida em 60s
@@ -63,7 +64,7 @@ adminLandingContentRouter.get('/', async (_req: Request, res: Response, next: Ne
     const overrides = await getAllLandingOverrides();
     res.json({
       locales: landingLocales(),
-      keys: KNOWN_LANDING_KEYS,
+      keys: localizedLandingKeys(),
       overrides,
     });
   } catch (err) {
@@ -86,15 +87,15 @@ adminLandingContentRouter.put(
   '/',
   async (req: Request, res: Response, next: NextFunction) => {
     try {
-      if (!req.user) throw new HttpError(401, 'não autenticado');
+      if (!req.user) throw new HttpError(401, t('backend-api:common.unauthenticated'));
       const parsed = upsertBody.safeParse(req.body);
-      if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+      if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
       const { locale, key, value } = parsed.data;
       if (!isLandingLocale(locale)) {
-        throw new HttpError(400, `locale inválido (use: ${landingLocales().join(', ')})`);
+        throw new HttpError(400, t('backend-api:landing.invalid_locale_use', { locales: landingLocales().join(', ') }));
       }
       if (!isKnownLandingKey(key)) {
-        throw new HttpError(400, `key desconhecida: ${key}`);
+        throw new HttpError(400, t('backend-api:landing.unknown_key_named', { key }));
       }
       const result = await setLandingOverride({
         locale,
@@ -122,10 +123,10 @@ adminLandingContentRouter.delete(
       const locale = req.params.locale;
       const key = req.params.key;
       if (!locale || !isLandingLocale(locale)) {
-        throw new HttpError(400, `locale inválido`);
+        throw new HttpError(400, t('backend-api:landing.invalid_locale'));
       }
       if (!key || !isKnownLandingKey(key)) {
-        throw new HttpError(400, `key desconhecida`);
+        throw new HttpError(400, t('backend-api:landing.unknown_key'));
       }
       await deleteLandingOverride(locale, key);
       await invalidatePattern('landing:html:*');

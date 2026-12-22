@@ -18,6 +18,7 @@ import { getEntitlements, hasFeature } from '@/lib/entitlements';
 import { getSystemSettings } from '@/lib/systemSettings';
 import { workspaceId } from '@/lib/tenant';
 import type { UserPreferences } from '@repo/types';
+import { t } from '@/lib/i18n';
 
 const router = Router();
 router.use(requireAuth);
@@ -143,7 +144,7 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
     if (!publicId) {
-      res.status(400).json({ error: 'id inválido' });
+      res.status(400).json({ error: t('backend-api:common.invalid_id') });
       return;
     }
     const wid = workspaceId(req);
@@ -152,7 +153,7 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
       include: { server: { select: { label: true, publicId: true } } },
     });
     if (!row) {
-      res.status(404).json({ error: 'atividade não encontrada' });
+      res.status(404).json({ error: t('backend-api:activities.not_found') });
       return;
     }
     const ent = await getEntitlements(wid);

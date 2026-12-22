@@ -34,11 +34,12 @@ import {
   RoadmapDescribeDisabled,
 } from '@/lib/roadmap';
 import type { RoadmapStatus } from '@repo/types';
+import { t } from '@/lib/i18n';
 
 const router = Router();
 
 const createSchema = z.object({
-  title: z.string().trim().min(3, 'título muito curto').max(120),
+  title: z.string().trim().min(3, 'backend-api:validation.title_too_short').max(120),
   description: z.string().trim().max(2000).optional(),
   sourceLocale: z.string().trim().max(16).optional(),
 });
@@ -51,7 +52,7 @@ const updateSchema = z.object({
 });
 
 const describeSchema = z.object({
-  title: z.string().trim().min(3, 'título muito curto').max(120),
+  title: z.string().trim().min(3, 'backend-api:validation.title_too_short').max(120),
   locale: z.string().trim().max(16).optional(),
 });
 
@@ -66,12 +67,12 @@ const adminInclude = {
 /** Busca um item pelo publicId da URL ou lança 404. */
 async function loadItem(ref: string) {
   const publicId = ref.trim();
-  if (!publicId) throw new ValidationError('id inválido');
+  if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
   const row = await prisma.roadmapItem.findUnique({
     where: { publicId },
     include: boardInclude,
   });
-  if (!row) throw new NotFoundError('item não encontrado');
+  if (!row) throw new NotFoundError(t('backend-api:roadmap.item_not_found'));
   return row;
 }
 
@@ -120,7 +121,7 @@ router.get('/capabilities', async (_req: Request, res: Response, next: NextFunct
 router.post('/describe', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = describeSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     // Gate do toggle (Admin → Sistema). Se off, 409 distinto do "IA off".
     const sys = await getSystemSettings();
     if (!sys.roadmapAiDescribe) throw new RoadmapDescribeDisabled();
@@ -136,7 +137,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const uid = req.user!.uid;
     const parsed = createSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const description = parsed.data.description?.trim();
     const row = await prisma.roadmapItem.create({
       data: {
@@ -162,7 +163,7 @@ router.post('/:id/vote', async (req: Request, res: Response, next: NextFunction)
     const uid = req.user!.uid;
     const item = await loadItem(req.params.id ?? '');
     if (!VOTABLE_STATUSES.includes(item.status as RoadmapStatus)) {
-      throw new ValidationError('este item não está aberto a votos');
+      throw new ValidationError(t('backend-api:roadmap.voting_closed'));
     }
     await prisma.roadmapVote.upsert({
       where: { itemId_userId: { itemId: item.id, userId: uid } },
@@ -184,7 +185,7 @@ router.delete('/:id/vote', async (req: Request, res: Response, next: NextFunctio
     // de um item não-público (ex.: `pending` de OUTRO usuário) vazaria pra
     // qualquer um que conheça o publicId.
     if (!VOTABLE_STATUSES.includes(item.status as RoadmapStatus)) {
-      throw new ValidationError('este item não está aberto a votos');
+      throw new ValidationError(t('backend-api:roadmap.voting_closed'));
     }
     await prisma.roadmapVote.deleteMany({ where: { itemId: item.id, userId: uid } });
     res.json(await itemDTOFor(item.publicId, uid));
@@ -234,7 +235,7 @@ router.patch(
     try {
       const item = await loadItem(req.params.id ?? '');
       const parsed = updateSchema.safeParse(req.body);
-      if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+      if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
       const patch = parsed.data;
 
       const data: {

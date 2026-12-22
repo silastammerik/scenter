@@ -21,6 +21,7 @@ import type {
   BillingSettingsResponse,
 } from '@repo/types';
 import { api } from '@/lib/api';
+import { activeIntlTag, fmtDateTime } from '@/lib/intl';
 import { Btn, Card, Tabs, type TabSpec } from '@/components/ui';
 import { I } from '@/components/icons';
 
@@ -59,6 +60,7 @@ const PROVIDER_LABELS: Record<BillingProvider, string> = {
 
 function BillingConfigSection() {
   const { t } = useTranslation('admin', { keyPrefix: 'billing' });
+  const { t: tOps } = useTranslation('admin-ops', { keyPrefix: 'billing_settings' });
   const [resp, setResp] = useState<BillingSettingsResponse | null>(null);
   const [provider, setProvider] = useState<BillingProvider>('abacatepay');
   const [error, setError] = useState<string | null>(null);
@@ -115,7 +117,7 @@ function BillingConfigSection() {
               {PROVIDER_LABELS[p]}
               <span
                 className={`w-1.5 h-1.5 rounded-full ${g?.active ? 'bg-emerald-400' : 'bg-zinc-600'}`}
-                title={g?.active ? 'ativo' : 'inativo'}
+                title={g?.active ? tOps('gateway_active') : tOps('gateway_inactive')}
               />
             </button>
           );
@@ -279,7 +281,7 @@ function GatewayForm({
         {isStripe && (
           <div>
             <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
-              {t('stripe_publishable_key_label', { defaultValue: 'Publishable key (pk_...)' })}
+              {t('stripe_publishable_key_label')}
             </label>
             <input
               type="text"
@@ -290,16 +292,14 @@ function GatewayForm({
               className="w-full h-9 rounded-md border hairline bg-[#070709] text-zinc-100 px-3 text-[12.5px] font-mono outline-none focus:ring-1 focus:ring-amber-500/40"
             />
             <p className="text-[11px] text-zinc-500 mt-1">
-              {t('stripe_publishable_key_hint', {
-                defaultValue: 'Chave pública do Stripe — pode ser exposta no front.',
-              })}
+              {t('stripe_publishable_key_hint')}
             </p>
           </div>
         )}
 
         <div>
           <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
-            {isStripe ? t('stripe_secret_key_label', { defaultValue: 'Secret key (sk_...)' }) : t('api_key_label')}
+            {isStripe ? t('stripe_secret_key_label') : t('api_key_label')}
           </label>
           <input
             type="password"
@@ -315,7 +315,7 @@ function GatewayForm({
         <div>
           <label className="block text-[11.5px] uppercase tracking-wider text-zinc-500 mb-1.5">
             {isStripe
-              ? t('stripe_webhook_secret_label', { defaultValue: 'Webhook signing secret (whsec_...)' })
+              ? t('stripe_webhook_secret_label')
               : t('webhook_secret_label')}
           </label>
           <div className="flex gap-2">
@@ -340,9 +340,7 @@ function GatewayForm({
           </div>
           <p className="text-[11px] text-zinc-500 mt-1">
             {isStripe
-              ? t('stripe_webhook_secret_hint', {
-                  defaultValue: 'Preenchido automaticamente ao registrar o webhook (botão abaixo).',
-                })
+              ? t('stripe_webhook_secret_hint')
               : t('webhook_secret_hint')}
           </p>
         </div>
@@ -395,7 +393,7 @@ function GatewayForm({
         {gateway.updatedAt && (
           <div className="text-[11px] text-zinc-600 font-mono">
             {t('last_update', {
-              date: new Date(gateway.updatedAt).toLocaleString(),
+              date: fmtDateTime(gateway.updatedAt),
               user: gateway.updatedBy ?? '—',
             })}
           </div>
@@ -441,7 +439,7 @@ function TrialCard({
     <Card className="p-4 sm:p-5 mt-4">
       <form onSubmit={handleSave} className="space-y-3">
         <div className="text-[13px] font-medium text-zinc-200">
-          {t('trial_section_title', { defaultValue: 'Trial Pro (pós-signup)' })}
+          {t('trial_section_title')}
         </div>
         <label className="flex items-center gap-3 text-[13px] text-zinc-200 cursor-pointer">
           <input
@@ -479,7 +477,8 @@ function TrialCard({
 
 // ── Tab 2: Eventos ──────────────────────────────────────────────────
 function BillingEventsSection() {
-  const { t, i18n } = useTranslation('admin', { keyPrefix: 'billing' });
+  const { t } = useTranslation('admin', { keyPrefix: 'billing' });
+  const { t: tOps } = useTranslation('admin-ops', { keyPrefix: 'billing_settings' });
   const [rows, setRows] = useState<BillingEventRow[] | null>(null);
   const [filter, setFilter] = useState<'' | 'webhook' | 'outgoing'>('');
   const [statusFilter, setStatusFilter] = useState<'' | 'ok' | 'error'>('');
@@ -520,7 +519,7 @@ function BillingEventsSection() {
     }
   };
 
-  const dateFmt = new Intl.DateTimeFormat(i18n.language || 'pt-BR', {
+  const dateFmt = new Intl.DateTimeFormat(activeIntlTag(), {
     day: '2-digit',
     month: '2-digit',
     year: 'numeric',
@@ -620,7 +619,7 @@ function BillingEventsSection() {
                     {r.ok ? (
                       <span className="text-emerald-300 font-mono text-[11px]">✓ ok</span>
                     ) : (
-                      <span className="text-rose-300 font-mono text-[11px]">✗ erro</span>
+                      <span className="text-rose-300 font-mono text-[11px]">✗ {tOps('status_error')}</span>
                     )}
                   </td>
                   <td className="px-3 py-1.5 font-mono text-[11px] text-zinc-400 truncate max-w-md">

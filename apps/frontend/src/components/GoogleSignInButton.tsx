@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import i18next from '@/i18n';
 import { useAuth } from '@/lib/AuthContext';
 import { api } from '@/lib/api';
 
@@ -54,7 +56,7 @@ export function useGoogleEnabled(): boolean | null {
  */
 let gisLoadPromise: Promise<void> | null = null;
 function loadGis(): Promise<void> {
-  if (typeof window === 'undefined') return Promise.reject(new Error('window indisponível'));
+  if (typeof window === 'undefined') return Promise.reject(new Error(i18next.t('auth:google.window_unavailable')));
   if (window.google?.accounts?.id) return Promise.resolve();
   if (gisLoadPromise) return gisLoadPromise;
   gisLoadPromise = new Promise((resolve, reject) => {
@@ -66,7 +68,7 @@ function loadGis(): Promise<void> {
     script.onload = () => resolve();
     script.onerror = () => {
       gisLoadPromise = null;
-      reject(new Error('falha ao carregar Google Identity Services'));
+      reject(new Error(i18next.t('auth:google.load_failed')));
     };
     if (!existing) document.head.appendChild(script);
   });

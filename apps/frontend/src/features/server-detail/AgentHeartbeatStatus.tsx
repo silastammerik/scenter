@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { api } from '@/lib/api';
 
 export function AgentHeartbeatStatus({ serverId }: { serverId: string }) {
@@ -18,6 +19,7 @@ export function AgentHeartbeatStatus({ serverId }: { serverId: string }) {
     lastSeenAt: string | null;
     version: string | null;
   } | null>(null);
+  const { t } = useTranslation('ops', { keyPrefix: 'heartbeat' });
   const [elapsed, setElapsed] = useState(0);
   const since = useRef(Date.now());
   const stopped = useRef(false);
@@ -70,15 +72,21 @@ export function AgentHeartbeatStatus({ serverId }: { serverId: string }) {
         </span>
         <div className="flex-1 min-w-0">
           <div className="text-[13px] text-emerald-200 font-medium">
-            Agent conectado — sCenter já está recebendo dados ✓
+            {t('connected')}
           </div>
           <div className="text-[11.5px] text-emerald-300/80 font-mono mt-0.5">
             {agent?.version && (
               <>
-                versão <span className="text-emerald-100">{agent.version}</span> ·{' '}
+                <Trans
+                  t={t}
+                  i18nKey="version"
+                  values={{ version: agent.version }}
+                  components={{ v: <span className="text-emerald-100" /> }}
+                />{' '}
+                ·{' '}
               </>
             )}
-            último heartbeat há {ageSec != null ? `${ageSec}s` : '—'}
+            {t('last_heartbeat', { age: ageSec != null ? `${ageSec}s` : '—' })}
           </div>
         </div>
       </div>
@@ -93,10 +101,10 @@ export function AgentHeartbeatStatus({ serverId }: { serverId: string }) {
       </span>
       <div className="flex-1 min-w-0">
         <div className="text-[13px] text-zinc-200 font-medium">
-          Aguardando 1º heartbeat do agent…
+          {t('waiting_title')}
         </div>
         <div className="text-[11.5px] text-zinc-500 font-mono mt-0.5">
-          rode o comando acima no servidor · aguardando há {elapsed}s
+          {t('waiting_hint', { seconds: elapsed })}
         </div>
       </div>
     </div>

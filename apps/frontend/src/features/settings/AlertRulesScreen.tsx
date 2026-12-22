@@ -27,12 +27,13 @@ interface CategoryGroup {
   label: string;
 }
 
+/** Keys do namespace `ops` — traduzidas no render. */
 const CATEGORY_LABELS: Record<CategoryGroup['key'], string> = {
-  resources: 'Recursos (CPU, RAM, disco)',
-  availability: 'Disponibilidade',
-  security: 'Segurança',
-  updates: 'Atualizações',
-  cpanel: 'cPanel',
+  resources: 'alert_categories.resources_long',
+  availability: 'alert_categories.availability',
+  security: 'alert_categories.security',
+  updates: 'alert_categories.updates',
+  cpanel: 'alert_categories.cpanel',
 };
 
 const CATEGORY_ORDER: CategoryGroup['key'][] = [
@@ -51,6 +52,7 @@ const SEVERITY_STYLE: Record<AlertRuleStateDTO['def']['severity'], string> = {
 
 export function AlertRulesScreen() {
   const { t } = useTranslation('settings');
+  const { t: tOps } = useTranslation('ops');
   const [rules, setRules] = useState<AlertRuleStateDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -132,7 +134,7 @@ export function AlertRulesScreen() {
       {grouped.map((g) => (
         <div key={g.key} className="space-y-2">
           <div className="text-[11px] uppercase tracking-wider text-zinc-500 font-mono">
-            {CATEGORY_LABELS[g.key]}
+            {tOps(CATEGORY_LABELS[g.key])}
           </div>
           <Card className="overflow-hidden divide-y divide-white/[.05]">
             {g.rules.map((r) => (

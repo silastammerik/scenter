@@ -1,4 +1,4 @@
-import { isSupportedLocale } from '@/lib/i18n';
+import { isSupportedLocale, t } from '@/lib/i18n';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import type { AuthResponse, UserDTO, UserPreferences, UserRole } from '@repo/types';
@@ -43,7 +43,7 @@ const router = Router();
 
 class InvalidCredentialsError extends HttpError {
   constructor() {
-    super(401, 'email ou senha inválidos');
+    super(401, t('backend-api:auth.invalid_credentials'));
   }
 }
 
@@ -115,7 +115,7 @@ function issueAuthCookies(
 router.post('/login', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = loginSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const { email, password } = parsed.data;
 
     const user = await prisma.user.findUnique({
@@ -128,7 +128,7 @@ router.post('/login', async (req: Request, res: Response, next: NextFunction) =>
     const ok = await verifyPassword(password, user.passwordHash);
     if (!ok) throw new InvalidCredentialsError();
     // Workspace desativado pelo admin (soft-delete) — bloqueia acesso.
-    if (user.workspace.deletedAt) throw new HttpError(403, 'esta conta foi desativada');
+    if (user.workspace.deletedAt) throw new HttpError(403, t('backend-api:auth.account_disabled'));
 
     const dto = toUserDTO(user);
     const { legacyToken } = issueAuthCookies(res, {
@@ -184,16 +184,16 @@ const googleLoginSchema = z.object({
 router.post('/google', async (req: Request, res: Response, next: NextFunction) => {
   try {
     if (!(await isGoogleEnabled())) {
-      throw new HttpError(503, 'login com Google não está configurado');
+      throw new HttpError(503, t('backend-api:auth.google_not_configured'));
     }
     const parsed = googleLoginSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
 
     let profile;
     try {
       profile = await verifyGoogleIdToken(parsed.data.credential);
     } catch (err) {
-      throw new HttpError(401, `token Google inválido: ${err instanceof Error ? err.message : String(err)}`);
+      throw new HttpError(401, t('backend-api:auth.google_token_invalid', { message: err instanceof Error ? err.message : String(err) }));
     }
 
     // 1) Match por googleSub.
@@ -206,7 +206,7 @@ router.post('/google', async (req: Request, res: Response, next: NextFunction) =
         if (!profile.emailVerified) {
           throw new HttpError(
             409,
-            'email já cadastrado mas o Google não verificou esta conta — faça login com senha primeiro',
+            t('backend-api:auth.google_email_unverified_existing'),
           );
         }
         user = await prisma.user.update({
@@ -225,10 +225,10 @@ router.post('/google', async (req: Request, res: Response, next: NextFunction) =
     let workspaceId: number;
     if (!user) {
       if (!profile.emailVerified) {
-        throw new HttpError(400, 'Google não verificou este email');
+        throw new HttpError(400, t('backend-api:auth.google_email_unverified'));
       }
       const freePlan = await prisma.plan.findUnique({ where: { code: 'free' } });
-      if (!freePlan) throw new HttpError(500, 'catálogo de planos não inicializado');
+      if (!freePlan) throw new HttpError(500, t('backend-api:common.plan_catalog_not_initialized'));
 
       const workspaceName = profile.name || profile.email.split('@')[0] || 'Workspace';
       const slug = await uniqueSlug(slugify(workspaceName));
@@ -273,7 +273,7 @@ router.post('/google', async (req: Request, res: Response, next: NextFunction) =
         where: { id: workspaceId },
         select: { deletedAt: true },
       });
-      if (ws?.deletedAt) throw new HttpError(403, 'esta conta foi desativada');
+      if (ws?.deletedAt) throw new HttpError(403, t('backend-api:auth.account_disabled'));
       // Atualiza avatar a cada login (Google pode ter trocado).
       if (profile.picture && profile.picture !== user.avatarUrl) {
         await prisma.user.update({
@@ -336,24 +336,24 @@ router.post('/refresh', async (req: Request, res: Response, next: NextFunction) 
   try {
     const raw: unknown = req.cookies?.[COOKIE_REFRESH];
     if (typeof raw !== 'string' || raw.length === 0) {
-      throw new HttpError(401, 'refresh cookie ausente');
+      throw new HttpError(401, t('backend-api:auth.refresh_cookie_missing'));
     }
     const decoded = verifyRefreshToken(raw);
     if (!decoded) {
       clearAuthCookies(res);
-      throw new HttpError(401, 'refresh token inválido');
+      throw new HttpError(401, t('backend-api:auth.refresh_token_invalid'));
     }
     if (await isJtiBlacklisted(decoded.jti)) {
       // Reuse detectado. Por precaução, revoga TODAS as sessões do user
       // — se alguém roubou esse token, todas as outras emissões viram pó.
       await revokeAllUserSessions(decoded.uid);
       clearAuthCookies(res);
-      throw new HttpError(401, 'refresh token já usado');
+      throw new HttpError(401, t('backend-api:auth.refresh_token_reused'));
     }
     const cutoff = await getUserCutoff(decoded.uid);
     if (cutoff !== null && decoded.iat < cutoff) {
       clearAuthCookies(res);
-      throw new HttpError(401, 'sessão revogada');
+      throw new HttpError(401, t('backend-api:auth.session_revoked'));
     }
 
     // Valida que o user ainda existe e o workspace não foi desativado.
@@ -363,11 +363,11 @@ router.post('/refresh', async (req: Request, res: Response, next: NextFunction) 
     });
     if (!user) {
       clearAuthCookies(res);
-      throw new HttpError(401, 'usuário inexistente');
+      throw new HttpError(401, t('backend-api:auth.user_missing'));
     }
     if (user.workspace.deletedAt) {
       clearAuthCookies(res);
-      throw new HttpError(401, 'conta desativada');
+      throw new HttpError(401, t('backend-api:auth.account_inactive'));
     }
 
     // Rotação: blacklista o jti antigo e emite par novo.
@@ -405,7 +405,7 @@ router.post('/refresh', async (req: Request, res: Response, next: NextFunction) 
  */
 router.post('/logout-all', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
-    if (!req.user) throw new HttpError(401, 'não autenticado');
+    if (!req.user) throw new HttpError(401, t('backend-api:common.unauthenticated'));
     await revokeAllUserSessions(req.user.uid);
     // Bonus: também blacklista o refresh do dispositivo atual pra que
     // ele não consiga rotacionar nem por engano (mesmo que iat caia
@@ -444,7 +444,7 @@ const signupSchema = z.object({
   name: z.string().trim().min(2).max(120),
   workspaceName: z.string().trim().min(2).max(120),
   email: z.string().email().max(255),
-  password: z.string().min(8, 'mínimo 8 caracteres').max(255),
+  password: z.string().min(8, 'backend-api:validation.min_8_chars').max(255),
 });
 
 function slugify(s: string): string {
@@ -464,22 +464,22 @@ async function uniqueSlug(base: string): Promise<string> {
     if (!existing) return candidate;
     candidate = `${base}-${Math.random().toString(36).slice(2, 6)}`;
   }
-  throw new HttpError(500, 'não foi possível gerar slug único');
+  throw new HttpError(500, t('backend-api:auth.slug_generation_failed'));
 }
 
 router.post('/signup', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = signupSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const { name, workspaceName, email, password } = parsed.data;
     const emailLower = email.toLowerCase();
 
     const existing = await prisma.user.findUnique({ where: { email: emailLower } });
-    if (existing) throw new ConflictError('email já cadastrado');
+    if (existing) throw new ConflictError(t('backend-api:auth.email_taken'));
 
     const proPlan = await prisma.plan.findUnique({ where: { code: 'pro' } });
     if (!proPlan) {
-      throw new HttpError(500, 'catálogo de planos não inicializado');
+      throw new HttpError(500, t('backend-api:common.plan_catalog_not_initialized'));
     }
 
     const passwordHash = await hashPassword(password);
@@ -504,7 +504,7 @@ router.post('/signup', async (req: Request, res: Response, next: NextFunction) =
       // pra o frontend mostrar mensagem clara.
       throw new HttpError(
         503,
-        `não foi possível enviar o email de verificação: ${sent.error ?? 'erro desconhecido'}`,
+        t('backend-api:auth.verification_email_failed', { reason: sent.error ?? t('backend-api:common.unknown_error') }),
       );
     }
 
@@ -521,26 +521,26 @@ router.post('/signup', async (req: Request, res: Response, next: NextFunction) =
 
 const verifySchema = z.object({
   email: z.string().email().max(255),
-  code: z.string().regex(/^\d{9}$/, 'código precisa ter 9 dígitos'),
+  code: z.string().regex(/^\d{9}$/, 'backend-api:validation.code_9_digits'),
 });
 
 router.post('/signup/verify', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = verifySchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const { email, code } = parsed.data;
     const emailLower = email.toLowerCase();
 
     // Recheck — race: alguém pode ter criado conta com esse email
     // entre /signup e /verify (improvável mas defensivo).
     const existingUser = await prisma.user.findUnique({ where: { email: emailLower } });
-    if (existingUser) throw new ConflictError('email já cadastrado');
+    if (existingUser) throw new ConflictError(t('backend-api:auth.email_taken'));
 
     // Signup entra no Free. Sem trial automático — a oferta de trial Pro
     // é opcional (admin habilita) e disparada depois via
     // POST /billing/trial/start. Upgrade pago continua via checkout.
     const freePlan = await prisma.plan.findUnique({ where: { code: 'free' } });
-    if (!freePlan) throw new HttpError(500, 'catálogo de planos não inicializado');
+    if (!freePlan) throw new HttpError(500, t('backend-api:common.plan_catalog_not_initialized'));
 
     let rec;
     try {
@@ -599,7 +599,7 @@ const resendSchema = z.object({ email: z.string().email().max(255) });
 router.post('/signup/resend', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = resendSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const emailLower = parsed.data.email.toLowerCase();
     let rec;
     try {
@@ -614,7 +614,7 @@ router.post('/signup/resend', async (req: Request, res: Response, next: NextFunc
     const resendLocale = pickEmailLocaleFromRequest(req);
     const sent = await sendVerificationEmail(rec, { sourceIp: resendIp, locale: resendLocale });
     if (!sent.ok) {
-      throw new HttpError(503, `falha ao reenviar email: ${sent.error ?? 'erro desconhecido'}`);
+      throw new HttpError(503, t('backend-api:auth.resend_email_failed', { reason: sent.error ?? t('backend-api:common.unknown_error') }));
     }
     res.json({
       ok: true,
@@ -705,7 +705,7 @@ const prefsSchema = z.object({
     .max(4)
     .optional(),
   // Qualquer idioma que exista em locales/ (a lista cresce sem mexer aqui).
-  locale: z.string().max(35).refine(isSupportedLocale, 'idioma não disponível').optional(),
+  locale: z.string().max(35).refine(isSupportedLocale, 'backend-api:validation.locale_unavailable').optional(),
   // Auto-logout por inatividade (min). Range 5–480; teto duro do refresh (7d) vale por cima.
   sessionIdleTimeoutMin: z.number().int().min(5).max(480).optional(),
   changelogLastSeenVersion: z.string().max(40).optional(),
@@ -717,7 +717,7 @@ const prefsSchema = z.object({
 router.patch('/me/preferences', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = prefsSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('preferências inválidas', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:auth.invalid_preferences'), parsed.error.flatten());
 
     const user = await prisma.user.findUnique({ where: { id: req.user!.uid } });
     if (!user) throw new InvalidCredentialsError();
@@ -744,25 +744,25 @@ const changePasswordSchema = z
     currentPassword: z.string().min(1).max(255),
     newPassword: z
       .string()
-      .min(8, 'mínimo 8 caracteres')
-      .max(255, 'máximo 255 caracteres'),
+      .min(8, 'backend-api:validation.min_8_chars')
+      .max(255, 'backend-api:validation.max_255_chars'),
   })
   .refine((d) => d.currentPassword !== d.newPassword, {
-    message: 'a nova senha precisa ser diferente da atual',
+    message: 'backend-api:validation.new_password_same',
     path: ['newPassword'],
   });
 
 router.post('/me/password', requireAuth, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = changePasswordSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('senha inválida', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:auth.invalid_password'), parsed.error.flatten());
 
     const user = await prisma.user.findUnique({ where: { id: req.user!.uid } });
     if (!user) throw new InvalidCredentialsError();
     if (!user.passwordHash) {
       // Conta Google-only ainda não tem senha — usuário precisa do fluxo
       // "definir senha" (não implementado ainda). Por ora bloqueamos.
-      throw new HttpError(400, 'esta conta usa login Google; senha local não definida');
+      throw new HttpError(400, t('backend-api:auth.google_account_no_password'));
     }
 
     // Re-check the current password — same user could have been kicked from

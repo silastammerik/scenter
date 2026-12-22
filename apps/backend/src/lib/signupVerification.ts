@@ -14,6 +14,7 @@
 
 import { randomInt, randomUUID } from 'node:crypto';
 import { prisma } from '@/lib/prisma';
+import { t as translate } from '@/lib/i18n';
 import { sendMail } from '@/lib/smtp';
 import { getSystemSettings } from '@/lib/systemSettings';
 import {
@@ -138,10 +139,10 @@ export async function startOrReplaceVerification(
 export async function resendVerification(email: string): Promise<VerificationRecord> {
   const emailLower = email.toLowerCase();
   const row = await prisma.signupVerification.findUnique({ where: { email: emailLower } });
-  if (!row) throw new Error('nenhum cadastro pendente pra esse email');
-  if (row.consumedAt) throw new Error('cadastro já foi confirmado');
+  if (!row) throw new Error(translate('backend-core:signup.no_pending'));
+  if (row.consumedAt) throw new Error(translate('backend-core:signup.already_confirmed'));
   if (row.resendCount >= MAX_RESENDS) {
-    throw new Error(`limite de reenvios atingido (${MAX_RESENDS}). Tente de novo daqui a pouco.`);
+    throw new Error(translate('backend-core:signup.resend_limit', { max: MAX_RESENDS }));
   }
   const code = await generateUniqueCode();
   const expiresAt = new Date(Date.now() + CODE_TTL_MIN * 60_000);
@@ -168,13 +169,13 @@ export async function verifyAndConsume(
 ): Promise<VerificationRecord> {
   const emailLower = email.toLowerCase();
   const row = await prisma.signupVerification.findUnique({ where: { email: emailLower } });
-  if (!row) throw new Error('código não encontrado');
-  if (row.consumedAt) throw new Error('cadastro já foi confirmado');
+  if (!row) throw new Error(translate('backend-core:signup.code_not_found'));
+  if (row.consumedAt) throw new Error(translate('backend-core:signup.already_confirmed'));
   if (row.expiresAt.getTime() < Date.now()) {
-    throw new Error('código expirado — peça um novo');
+    throw new Error(translate('backend-core:signup.code_expired'));
   }
   if (row.attempts >= MAX_ATTEMPTS) {
-    throw new Error('muitas tentativas erradas — peça um código novo');
+    throw new Error(translate('backend-core:signup.too_many_attempts'));
   }
 
   if (row.code !== code.trim()) {
@@ -185,8 +186,8 @@ export async function verifyAndConsume(
     const remaining = MAX_ATTEMPTS - row.attempts - 1;
     throw new Error(
       remaining > 0
-        ? `código inválido — ${remaining} tentativa${remaining === 1 ? '' : 's'} restante${remaining === 1 ? '' : 's'}`
-        : 'código inválido — peça um novo',
+        ? translate('backend-core:signup.code_invalid_remaining', { count: remaining })
+        : translate('backend-core:signup.code_invalid'),
     );
   }
 
@@ -274,6 +275,7 @@ export function renderVerificationEmail(opts: {
     theme: t,
     uuid: opts.uuid,
     sentAt: opts.sentAt,
+    locale,
   });
 
   const text = [

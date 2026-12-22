@@ -26,6 +26,7 @@ import {
   notifyStaffUserReply,
   type TicketMailContext,
 } from '@/lib/ticketMail';
+import { t } from '@/lib/i18n';
 
 const router = Router();
 
@@ -38,15 +39,15 @@ const categorySchema = z.enum(['technical', 'billing', 'question', 'other']);
 const prioritySchema = z.enum(['low', 'normal', 'high', 'urgent']);
 
 const createSchema = z.object({
-  subject: z.string().trim().min(3, 'assunto muito curto').max(160),
-  body: z.string().trim().min(1, 'mensagem vazia').max(10_000),
+  subject: z.string().trim().min(3, 'backend-api:validation.subject_too_short').max(160),
+  body: z.string().trim().min(1, 'backend-api:validation.empty_message').max(10_000),
   category: categorySchema.optional(),
   priority: prioritySchema.optional(),
   serverId: z.string().trim().min(1).optional().nullable(),
 });
 
 const replySchema = z.object({
-  body: z.string().trim().min(1, 'mensagem vazia').max(10_000),
+  body: z.string().trim().min(1, 'backend-api:validation.empty_message').max(10_000),
 });
 
 /** Include padrão pra montar o DTO de detalhe (thread + servidor). */
@@ -69,7 +70,7 @@ async function loadOwnedTicket(req: Request, ref: string) {
     where: { workspaceId: wid, OR: [{ number: ref }, { publicId: ref }] },
     include: detailInclude,
   });
-  if (!row) throw new NotFoundError('chamado não encontrado');
+  if (!row) throw new NotFoundError(t('backend-api:tickets.not_found'));
   return row;
 }
 
@@ -107,7 +108,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
     const uid = req.user!.uid;
     const parsed = createSchema.safeParse(req.body);
     if (!parsed.success) {
-      throw new ValidationError('payload inválido', parsed.error.flatten());
+      throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     }
     const input = parsed.data;
 
@@ -118,7 +119,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
         where: { publicId: input.serverId, workspaceId: wid },
         select: { id: true },
       });
-      if (!server) throw new ValidationError('servidor inválido');
+      if (!server) throw new ValidationError(t('backend-api:tickets.invalid_server'));
       serverId = server.id;
     }
 
@@ -161,7 +162,7 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const ticket = await loadOwnedTicket(req, publicId);
     res.json(toTicketDTO(ticket, { includeMessages: true }));
   } catch (err) {
@@ -173,14 +174,14 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
 router.post('/:id/messages', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const parsed = replySchema.safeParse(req.body);
     if (!parsed.success) {
-      throw new ValidationError('payload inválido', parsed.error.flatten());
+      throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     }
     const ticket = await loadOwnedTicket(req, publicId);
     if (ticket.status === 'closed') {
-      throw new ValidationError('chamado encerrado — não aceita novas respostas');
+      throw new ValidationError(t('backend-api:tickets.closed'));
     }
     const uid = req.user!.uid;
     const now = new Date();
@@ -218,11 +219,11 @@ router.post(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const publicId = (req.params.id ?? '').trim();
-      if (!publicId) throw new ValidationError('id inválido');
+      if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
       const file = req.file;
-      if (!file) throw new ValidationError('arquivo ausente');
+      if (!file) throw new ValidationError(t('backend-api:tickets.file_missing'));
       if (!ALLOWED_CONTENT_TYPES.has(file.mimetype)) {
-        throw new ValidationError('tipo de arquivo não suportado');
+        throw new ValidationError(t('backend-api:tickets.unsupported_file_type'));
       }
       const ticket = await loadOwnedTicket(req, publicId);
 
@@ -286,7 +287,7 @@ router.get(
       const att = await prisma.ticketAttachment.findFirst({
         where: { publicId: aid, ticketId: ticket.id },
       });
-      if (!att) throw new NotFoundError('anexo não encontrado');
+      if (!att) throw new NotFoundError(t('backend-api:tickets.attachment_not_found'));
       const inline = req.query.disposition === 'inline';
       const url = await getSignedDownloadUrl('tickets', att.storageKey, {
         filename: att.filename,

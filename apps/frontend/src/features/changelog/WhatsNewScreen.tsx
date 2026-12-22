@@ -4,6 +4,8 @@
 
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { intlTag } from '@/lib/locale';
 import { api, type ChangelogEntry } from '@/lib/api';
 import { Badge, Card } from '@/components/ui';
 import { I } from '@/components/icons';
@@ -32,7 +34,7 @@ export function WhatsNewScreen({
   const fmtDate = (d: string): string => {
     const dt = new Date(/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T12:00:00` : d);
     if (Number.isNaN(dt.getTime())) return d;
-    return dt.toLocaleDateString(i18n.language, {
+    return dt.toLocaleDateString(intlTag(i18n.language), {
       day: '2-digit',
       month: 'short',
       year: 'numeric',

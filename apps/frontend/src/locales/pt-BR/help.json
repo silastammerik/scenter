@@ -23,10 +23,6 @@
     "message_html": "Categoria <span class=\"font-mono\">/help/{{slug}}</span> não existe.",
     "valid_categories": "As categorias válidas são:"
   },
-  "translation_banner": {
-    "title": "Conteúdo em tradução",
-    "body": "Este artigo está sendo traduzido. Por enquanto o conteúdo abaixo aparece em português — você pode trocar o idioma no menu de topo a qualquer momento."
-  },
   "categories": {
     "comecar": {
       "label": "Começar",
@@ -77,6 +73,30 @@
     "probes": "Probes de conectividade",
     "atalhos": "Atalhos & URLs",
     "troubleshooting": "Troubleshooting"
+  },
+  "keywords": {
+    "novidades": "changelog versão release update mudanças histórico v0",
+    "comecando": "começar começar fluxo onboarding install setup primeiro passo",
+    "servidores": "lista hosts adicionar excluir editar label hostname",
+    "agent": "install.sh systemd token bash snapshot heartbeat agente coleta",
+    "painel-whm": "whmapi cpanel plesk token api credencial directadmin",
+    "monitoramento": "metricas gráfico cpu ram disco load chart history",
+    "alertas": "threshold rule warning critical severidade engine notificação",
+    "atividades": "feed eventos histórico root login activity timeline atividade recente",
+    "vulnerabilidades": "cve vulnerabilidade nvd kev critical alta media pacote findings ransomware patch",
+    "cve-glossario": "cve glossário definição o que é common vulnerabilities exposures mitre nvd cvss",
+    "kev-glossario": "kev cisa known exploited vulnerability catálogo exploração ativa zero-day",
+    "advisory-glossario": "advisory usn rhsa dsa ubuntu redhat debian aviso seguranca patch fix",
+    "hardening": "hardening audit fail2ban shadow sudoers chmod fix vulnerável checklist configuração",
+    "cve-feeds-admin": "admin nvd api key cisa kev backfill sync sources catálogo importar",
+    "atualizacoes": "apt dnf zypper packages cve patch update pacotes upgrade",
+    "cpanel-upgrade": "upcp tier lts stable release current major minor patch travou cpanel",
+    "terminal": "shell bash run_shell comando manual exec exec",
+    "agendado": "cron scheduled jobs recurring tasks recorrente periodico tarefa",
+    "proxy": "webshare socks5 http authentication tunel autenticação outbound",
+    "probes": "ping http latencia uptime probe time-series gráfico latência conectividade",
+    "atalhos": "shortcut keyboard hotkey url permanente link favorito permalink",
+    "troubleshooting": "problema erro debug fix diagnóstico travou pendurado offline help"
   },
   "tickets": {
     "title": "Meus chamados",

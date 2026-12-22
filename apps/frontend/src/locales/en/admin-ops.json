@@ -1,0 +1,97 @@
+{
+  "finance": {
+    "title": "Finance",
+    "subtitle": "Revenue, subscriptions and invoices across all workspaces.",
+    "loading": "loading…",
+    "revenue_chart_title": "Revenue per month (12 months)",
+    "kpi_mrr_hint": "monthly recurring",
+    "kpi_month_revenue": "Revenue this month",
+    "kpi_total_revenue": "Total revenue",
+    "kpi_total_hint": "since the beginning",
+    "kpi_active_subs": "Active subscriptions",
+    "kpi_subs_hint": "{{trialing}} trial · {{past_due}} past due · {{canceled}} canceled",
+    "by_plan": "By plan (active)",
+    "no_active_subs": "no active subscriptions",
+    "invoices": "Invoices",
+    "filter": {
+      "all": "all",
+      "paid": "paid",
+      "open": "open",
+      "void": "void"
+    },
+    "col_number": "No.",
+    "col_date": "Date",
+    "col_plan": "Plan",
+    "col_amount": "Amount",
+    "col_status": "Status",
+    "no_invoices": "no invoices",
+    "generating": "generating…",
+    "download": "Download"
+  },
+  "billing_settings": {
+    "gateway_active": "active",
+    "gateway_inactive": "inactive",
+    "status_error": "error"
+  },
+  "plans": {
+    "price_usd": "Price (USD)",
+    "price_usd_help": "Charged via Stripe. Empty = no USD option."
+  },
+  "email_logs": {
+    "title": "Email logs",
+    "subtitle": "Audit of SMTP sends · raw provider response + the UUID shown in the email footer.",
+    "auto_refresh": "auto-refresh 15s",
+    "reload": "reload",
+    "recipient": "recipient",
+    "contains_placeholder": "contains…",
+    "uuid_placeholder": "exact match",
+    "status": "status",
+    "filter_all": "all",
+    "total": "total",
+    "col_sent": "sent",
+    "col_subject": "subject",
+    "col_latency": "latency",
+    "loading": "loading…",
+    "empty": "no logs found for this filter.",
+    "close": "Close",
+    "copy": "Copy",
+    "detail": {
+      "sent": "Sent",
+      "recipient": "Recipient",
+      "subject": "Subject",
+      "latency": "Latency",
+      "source_ip": "Source IP",
+      "provider_response": "provider response"
+    }
+  },
+  "overview": {
+    "never": "never",
+    "loading": "loading statistics…",
+    "load_failed": "failed to load",
+    "title": "System overview",
+    "subtitle": "Global statistics · updated {{date}}",
+    "refresh": "Refresh",
+    "donut_servers": "servers",
+    "kpi": {
+      "users": "Users",
+      "users_sub": "{{admins}} admin(s) · +{{new_7d}} in 7d",
+      "workspaces_sub": "active tenants",
+      "servers": "Servers",
+      "servers_sub": "{{online}} online · {{offline}} offline · +{{new_7d}} in 7d",
+      "cves_open": "Open CVEs",
+      "cves_sub": "{{critical}} critical · {{kev}} CISA KEV",
+      "alerts_open": "Open alerts",
+      "alerts_sub": "{{critical}} critical",
+      "collection": "Collection (24h)",
+      "collection_sub": "last collection: {{date}}",
+      "activity": "Activity (24h)",
+      "activity_sub": "events in the feed",
+      "subscriptions": "Subscriptions",
+      "subscriptions_sub": "{{trialing}} on trial"
+    },
+    "servers_by_plan": "Servers by plan",
+    "no_data": "no data",
+    "customers_by_servers": "Customers by number of servers",
+    "no_customers": "no customers"
+  }
+}

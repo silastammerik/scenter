@@ -8,6 +8,7 @@
  * com SSH ativo, etc). Esses ficam só com "Ver comando".
  */
 import type { AgentToolName, SecurityCheckId } from '@repo/types';
+import i18n from '@/i18n';
 
 /** Famílias de distro suportadas. Derivado de `snapshot.osRelease`. */
 export type OsFamily = 'debian' | 'rhel' | 'suse' | 'alpine' | 'unknown';
@@ -34,6 +35,16 @@ const OS_LABEL: Record<OsFamily, string> = {
   alpine: 'Alpine',
   unknown: 'comandos gerais',
 };
+
+/**
+ * Traduz um texto do catálogo no idioma ativo (`ops:security_fixes.*`). O
+ * texto em pt-BR deste arquivo é a origem e serve de fallback quando a key
+ * não existe (ex.: comandos sem comentário, que são iguais em todo idioma).
+ * Chamado dentro de `getFix`, ou seja, no render — não em nível de módulo.
+ */
+function tr(key: string, fallback: string): string {
+  return i18n.t(`ops:security_fixes.${key}`, { defaultValue: fallback });
+}
 
 export interface SecurityFix {
   /** Comando "default" — usado quando não temos versão específica do OS
@@ -210,7 +221,11 @@ export function getFix(
   const fix = SECURITY_FIXES[checkId as SecurityCheckId];
   if (!fix) return null;
   const perOs = fix.commandByOs?.[osFamily];
-  let resolved = perOs ?? fix.command;
+  // Os comentários dos comandos são traduzidos; o comando em si é o mesmo.
+  // As traduções mantêm o formato "# N. SELinux …" usado pelo strip abaixo.
+  let resolved = perOs
+    ? tr(`${checkId}.command_${osFamily}`, perOs)
+    : tr(`${checkId}.command`, fix.command);
 
   // Strip SELinux block do ssh_port quando inativo. Match heurístico:
   // remove o comentário "# N. SELinux …" + as 2 linhas seguintes (o `||` fallback).
@@ -232,7 +247,8 @@ export function getFix(
 
   return {
     ...fix,
+    note: fix.note ? tr(`${checkId}.note`, fix.note) : undefined,
     resolvedCommand: resolved,
-    osLabel: perOs ? OS_LABEL[osFamily] : OS_LABEL.unknown,
+    osLabel: perOs ? OS_LABEL[osFamily] : tr('os_unknown', OS_LABEL.unknown),
   };
 }

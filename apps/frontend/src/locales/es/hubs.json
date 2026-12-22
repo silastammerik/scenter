@@ -12,8 +12,8 @@
     "subtitle": "vista consolidada del último checklist de auditoría en cada servidor",
     "teaser": {
       "title": "Tus servidores podrían estar en riesgo",
-      "body_one": "Detectamos {{count}} vulnerabilidad ({{critical}} críticas · {{high}} altas) en tus servidores. Pasá a Pro para ver cuáles son y cómo corregirlas.",
-      "body_other": "Detectamos {{count}} vulnerabilidades ({{critical}} críticas · {{high}} altas) en tus servidores. Pasá a Pro para ver cuáles son y cómo corregirlas.",
+      "body_one": "Detectamos {{count}} vulnerabilidad ({{critical}} críticas · {{high}} altas) en tus servidores. Pasa a Pro para ver cuáles son y cómo corregirlas.",
+      "body_other": "Detectamos {{count}} vulnerabilidades ({{critical}} críticas · {{high}} altas) en tus servidores. Pasa a Pro para ver cuáles son y cómo corregirlas.",
       "body_clean": "Con Pro ves el hardening de cada servidor y las vulnerabilidades (CVE) cruzadas con NVD + CISA KEV — con el paso a paso para corregirlas."
     },
     "reloading": "recargando…",

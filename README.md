@@ -1,209 +1,219 @@
+**English** · [Português](docs/pt-BR/README.md) · [Español](docs/es/README.md)
+
 # sCenter
 
-> **Retome o controle de seus servidores.**
+> **Take back control of your servers.**
 >
-> Um painel pra toda a frota: CPU, disco e load em tempo real, CVEs cruzadas
-> com NVD + CISA KEV, backups auditados e alertas que disparam antes do
-> incidente. Módulos opcionais pra cPanel, Plesk e DirectAdmin.
+> One panel for the whole fleet: CPU, disk and load in real time, CVEs
+> cross-checked against NVD + CISA KEV, audited backups and alerts that fire
+> before the incident. Optional modules for cPanel, Plesk and DirectAdmin.
 
 [![status](https://img.shields.io/badge/status-MVP-blue)](https://github.com/silastammerik/scenter)
 [![node](https://img.shields.io/badge/node-22.x-success)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-10.x-orange)](https://pnpm.io)
-[![license](https://img.shields.io/badge/license-MIT-green)](#licença)
+[![license](https://img.shields.io/badge/license-MIT-green)](#license)
 [![X](https://img.shields.io/badge/X-%40silastisilva-000000?logo=x&logoColor=white)](https://x.com/silastisilva)
 
-**Self-hosted (open source)** ou **[SaaS em scenter.cloud](https://scenter.cloud)**.
+**Self-hosted (open source)** or **[SaaS at scenter.cloud](https://scenter.cloud)**.
 
-![Dashboard do sCenter: servidores, CVEs críticas, alertas e atividade recente](docs/dashboard.png)
+![sCenter dashboard: servers, critical CVEs, alerts and recent activity](docs/dashboard.png)
 
 ---
 
-## O que é
+## What it is
 
-sCenter é um **monitor de frota Linux** pra SysAdmins e times DevOps, que
-você roda **no seu próprio servidor** (este repositório) ou usa como serviço
-hospedado em [scenter.cloud](https://scenter.cloud).
+sCenter is a **Linux fleet monitor** for SysAdmins and DevOps teams, which
+you run **on your own server** (this repository) or use as a hosted service
+at [scenter.cloud](https://scenter.cloud).
 
-Em vez de te dar mais um feed genérico de CVEs ou mais um dashboard de
-uptime, o sCenter **cruza vulnerabilidades com o seu inventário** (kernel,
-pacotes, painel) e te avisa **antes do exploit virar incidente**.
+Instead of giving you one more generic CVE feed or one more uptime
+dashboard, sCenter **cross-checks vulnerabilities against your inventory**
+(kernel, packages, panel) and warns you **before the exploit becomes an
+incident**.
 
-Quando o servidor tem cPanel/WHM, Plesk Obsidian ou DirectAdmin, o módulo
-correspondente é detectado automaticamente e adiciona inventário de contas,
-login com 1 clique, status de backups por conta e checks específicos do
-painel — mas **o produto não depende disso**: roda em qualquer distro Linux.
+When the server runs cPanel/WHM, Plesk Obsidian or DirectAdmin, the matching
+module is detected automatically and adds account inventory, 1-click login,
+per-account backup status and panel-specific checks. But **the product does
+not depend on that**: it runs on any Linux distro.
 
-## Como funciona
+## How it works
 
-Um agent em bash roda em cada servidor Linux e manda pro painel, a cada 60s,
-o que está acontecendo lá. O painel cruza esses dados com os feeds de
-vulnerabilidade (NVD + CISA KEV) e te mostra o que precisa de atenção:
+A bash agent runs on each Linux server and sends the panel, every 60s, what
+is happening there. The panel cross-checks that data against the
+vulnerability feeds (NVD + CISA KEV) and shows you what needs attention:
 
 ```mermaid
 flowchart LR
-    A["Agent bash<br/>(no servidor)"] -->|"metrics + inventário<br/>via HTTPS, a cada 60s"| B["sCenter<br/>(no seu domínio)"]
-    C["NVD + CISA KEV"] -->|"sync contínuo"| B
-    B --> D["Painel web: frota, CVEs,<br/>hardening, backups, terminal"]
+    A["Bash agent<br/>(on the server)"] -->|"metrics + inventory<br/>over HTTPS, every 60s"| B["sCenter<br/>(on your domain)"]
+    C["NVD + CISA KEV"] -->|"continuous sync"| B
+    B --> D["Web panel: fleet, CVEs,<br/>hardening, backups, terminal"]
 ```
 
-Na prática, o que o projeto faz por você:
+In practice, here is what the project does for you:
 
-- **Frota em 1 tela** — CPU, RAM, disco, rede e load em tempo real, com
-  histórico de 90 dias por servidor
-- **CVEs do seu inventário, não do feed genérico** — só aparece
-  vulnerabilidade que afeta kernel, pacote ou painel que você realmente tem
-  rodando; as do CISA KEV (em exploração ativa) ganham prioridade
-- **Alerta antes do incidente** — 13 regras com thresholds editáveis por
-  workspace e por servidor, notificação no browser e digest diário
-- **Hardening** — ~30 checks por servidor (SSH, SSL, sysctl, fail2ban) com
-  correção aplicável pela UI
-- **Backups** — visão consolidada de todos os servidores, com alerta se o
-  backup falhar por 24h
-- **Ação remota auditada** — terminal no navegador, jobs agendados pela UI,
-  login 1-clique em WHM/Plesk
-- **Painéis de hospedagem** (opcional, autodetectado) — cPanel/WHM, Plesk
-  Obsidian e DirectAdmin: inventário de contas, status de backup por conta e
-  checks específicos
+- **The fleet on 1 screen**: CPU, RAM, disk, network and load in real time,
+  with 90 days of history per server
+- **CVEs from your inventory, not from a generic feed**: you only see a
+  vulnerability that affects a kernel, package or panel you actually have
+  running; the ones in CISA KEV (under active exploitation) get priority
+- **Alerts before the incident**: 13 rules with thresholds editable per
+  workspace and per server, browser notifications and a daily digest
+- **Hardening**: ~30 checks per server (SSH, SSL, sysctl, fail2ban) with
+  fixes you can apply from the UI
+- **Backups**: a consolidated view of all servers, with an alert if a
+  backup has been failing for 24h
+- **Audited remote action**: terminal in the browser, jobs scheduled from
+  the UI, 1-click login to WHM/Plesk
+- **Hosting panels** (optional, auto-detected): cPanel/WHM, Plesk Obsidian
+  and DirectAdmin: account inventory, per-account backup status and
+  panel-specific checks
 
-## Começando — self-hosted
+## Getting started: self-hosted
 
-Tudo roda em container (Postgres, Redis, backend e frontend) e fica em
-**um domínio só**: painel, API e instalação do agent.
+Everything runs in containers (Postgres, Redis, backend and frontend) and
+lives on **a single domain**: panel, API and agent installation.
 
-**Pré-requisitos:** um servidor com Docker + Compose e um domínio com HTTPS
-(reverse proxy — Caddy, Traefik, nginx ou LB de nuvem — que mande
+**Prerequisites:** a server with Docker + Compose and a domain with HTTPS
+(a reverse proxy such as Caddy, Traefik, nginx or a cloud LB that sends
 `X-Forwarded-Proto: https`).
 
 ```bash
 git clone https://github.com/silastammerik/scenter
 cd scenter
 cp .env.example .env
-# edite: DOMAIN, POSTGRES_PASSWORD, ADMIN_EMAIL, ADMIN_PASSWORD
+# edit: DOMAIN, POSTGRES_PASSWORD, ADMIN_EMAIL, ADMIN_PASSWORD
 docker compose -f docker-compose.selfhosted.yml up -d --build
 ```
 
-Depois é só apontar o domínio pra porta exposta (padrão `80`). Pronto:
+Then just point the domain to the exposed port (default `80`). That's it:
 
-- **Admin inicial** é criado no 1º boot a partir de `ADMIN_EMAIL`/
-  `ADMIN_PASSWORD` (senha com 12+ caracteres, maiúscula, número e especial).
-  Workspace e conta são criados junto. As variáveis só valem no 1º boot
-  (tabela de users vazia) — depois disso, são ignoradas.
-- **JWT_SECRET**: deixe vazio — o backend gera um forte no 1º boot e
-  persiste no volume de dados (mesmo secret em todo restart).
-- **Atualizar**: `git pull` + `up -d --build`. O schema do banco é
-  re-aplicado sozinho no boot (declarativo, idempotente).
-- **Sem paywall**: todas as features ficam liberadas e não existe tela de
-  billing, invoices, upgrade ou trial — isso é exclusivo do SaaS.
+- **The initial admin** is created on the 1st boot from `ADMIN_EMAIL`/
+  `ADMIN_PASSWORD` (password with 12+ characters, an uppercase letter, a
+  number and a special character). The workspace and account are created
+  along with it. The variables only apply on the 1st boot (empty users
+  table). After that, they are ignored.
+- **JWT_SECRET**: leave it empty. The backend generates a strong one on the
+  1st boot and persists it in the data volume (same secret on every restart).
+- **Updating**: `git pull` + `up -d --build`. The database schema is
+  re-applied by itself on boot (declarative, idempotent).
+- **No paywall**: every feature is unlocked and there is no billing,
+  invoices, upgrade or trial screen. Those exist only in the SaaS.
 
-### Usuários adicionais
+### Additional users
 
-- O admin inicial vem do `.env` (acima).
-- Os demais usuários criam conta pelo cadastro na landing (senha). O código
-  de verificação vai **por email**, então é preciso configurar um provedor de
-  email primeiro: tela **Admin → E-mail** (SMTP próprio, mail.baby ou Amazon SES). Sem e-mail configurado, o
-  cadastro devolve 503.
-- Alternativa: **Google OAuth** (tela **Admin → Login Google**) — usuário
-  loga/cria conta direto pelo Google, sem email de verificação.
+- The initial admin comes from the `.env` (above).
+- Other users create an account through the signup on the landing page
+  (password). The verification code is sent **by email**, so you need to
+  configure an email provider first: **Admin → E-mail** screen (your own
+  SMTP, mail.baby or Amazon SES). Without email configured, signup returns
+  503.
+- Alternative: **Google OAuth** (**Admin → Login Google** screen). The user
+  signs in or creates an account directly with Google, with no verification
+  email.
 
-Variáveis do `.env` completas: veja [`.env.example`](.env.example)
-(`NVD_API_KEY` e `CVE_NOW_API_KEY` opcionais aceleram/ampliam o sync de CVEs).
+Full list of `.env` variables: see [`.env.example`](.env.example)
+(the optional `NVD_API_KEY` and `CVE_NOW_API_KEY` speed up and broaden the
+CVE sync).
 
 ## Features
 
-### Detectar
-- Recursos a cada 60s: CPU, RAM, disco, network, load (histórico 90 dias com sparklines)
-- Probes multi-protocol: HTTP, TCP, DNS, SSL expiry, ICMP — todos via outbound proxy configurável
-- Eventos em tempo real via Server-Sent Events (alertas, root logins, backups)
-- Inventário completo: OS, kernel, MySQL/MariaDB, MTA, systemd, módulos PHP, IPs, network
+### Detect
+- Resources every 60s: CPU, RAM, disk, network, load (90 days of history with sparklines)
+- Multi-protocol probes: HTTP, TCP, DNS, SSL expiry, ICMP, all through a configurable outbound proxy
+- Real-time events via Server-Sent Events (alerts, root logins, backups)
+- Full inventory: OS, kernel, MySQL/MariaDB, MTA, systemd, PHP modules, IPs, network
 
-### Proteger
-- **Monitor de CVEs** com sync contínuo NVD + CISA KEV, cruzado com inventário
-- ~30 checks de hardening por servidor (SSH, SSL, sysctl, fail2ban) com fixes aplicáveis pela UI
-- Backups consolidados em uma única view, com alertas de falha em 24h
+### Protect
+- **CVE monitor** with continuous NVD + CISA KEV sync, cross-checked against the inventory
+- ~30 hardening checks per server (SSH, SSL, sysctl, fail2ban) with fixes you can apply from the UI
+- Backups consolidated in a single view, with failure alerts within 24h
 
-### Responder
-- 13 regras de alerta com thresholds editáveis por workspace **E** por servidor
-- Notificações nativas no browser (dispara E resolve) + digest diário pra críticos antigos
-- Shell scheduling via cron na UI com dry-run e audit
-- Terminal in-browser + login WHM/Plesk em 1 clique — tudo auditado
+### Respond
+- 13 alert rules with thresholds editable per workspace **AND** per server
+- Native browser notifications (on fire AND on resolve) + a daily digest for old critical alerts
+- Shell scheduling via cron in the UI with dry-run and audit
+- In-browser terminal + 1-click WHM/Plesk login, all audited
 
-### Outros
-- Multi-tenant (workspaces isolados por signup, RBAC owner/admin/user)
-- 3 idiomas nativos (pt-BR / en / es) com detecção automática
-- API v1 com OpenAPI spec + API keys
-- **Editor de textos da landing no admin** — overrides por idioma sobre os
-  defaults dos JSONs, refletidos na hora (inclusive no HTML server-rendered)
-- **SaaS apenas**: billing AbacatePay (PIX e cartão), trial Pro, plano
-  gratuito permanente
+### Other
+- Multi-tenant (workspaces isolated per signup, RBAC owner/admin/user)
+- 3 native languages (pt-BR / en / es) with automatic detection; community
+  languages are welcome (see [Translations](#translations))
+- API v1 with OpenAPI spec + API keys
+- **Landing page text editor in the admin**: per-language overrides on top
+  of the JSON defaults, reflected instantly (including in the
+  server-rendered HTML)
+- **SaaS only**: AbacatePay billing (PIX and card), Pro trial, permanent
+  free plan
 
 ### Performance & SEO (landing)
-- **SSR leve do hero** — o backend renderiza o hero (LCP) como HTML real a
-  partir de `override(banco) ?? default(json)`, pintado antes do JS; React
-  hidrata sem flash (boot inline via `window.__LANDING_BOOT__`). Cache em
-  Redis, invalidado no save do admin.
-- **Code-split** (landing/app via `React.lazy`) + **i18n lazy** (só
-  common/auth/landing eager; namespaces do app sob demanda) — bundle inicial
-  da landing ~64% menor.
-- **Fontes self-hosted** (Geist woff2 variable), non-blocking, consistentes
-  cross-OS; tema/accent aplicados sincronamente no boot (sem flashes).
-- SEO: `<noscript>` com hierarquia textual, JSON-LD (Organization/WebSite/
+- **Lightweight SSR of the hero**: the backend renders the hero (LCP) as
+  real HTML from `override(database) ?? default(json)`, painted before the
+  JS; React hydrates with no flash (inline boot via
+  `window.__LANDING_BOOT__`). Cached in Redis, invalidated when the admin
+  saves.
+- **Code-split** (landing/app via `React.lazy`) + **lazy i18n** (only
+  common/auth/landing are eager; app namespaces on demand): the initial
+  landing bundle is ~64% smaller.
+- **Self-hosted fonts** (Geist woff2 variable), non-blocking, consistent
+  cross-OS; theme/accent applied synchronously on boot (no flashes).
+- SEO: `<noscript>` with a text hierarchy, JSON-LD (Organization/WebSite/
   SoftwareApplication), canonical + hreflang, og:image PNG, robots, sitemap.
-- **PageSpeed:** Desempenho 100 (desktop) / 99 (mobile), SEO 100/100.
+- **PageSpeed:** Performance 100 (desktop) / 99 (mobile), SEO 100/100.
 
 ## Tech stack
 
-**Monorepo** — pnpm + Turborepo
+**Monorepo**: pnpm + Turborepo
 
-| Camada | Stack |
+| Layer | Stack |
 |---|---|
 | Backend | Node 22 · Express · Prisma · Postgres · Redis · BullMQ · tsup |
 | Frontend | React 19 · Vite · TailwindCSS 4 · TypeScript strict · i18next |
-| Tipos | `@repo/types` (workspace package compartilhado) |
-| Agent | Bash puro (sem dependências exóticas), funciona em qualquer distro Linux |
-| Deploy | Docker Compose (self-hosted: tudo em container; variante SaaS: Postgres/Redis no host) |
-| Auth | Cookies HttpOnly (access 15min + refresh 7d com rotação de jti) · blacklist/cutoff no Redis · "sair de todos os dispositivos" · auto-logout por inatividade · Google OAuth opcional |
-| Email | SMTP (qualquer servidor), mail.baby ou Amazon SES, com templates i18n — usado no cadastro de usuários e alertas |
+| Types | `@repo/types` (shared workspace package) |
+| Agent | Pure Bash (no exotic dependencies), works on any Linux distro |
+| Deploy | Docker Compose (self-hosted: everything in containers; SaaS variant: Postgres/Redis on the host) |
+| Auth | HttpOnly cookies (access 15min + refresh 7d with jti rotation) · blacklist/cutoff in Redis · "sign out of all devices" · auto-logout on inactivity · optional Google OAuth |
+| Email | SMTP (any server), mail.baby or Amazon SES, with i18n templates. Used for user signup and alerts |
 
-## Estrutura do repo
+## Repo structure
 
 ```
 scenter/
 ├── apps/
 │   ├── backend/         # Express + Prisma + BullMQ
-│   │   ├── prisma/      # schema declarativo (db push, sem migration files)
+│   │   ├── prisma/      # declarative schema (db push, no migration files)
 │   │   ├── src/
-│   │   │   ├── assets/  # agent.sh + install.sh (servidos pela API)
+│   │   │   ├── assets/  # agent.sh + install.sh (served by the API)
 │   │   │   ├── jobs/    # CVE sync, expire trials, purge activities, scheduled shell
 │   │   │   ├── lib/     # core: alerts, CVEs, backups, probes, billing, email, landingHtml (SSR)
-│   │   │   ├── routes/  # REST endpoints + /v1 público + /_render/landing (SSR)
+│   │   │   ├── routes/  # REST endpoints + public /v1 + /_render/landing (SSR)
 │   │   │   └── scripts/ # CVE backfill, seed plans
 │   │   ├── Dockerfile
 │   │   └── .env.example
 │   └── frontend/        # React + Vite + Tailwind
-│       ├── public/      # favicon, robots, sitemap, logos painel
+│       ├── public/      # favicon, robots, sitemap, panel logos
 │       ├── src/
-│       │   ├── components/  # ui shared
-│       │   ├── features/    # screens decompostos do Dashboard
-│       │   ├── locales/     # pt-BR / en / es (11 namespaces; app.ts = bundle lazy)
+│       │   ├── components/  # shared ui
+│       │   ├── features/    # screens split out of the Dashboard
+│       │   ├── locales/     # pt-BR / en / es: one folder of JSON files per language
 │       │   ├── pages/       # Landing, Dashboard, Login, Signup, InstallApprove
 │       │   └── lib/         # AuthContext, api client, i18n setup
 │       ├── Dockerfile
 │       ├── nginx.conf             # SaaS
-│       └── nginx.selfhosted.conf  # self-hosted (proxy /api e /agent pro backend)
+│       └── nginx.selfhosted.conf  # self-hosted (proxies /api and /agent to the backend)
 ├── packages/
-│   └── types/           # tipos compartilhados front/back
+│   └── types/           # types shared between front and back
 ├── .env.example                     # self-hosted (docker-compose.selfhosted.yml)
-├── docker-compose.yml               # variante SaaS/VM
+├── docker-compose.yml               # SaaS/VM variant
 ├── docker-compose.selfhosted.yml    # self-hosted (open source)
-├── DOCKER.md            # operação em containers
+├── DOCKER.md            # running in containers
 ├── LICENSE              # MIT
 ├── turbo.json
 └── package.json
 ```
 
-## Setup local (dev)
+## Local setup (dev)
 
-**Pré-requisitos:** Node 22.x, pnpm 10.x, Postgres 16+ e Redis 7+ rodando.
+**Prerequisites:** Node 22.x, pnpm 10.x, Postgres 16+ and Redis 7+ running.
 
 ```bash
 git clone https://github.com/silastammerik/scenter
@@ -212,91 +222,99 @@ pnpm install
 
 cp apps/backend/.env.example apps/backend/.env
 cp apps/frontend/.env.example apps/frontend/.env
-# (editar DATABASE_URL, REDIS_URL etc. no .env do backend)
+# (edit DATABASE_URL, REDIS_URL etc. in the backend .env)
 
-# sync do schema no Postgres (declarativo, sem migrations)
+# sync the schema to Postgres (declarative, no migrations)
 pnpm --filter @scenter/backend prisma db push
 pnpm --filter @scenter/backend prisma generate
 
-# subir tudo em paralelo
+# start everything in parallel
 pnpm dev
 ```
 
-Backend em `:3010` (default do `.env.example`; ajuste com `PORT`), frontend
-em `:5174` (Vite faz o proxy de `/api` e `/agent` pro backend). O catálogo de planos é seedado sozinho no boot do backend.
+Backend on `:3010` (the `.env.example` default; change it with `PORT`),
+frontend on `:5174` (Vite proxies `/api` and `/agent` to the backend). The
+plan catalog is seeded by itself when the backend boots.
 
-> Pra rodar o **build self-hosted** localmente (sem paywall): suba o backend
-> com `SELF_HOSTED=true` e o frontend com `VITE_SELF_HOSTED=true`
-> (o compose self-hosted já faz isso nos containers).
+> To run the **self-hosted build** locally (no paywall): start the backend
+> with `SELF_HOSTED=true` and the frontend with `VITE_SELF_HOSTED=true`
+> (the self-hosted compose already does this in the containers).
 
 ## Docker
 
-- **Self-hosted**: [docker-compose.selfhosted.yml](docker-compose.selfhosted.yml)
-  — seção [Começando](#começando--self-hosted).
-- **Variante SaaS/VM**: `docker-compose.yml` (Postgres/Redis no host, atrás
-  de Cloudflare Tunnel) — ver [DOCKER.md](DOCKER.md).
+- **Self-hosted**: [docker-compose.selfhosted.yml](docker-compose.selfhosted.yml),
+  see the [Getting started](#getting-started-self-hosted) section.
+- **SaaS/VM variant**: `docker-compose.yml` (Postgres/Redis on the host,
+  behind Cloudflare Tunnel), see [DOCKER.md](DOCKER.md).
 
-## Instalação do agent
+## Installing the agent
 
-No servidor Linux que você quer monitorar:
+On the Linux server you want to monitor:
 
 ```bash
-# self-hosted — seu domínio
-curl -fsSL https://SEU-DOMINIO.com/agent/install.sh | sudo bash
+# self-hosted: your domain
+curl -fsSL https://YOUR-DOMAIN.com/agent/install.sh | sudo bash
 
 # SaaS scenter.cloud
 curl -fsSL https://api.scenter.cloud/agent/install.sh | sudo bash
 ```
 
-Sem token. O agent abre um *device-code* de 8 caracteres, mostra a URL de
-aprovação, e fica em polling até você confirmar no dashboard
-(`/install/XXXX-XXXX`). Padrão **gh CLI**.
+No token. The agent opens an 8-character *device code*, shows the approval
+URL, and keeps polling until you confirm in the dashboard
+(`/install/XXXX-XXXX`). The **gh CLI** pattern.
 
-## Scripts úteis
+## Useful scripts
 
 ```bash
-pnpm dev                                        # tudo em paralelo
+pnpm dev                                        # everything in parallel
 pnpm build                                      # turbo build
-pnpm type-check                                 # tsc --noEmit em todos os workspaces
-pnpm --filter @scenter/backend prisma studio    # GUI do banco
-pnpm --filter @scenter/frontend exec tsc --noEmit  # type-check só do front
+pnpm type-check                                 # tsc --noEmit in all workspaces
+pnpm --filter @scenter/backend prisma studio    # database GUI
+pnpm --filter @scenter/frontend exec tsc --noEmit  # type-check the frontend only
 ```
 
 ## Roadmap
 
-- [x] MVP core (recursos, CVEs, hardening, alertas, backups, probes)
-- [x] i18n nas 3 línguas (pt-BR / en / es)
+- [x] MVP core (resources, CVEs, hardening, alerts, backups, probes)
+- [x] i18n in 3 languages (pt-BR / en / es)
 - [x] Device-code install flow
-- [x] Self-hosted em containers (1 domínio, sem paywall)
-- [x] Billing SaaS (AbacatePay) + entitlements
-- [ ] Imagens de container publicadas (GHCR) + CI
-- [ ] Assinatura de agent (ed25519)
-- [ ] API v1 pública estável + SDK
+- [x] Self-hosted in containers (1 domain, no paywall)
+- [x] SaaS billing (AbacatePay) + entitlements
+- [ ] Published container images (GHCR) + CI
+- [ ] Agent signing (ed25519)
+- [ ] Stable public API v1 + SDK
 - [ ] Mobile push notifications
-- [ ] Manifests pra k8s
+- [ ] Manifests for k8s
 
-## Convenções
+## Conventions
 
-- **Strings user-facing nunca em hardcode** — usar `t('namespace:key')` via i18next
-- **Backend valida tudo no Zod** antes de tocar o Prisma
-- **Frontend tipa via `@repo/types`** — nada de tipo duplicado entre front e back
-- **Commits em pt-BR** seguindo conventional commits (`feat:`, `fix:`, `chore:`, etc.)
-- **Sem migration files do Prisma** — schema declarativo via `db push`, fonte de verdade é o `schema.prisma`
+- **User-facing strings are never hardcoded**: use `t('namespace:key')` via i18next
+- **The backend validates everything with Zod** before touching Prisma
+- **The frontend is typed via `@repo/types`**: no types duplicated between front and back
+- **Commits in pt-BR** following conventional commits (`feat:`, `fix:`, `chore:`, etc.)
+- **No Prisma migration files**: declarative schema via `db push`, the source of truth is `schema.prisma`
 
-## Licença
+## Translations
 
-[MIT](LICENSE) — open source de verdade:
+sCenter is available in Portuguese, English and Spanish. Adding a language
+only takes creating a folder of JSON files, with no code changes. The steps
+are in the [translation guide](docs/TRANSLATING.md). Community languages are
+welcome, even incomplete ones.
 
-- **Você pode**: usar, modificar, redistribuir e rodar em produção, inclusive
-  comercialmente, sem pedir permissão.
-- **Única condição**: manter o aviso de copyright e o texto da licença nas
-  cópias.
-- **Sem garantia**: o software é fornecido "como está".
+## License
 
-Contribuições são bem-vindas: abra uma issue ou um pull request. Quem prefere
-não operar a própria instalação pode usar o SaaS em
-[scenter.cloud](https://scenter.cloud).
+[MIT](LICENSE), truly open source:
+
+- **You can**: use, modify, redistribute and run it in production, including
+  commercially, without asking for permission.
+- **The only condition**: keep the copyright notice and the license text in
+  the copies.
+- **No warranty**: the software is provided "as is".
+
+Contributions are welcome: open an issue or a pull request (see
+[CONTRIBUTING](CONTRIBUTING.md)). If you would rather not run your own
+installation, you can use the SaaS at [scenter.cloud](https://scenter.cloud).
 
 ---
 
-**Contato:** [silas@tammerik.com](mailto:silas@tammerik.com) · [@silastisilva no X](https://x.com/silastisilva) · [issues no GitHub](https://github.com/silastammerik/scenter/issues) · [scenter.cloud](https://scenter.cloud)
+**Contact:** [silas@tammerik.com](mailto:silas@tammerik.com) · [@silastisilva on X](https://x.com/silastisilva) · [issues on GitHub](https://github.com/silastammerik/scenter/issues) · [scenter.cloud](https://scenter.cloud)

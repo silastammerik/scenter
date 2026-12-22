@@ -5,28 +5,28 @@
   },
   "feature_locked": {
     "title": "Función de un plan superior",
-    "body": "Esta función no está incluida en tu plan actual. Hacé upgrade para desbloquearla.",
+    "body": "Esta función no está incluida en tu plan actual. Haz upgrade para desbloquearla.",
     "upgrade": "Hacer upgrade",
     "by_feature": {
       "security.read": {
         "title": "Tu seguridad merece atención",
-        "body": "Hay fallas de hardening y vulnerabilidades (CVEs) en este entorno que no estás siguiendo. Hacé upgrade y mantené tus servidores protegidos."
+        "body": "Hay fallas de hardening y vulnerabilidades (CVEs) en este entorno que no estás siguiendo. Haz upgrade y mantén tus servidores protegidos."
       },
       "backups.read": {
         "title": "No descubras un backup roto demasiado tarde",
-        "body": "Sin la vista consolidada, una falla de backup puede pasar desapercibida hasta que necesites restaurar. Hacé upgrade y seguí todos los servidores en un solo lugar."
+        "body": "Sin la vista consolidada, una falla de backup puede pasar desapercibida hasta que necesites restaurar. Haz upgrade y sigue todos los servidores en un solo lugar."
       },
       "monitoring.probes": {
         "title": "Enterate al instante cuando algo se cae",
-        "body": "Monitoreá disponibilidad y latencia (HTTP/TCP/DNS/expiración de SSL) y recibí alertas antes que tus clientes. Hacé upgrade para activar los probes."
+        "body": "Monitorea disponibilidad y latencia (HTTP/TCP/DNS/expiración de SSL) y recibe alertas antes que tus clientes. Haz upgrade para activar los probes."
       },
       "autoupdate": {
         "title": "Mantenete protegido en automático",
-        "body": "Dejá que sCenter aplique las correcciones de seguridad automáticamente, en la ventana que elijas — sin tener que acordarte. Hacé upgrade para activar el auto-update."
+        "body": "Deja que sCenter aplique las correcciones de seguridad automáticamente, en la ventana que elijas — sin tener que acordarte. Haz upgrade para activar el auto-update."
       },
       "agent.shell": {
         "title": "Comandos directo en el servidor",
-        "body": "Ejecutá comandos shell desde la web — ad-hoc o agendados — sin abrir SSH a mano. Hacé upgrade para desbloquear la terminal."
+        "body": "Ejecuta comandos shell desde la web — ad-hoc o agendados — sin abrir SSH a mano. Haz upgrade para desbloquear la terminal."
       }
     }
   },
@@ -57,7 +57,10 @@
     "empty": "—",
     "search": "Buscar",
     "filter": "Filtrar",
-    "all": "Todos"
+    "all": "Todos",
+    "loading_lower": "cargando…",
+    "no_data": "sin datos",
+    "help": "Ayuda"
   },
   "language": {
     "label": "Idioma",
@@ -65,22 +68,22 @@
   },
   "install": {
     "loading": "cargando…",
-    "form_invalid": "Completá el nombre y hostname del servidor",
+    "form_invalid": "Completa el nombre y hostname del servidor",
     "approve_failed": "Error al aprobar: {{error}}",
     "approved_toast": "{{label}} agregado ✓",
-    "signin_required_title": "Confirmá la instalación del agent",
-    "signin_required_body": "Un servidor está esperando tu aprobación (code {{code}}). Creá una cuenta o entrá para finalizar.",
+    "signin_required_title": "Confirma la instalación del agent",
+    "signin_required_body": "Un servidor está esperando tu aprobación (code {{code}}). Crea una cuenta o entra para finalizar.",
     "cta_signup": "Crear cuenta",
     "cta_login": "Ya tengo cuenta · Entrar",
-    "return_hint": "Vas a volver acá después de entrar.",
+    "return_hint": "Vas a volver aquí después de entrar.",
     "not_found_title": "Code no encontrado",
-    "not_found_body": "Ese code no existe o ya fue consumido. Corré el curl de nuevo en tu servidor para generar uno nuevo.",
+    "not_found_body": "Ese code no existe o ya fue consumido. Corre el curl de nuevo en tu servidor para generar uno nuevo.",
     "expired_title": "Code expiró",
-    "expired_body": "El code pasó de 10 min sin aprobación. Corré el curl de nuevo en tu servidor.",
+    "expired_body": "El code pasó de 10 min sin aprobación. Corre el curl de nuevo en tu servidor.",
     "already_approved_title": "Ya aprobado",
-    "already_approved_body": "Este code ya fue usado para agregar un servidor. Andá al dashboard para verlo.",
+    "already_approved_body": "Este code ya fue usado para agregar un servidor. Ve al dashboard para verlo.",
     "confirm_title": "Agregar este servidor",
-    "confirm_body": "Confirmá los datos abajo. Podés editar el nombre y hostname antes de confirmar.",
+    "confirm_body": "Confirma los datos abajo. Puedes editar el nombre y hostname antes de confirmar.",
     "field_label": "Nombre (label)",
     "field_hostname": "Hostname",
     "field_group": "Grupo (opcional)",
@@ -88,8 +91,9 @@
     "cta_confirm": "Confirmar y agregar",
     "submitting": "Agregando…",
     "success_title": "Servidor agregado",
-    "success_body": "El agent terminó la instalación y ya está enviando datos. Abrí el servidor para verlo.",
-    "success_cta": "Abrir servidor"
+    "success_body": "El agent terminó la instalación y ya está enviando datos. Abre el servidor para verlo.",
+    "success_cta": "Abrir servidor",
+    "field_source_ip": "ip origen:"
   },
   "changelog": {
     "title": "Changelog",
@@ -98,5 +102,38 @@
     "empty": "Aún no hay versiones.",
     "latest": "actual",
     "view_on_github": "Ver en GitHub ↗"
+  },
+  "help_link": {
+    "title": "{{label}} — abre la sección #{{anchor}} de la documentación"
+  },
+  "theme": {
+    "toggle": "Cambiar tema"
+  },
+  "time": {
+    "never": "nunca",
+    "now": "ahora"
+  },
+  "service_state": {
+    "ok": "en ejecución",
+    "down": "detenido",
+    "na": "no instalado"
+  },
+  "security_status": {
+    "pass": "ok",
+    "fail": "vulnerable",
+    "warn": "aviso",
+    "unknown": "n/d"
+  },
+  "accent": {
+    "orange": "Naranja",
+    "emerald": "Esmeralda",
+    "cyan": "Cian",
+    "lime": "Lima",
+    "violet": "Violeta"
+  },
+  "api_errors": {
+    "download_failed": "la descarga falló (HTTP {{status}})",
+    "upload_failed": "la subida falló (HTTP {{status}})",
+    "unauthorized": "no autorizado"
   }
 }

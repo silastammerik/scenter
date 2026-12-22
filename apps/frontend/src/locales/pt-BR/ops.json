@@ -1,0 +1,213 @@
+{
+  "common": {
+    "loading": "carregando…",
+    "back": "voltar",
+    "cancel": "Cancelar",
+    "ago": "há {{age}}",
+    "never": "nunca"
+  },
+  "severity": {
+    "crit": "crítico",
+    "warn": "aviso",
+    "ok": "ok",
+    "info": "info"
+  },
+  "activity_detail": {
+    "open_server": "abrir servidor",
+    "not_found_title": "atividade não encontrada",
+    "not_found_hint": "ela pode ter sido removida pelo job de purge ou o id é inválido.",
+    "on_server": "no servidor",
+    "server_deleted": "Servidor relacionado foi excluído. Sem contexto pra mostrar.",
+    "no_process_snapshot": "sem snapshot de processos disponível",
+    "col_command": "COMANDO",
+    "load_high": {
+      "title": "Top processos por CPU agora",
+      "cores_one": "{{count}} cores",
+      "cores_other": "{{count}} cores"
+    },
+    "ram_high": {
+      "title": "Top processos por memória",
+      "current_usage": "uso atual:"
+    },
+    "disk": {
+      "title": "Filesystems do servidor",
+      "mounted_one": "{{count}} montados",
+      "mounted_other": "{{count}} montados",
+      "col_mount": "Mount",
+      "col_fs": "FS",
+      "col_used": "Usado",
+      "col_total": "Total",
+      "col_usage": "Uso"
+    },
+    "reboot": {
+      "title": "Reboot pendente",
+      "body": "Uma atualização foi aplicada e está aguardando reinício pra ser ativada (geralmente kernel, glibc ou OpenSSL). Enquanto o servidor não for reiniciado, ele continua usando a versão antiga em memória — inclusive patches de segurança.",
+      "packages": "Pacotes que pediram reboot ({{count}})",
+      "apply_hint": "Pra aplicar em janela de manutenção, no servidor:",
+      "current_uptime": "Uptime atual:"
+    },
+    "agent_offline": {
+      "title": "Status do agent",
+      "body": "O agent parou de enviar heartbeat. Último contato: <mono>{{lastSeen}}</mono> ({{version}}).",
+      "unknown_version": "versão desconhecida",
+      "ssh_hint": "Acesse o servidor por SSH e veja se o timer do systemd está ativo:"
+    },
+    "generic": {
+      "no_context": "Sem contexto adicional registrado.",
+      "meta": "rule: {{rule}} · severidade {{severity}}",
+      "no_id": "(sem id)"
+    },
+    "root_login": {
+      "title": "Detalhes do login",
+      "when": "Quando",
+      "channel": "Canal",
+      "source": "Origem",
+      "status": "Status",
+      "local": "(local)",
+      "if_not_you": "Se não foi você, no servidor:",
+      "cmd_kill_sessions": "# encerra sessões ativas do root",
+      "cmd_review_log": "# revisa o auth.log"
+    },
+    "snapshot_first": "Esta foi a primeira coleta enviada por este servidor depois do agent ser instalado.",
+    "agent_online": "O agent voltou a reportar depois de um período offline.",
+    "no_action": "Sem ação necessária — informativo.",
+    "raw_payload": "payload bruto",
+    "cpanel": {
+      "title": "Nova versão do cPanel",
+      "body": "Uma nova versão patch foi publicada pelo cPanel dentro do mesmo major do que está instalado. Esse tipo de upgrade é seguro (fixes/seg) — diferente de mudar de major, que envolve troca de tier (LTS/CURRENT/STABLE).",
+      "apply_title": "Aplicar pelo sCenter",
+      "apply_body": "O agent vai rodar <mono>/scripts/upcp --force</mono> diretamente no servidor. Você acompanha a saída ao vivo no terminal. Processo leva tipicamente 15–60 min — pode fechar a janela depois de iniciar.",
+      "apply_button": "Aplicar upgrade pelo sCenter",
+      "agent_offline": "agent offline — não dá pra disparar agora",
+      "or_manual": "ou aplicar manualmente via shell",
+      "or_whm": "ou pelo WHM",
+      "auto_close": "O alerta fecha sozinho assim que o agent reportar a nova versão."
+    }
+  },
+  "cpanel_upgrade": {
+    "confirm_title": "Confirmar upgrade do cPanel",
+    "confirm_body": "O agent vai executar <mono>/scripts/upcp --force</mono> em <srv>{{server}}</srv>.",
+    "confirm_body_versions": "O agent vai executar <mono>/scripts/upcp --force</mono> em <srv>{{server}}</srv> pra atualizar de <srv>{{from}}</srv> → <latest>{{to}}</latest>.",
+    "li_duration": "Processo leva 15–60 min e reinicia serviços do cPanel durante o upgrade.",
+    "li_unavailable": "Webmail, WHM e Email podem ficar indisponíveis por alguns segundos a minutos.",
+    "li_window": "É recomendado rodar em janela de manutenção.",
+    "li_background": "<ok>Roda em background</ok> — o upcp continua no servidor mesmo se você fechar o terminal ou perder conexão. Use o botão \"Acompanhar upgrade\" no header pra reabrir o log a qualquer momento.",
+    "enqueueing": "Enfileirando…",
+    "confirm_yes": "Sim, aplicar agora"
+  },
+  "heartbeat": {
+    "connected": "Agent conectado — sCenter já está recebendo dados ✓",
+    "version": "versão <v>{{version}}</v>",
+    "last_heartbeat": "último heartbeat há {{age}}",
+    "waiting_title": "Aguardando 1º heartbeat do agent…",
+    "waiting_hint": "rode o comando acima no servidor · aguardando há {{seconds}}s"
+  },
+  "terminal": {
+    "close": "Fechar",
+    "close_running_aria": "Fechar (a task continua em background)",
+    "close_running_title": "Fechar — a task continua em background no servidor. Reabra pelo banner no header.",
+    "waiting_output": "⏳ aguardando primeira saída do agent…",
+    "empty": "(vazio)",
+    "streaming": "streaming · pode fechar — continua em background",
+    "chars": "{{n}} chars",
+    "cancel_title": "Marca a task como expirada no sCenter. O processo no servidor pode continuar rodando — use o Terminal pra verificar.",
+    "cancelling": "cancelando…",
+    "cancel_task": "cancelar task",
+    "copy_log": "copiar log"
+  },
+  "fix_terminal": {
+    "confirm_expire": "Marcar esta task como expirada?\n\nIsso só destrava o sCenter — o processo no servidor (se ainda estiver rodando) continua. Use a aba Terminal pra verificar/matar manualmente.",
+    "success_footer": "✓ Fix aplicado com sucesso.\nO checklist é re-avaliado no próximo heartbeat do agent (≤60s). Feche este terminal e clique em \"recarregar\" no checklist.",
+    "fail_footer": "✗ Fix falhou. Veja o log acima pra diagnosticar."
+  },
+  "security_overview": {
+    "title": "Segurança · visão consolidada",
+    "live": "● ao vivo",
+    "no_servers": "sem servidores cadastrados.",
+    "all_ok": "nenhuma falha ou aviso de segurança nos servidores monitorados. ✓",
+    "crit_count": "{{count}} crít.",
+    "warn_count_one": "{{count}} aviso",
+    "warn_count_other": "{{count}} avisos",
+    "more_one": "+ {{count}} servidor com problemas de segurança",
+    "more_other": "+ {{count}} servidores com problemas de segurança"
+  },
+  "cve_settings": {
+    "intro": "Sincronização de vulnerabilidades do <nvd>NVD</nvd> e <kev>CISA KEV</kev>. Base dos alertas de segurança que cruzam pacotes dos seus servidores.",
+    "stat_total": "Total CVEs",
+    "stat_critical": "Críticas",
+    "stat_high": "Altas",
+    "stat_kev": "CISA KEV (em exploração)",
+    "advisories_heading": "advisories de distro · fixes confirmados por release",
+    "config_title": "Configuração",
+    "key_configured": "✓ configurada",
+    "key_placeholder_keep": "••••••••••••••••  (deixe em branco pra não alterar)",
+    "key_placeholder_new": "cole sua API key aqui",
+    "test": "Testar",
+    "testing": "testando…",
+    "remove_key_title": "Remover key salva",
+    "confirm_remove_key": "Remover a API key salva? O sync seguirá funcionando, mas com rate limit baixo (5 req/30s).",
+    "key_help": "Salva criptografada no banco · nunca devolvida pela API · obtenha gratuita em <link>nvd.nist.gov/developers</link>. Sem key: 5 req/30s. Com key: 50 req/30s (10x mais rápido).",
+    "test_ok": "NVD respondeu em {{latency}}ms · {{rateLimit}} · {{total}} CVE(s) na janela 24h",
+    "test_fail": "falhou: {{error}}",
+    "auto_sync": "sync automático",
+    "sync_on": "ativo · loop horário rodando",
+    "sync_off": "desativado",
+    "interval": "intervalo (min)",
+    "backfill": "backfill inicial (dias)",
+    "last_change": "última alteração: {{datetime}}",
+    "sync_now_title": "Dispara um sync NVD + KEV agora em background",
+    "starting": "iniciando…",
+    "sync_now": "Sincronizar agora",
+    "saving": "salvando…",
+    "save": "Salvar",
+    "recent_syncs": "Últimos syncs",
+    "col_start": "início",
+    "col_source": "source",
+    "col_status": "status",
+    "col_duration": "duração",
+    "col_items": "items",
+    "col_new": "+ novo",
+    "col_error": "erro"
+  },
+  "alert_categories": {
+    "resources": "Recursos",
+    "resources_long": "Recursos (CPU, RAM, disco)",
+    "availability": "Disponibilidade",
+    "security": "Segurança",
+    "updates": "Atualizações",
+    "cpanel": "cPanel"
+  },
+  "security_fixes": {
+    "os_unknown": "comandos gerais",
+    "sudoers_perms": {
+      "note": "O agent valida a sintaxe (visudo -c) antes de aplicar — se algo estiver quebrado, o chmod não roda."
+    },
+    "ssh_root_login": {
+      "note": "Não automatizado — confirme antes que sua chave SSH do root está em /root/.ssh/authorized_keys (cole no diretório e teste em OUTRA janela).",
+      "command": "# Recomendação: use 'prohibit-password' em vez de 'no'.\n# Diferença:\n#   no                 → root NÃO pode logar de jeito nenhum por SSH\n#   prohibit-password  → root só loga via chave SSH (senha bloqueada)\n#\n# 'prohibit-password' tem a mesma proteção contra ataques de senha,\n# mas mantém acesso de emergência via chave — recomendado pra hosting\n# providers e sysadmins. CIS Benchmark e Mozilla SSH Guidelines aceitam\n# ambos. Use 'no' só se você TEM CERTEZA que tem outro usuário sudo\n# com chave funcionando.\n\n# 1. Garantir que sua chave SSH do root está em /root/.ssh/authorized_keys:\nsudo cat /root/.ssh/authorized_keys\n\n# 2. Aplicar:\nsudo sed -i 's/^#*PermitRootLogin.*/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config\nsudo sshd -t && { sudo systemctl reload ssh 2>/dev/null || sudo systemctl reload sshd; }"
+    },
+    "ssh_password_auth": {
+      "note": "Não automatizado — pode causar LOCKOUT se você não tiver chave SSH publicada. Teste o login por chave PRIMEIRO.",
+      "command": "# 1. Garantir que sua chave SSH está em ~/.ssh/authorized_keys e funciona:\nssh -i ~/.ssh/sua_chave user@servidor \"echo ok\"\n\n# 2. Só então desabilitar password auth:\nsudo sed -i 's/^#*PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config\nsudo sshd -t && { sudo systemctl reload ssh 2>/dev/null || sudo systemctl reload sshd; }"
+    },
+    "firewall_active": {
+      "note": "Não automatizado — habilitar firewall sem liberar SSH explicitamente causa LOCKOUT imediato. Faça manual e na ordem correta.",
+      "command": "# IMPORTANTE: libera SSH antes do enable, senão = lockout\nsudo ufw allow 22/tcp\nsudo ufw enable",
+      "command_debian": "# IMPORTANTE: libera SSH antes do enable, senão = lockout\nsudo ufw allow 22/tcp\nsudo ufw enable",
+      "command_rhel": "# IMPORTANTE: libera SSH no firewalld antes de subir o serviço\nsudo systemctl enable --now firewalld\nsudo firewall-cmd --permanent --add-service=ssh\nsudo firewall-cmd --reload",
+      "command_suse": "# openSUSE — firewalld funciona igual ao RHEL\nsudo systemctl enable --now firewalld\nsudo firewall-cmd --permanent --add-service=ssh\nsudo firewall-cmd --reload",
+      "command_alpine": "# Alpine usa iptables ou awall direto\nsudo apk add iptables\n# Defina suas regras antes de qualquer DROP default"
+    },
+    "ssh_port": {
+      "note": "Não automatizado — mudar porta SSH sem ajustar firewall ou esquecer de testar a nova porta causa LOCKOUT. Janela de manutenção recomendada.",
+      "command": "# 1. Edite sshd_config\nsudo sed -i 's/^#*Port .*/Port 2222/' /etc/ssh/sshd_config\nsudo sshd -t && { sudo systemctl restart ssh 2>/dev/null || sudo systemctl restart sshd; }\n\n# 2. Teste conexão na nova porta em OUTRA janela antes de fechar a atual",
+      "command_debian": "# 1. Libere a nova porta no firewall PRIMEIRO\nsudo ufw allow 2222/tcp   # ou a porta escolhida\n\n# 2. Edite sshd_config\nsudo sed -i 's/^#*Port .*/Port 2222/' /etc/ssh/sshd_config\nsudo sshd -t && { sudo systemctl restart ssh 2>/dev/null || sudo systemctl restart sshd; }\n\n# 3. Teste conexão na nova porta em OUTRA janela antes de fechar a atual",
+      "command_rhel": "# 1. Libere a nova porta no firewalld PRIMEIRO\nsudo firewall-cmd --permanent --add-port=2222/tcp\nsudo firewall-cmd --reload\n\n# 2. SELinux precisa autorizar a porta também\nsudo semanage port -a -t ssh_port_t -p tcp 2222 || sudo semanage port -m -t ssh_port_t -p tcp 2222\n\n# 3. Edite sshd_config\nsudo sed -i 's/^#*Port .*/Port 2222/' /etc/ssh/sshd_config\nsudo sshd -t && { sudo systemctl restart ssh 2>/dev/null || sudo systemctl restart sshd; }\n\n# 4. Teste a nova porta em OUTRA janela antes de fechar a atual",
+      "command_suse": "# 1. Libere a nova porta no firewalld\nsudo firewall-cmd --permanent --add-port=2222/tcp\nsudo firewall-cmd --reload\n\n# 2. Edite sshd_config\nsudo sed -i 's/^#*Port .*/Port 2222/' /etc/ssh/sshd_config\nsudo sshd -t && { sudo systemctl restart ssh 2>/dev/null || sudo systemctl restart sshd; }\n\n# 3. Teste antes de fechar a sessão atual"
+    },
+    "uid_zero_accounts": {
+      "note": "Não automatizado — revisão manual obrigatória. Conta extra com UID 0 pode ser legítima (raro) ou backdoor — só você sabe.",
+      "command": "# 1. Listar contas com UID 0 (devem ser apenas \"root\"):\nawk -F: '$3 == 0 {print $1}' /etc/passwd\n\n# 2. Pra remover uma conta indevida:\nsudo userdel <nomedaconta>"
+    }
+  }
+}

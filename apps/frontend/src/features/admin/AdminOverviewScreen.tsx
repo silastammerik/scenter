@@ -3,17 +3,19 @@
 // Charts em SVG custom (sem lib externa). Hardcode pt-BR como as telas admin.
 
 import { useCallback, useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { AdminStatsDTO } from '@repo/types';
 import { api } from '@/lib/api';
+import { fmtDateTime as fmtIntlDateTime } from '@/lib/intl';
 import { Card, Btn } from '@/components/ui';
 import { I } from '@/components/icons';
 import { KpiCard } from '@/features/home/KpiCard';
 
-function fmtDateTime(iso: string | null): string {
-  if (!iso) return 'nunca';
+function fmtDateTime(iso: string | null, never: string): string {
+  if (!iso) return never;
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return 'nunca';
-  return d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+  if (Number.isNaN(d.getTime())) return never;
+  return fmtIntlDateTime(d, { dateStyle: 'short', timeStyle: 'short' });
 }
 
 // Cor por plano (usada no donut + legenda + barras).
@@ -29,6 +31,7 @@ function planColor(code: string): string {
 
 /** Donut chart em SVG — segmentos via stroke-dasharray. */
 function Donut({ data, size = 132 }: { data: { color: string; value: number }[]; size?: number }) {
+  const { t } = useTranslation('admin-ops', { keyPrefix: 'overview' });
   const total = data.reduce((s, d) => s + d.value, 0);
   const r = 42;
   const c = 2 * Math.PI * r;
@@ -62,13 +65,14 @@ function Donut({ data, size = 132 }: { data: { color: string; value: number }[];
         {total}
       </text>
       <text x="50" y="60" textAnchor="middle" className="fill-zinc-500" fontSize="7">
-        servidores
+        {t('donut_servers')}
       </text>
     </svg>
   );
 }
 
 export function AdminOverviewScreen() {
+  const { t } = useTranslation('admin-ops', { keyPrefix: 'overview' });
   const [stats, setStats] = useState<AdminStatsDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -89,13 +93,13 @@ export function AdminOverviewScreen() {
   }, [load]);
 
   if (loading) {
-    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">carregando estatísticas…</div>;
+    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">{t('loading')}</div>;
   }
   if (error || !stats) {
     return (
       <div className="p-5 max-w-[1200px]">
         <div className="rounded-md border border-rose-500/40 bg-rose-500/10 text-rose-200 px-3 py-2 text-[12.5px]">
-          {error ?? 'falha ao carregar'}
+          {error ?? t('load_failed')}
         </div>
       </div>
     );
@@ -110,34 +114,38 @@ export function AdminOverviewScreen() {
     <div className="p-5 space-y-5 max-w-[1200px]">
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-[22px] font-medium tracking-tight">Visão geral do sistema</h1>
+          <h1 className="text-[22px] font-medium tracking-tight">{t('title')}</h1>
           <p className="text-[13px] text-zinc-500 mt-0.5">
-            Estatísticas globais · atualizado {fmtDateTime(stats.generatedAt)}
+            {t('subtitle', { date: fmtDateTime(stats.generatedAt, t('never')) })}
           </p>
         </div>
         <Btn variant="ghost" size="sm" onClick={() => void load()}>
-          <I.Refresh size={12} /> Atualizar
+          <I.Refresh size={12} /> {t('refresh')}
         </Btn>
       </div>
 
       {/* KPIs principais */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <KpiCard
-          label="Usuários"
+          label={t('kpi.users')}
           value={String(stats.users.total)}
-          sub={`${stats.users.admins} admin(s) · +${stats.users.new7d} em 7d`}
+          sub={t('kpi.users_sub', { admins: stats.users.admins, new_7d: stats.users.new7d })}
         />
-        <KpiCard label="Workspaces" value={String(stats.workspaces.total)} sub="tenants ativos" />
+        <KpiCard label="Workspaces" value={String(stats.workspaces.total)} sub={t('kpi.workspaces_sub')} />
         <KpiCard
-          label="Servidores"
+          label={t('kpi.servers')}
           value={String(stats.servers.total)}
-          sub={`${stats.servers.online} online · ${stats.servers.offline} offline · +${stats.servers.new7d} em 7d`}
+          sub={t('kpi.servers_sub', {
+            online: stats.servers.online,
+            offline: stats.servers.offline,
+            new_7d: stats.servers.new7d,
+          })}
           tone={stats.servers.offline > 0 ? 'warn' : 'neutral'}
         />
         <KpiCard
-          label="CVEs abertos"
+          label={t('kpi.cves_open')}
           value={String(stats.security.cveOpen)}
-          sub={`${stats.security.cveCritical} crítica(s) · ${stats.security.cveKev} CISA KEV`}
+          sub={t('kpi.cves_sub', { critical: stats.security.cveCritical, kev: stats.security.cveKev })}
           tone={
             stats.security.cveKev > 0
               ? 'kev'
@@ -149,21 +157,23 @@ export function AdminOverviewScreen() {
           }
         />
         <KpiCard
-          label="Alertas abertos"
+          label={t('kpi.alerts_open')}
           value={String(stats.alerts.open)}
-          sub={`${stats.alerts.critical} crítico(s)`}
+          sub={t('kpi.alerts_sub', { critical: stats.alerts.critical })}
           tone={stats.alerts.critical > 0 ? 'crit' : stats.alerts.open > 0 ? 'warn' : 'neutral'}
         />
         <KpiCard
-          label="Coleta (24h)"
+          label={t('kpi.collection')}
           value={String(stats.collection.heartbeat24h)}
-          sub={`últ. coleta: ${fmtDateTime(stats.collection.lastCollectedAt)}`}
+          sub={t('kpi.collection_sub', {
+            date: fmtDateTime(stats.collection.lastCollectedAt, t('never')),
+          })}
         />
-        <KpiCard label="Atividade (24h)" value={String(stats.activity.last24h)} sub="eventos no feed" />
+        <KpiCard label={t('kpi.activity')} value={String(stats.activity.last24h)} sub={t('kpi.activity_sub')} />
         <KpiCard
-          label="Assinaturas"
+          label={t('kpi.subscriptions')}
           value={String(stats.subscriptions.active)}
-          sub={`${stats.subscriptions.trialing} em trial`}
+          sub={t('kpi.subscriptions_sub', { trialing: stats.subscriptions.trialing })}
         />
       </div>
 
@@ -171,7 +181,7 @@ export function AdminOverviewScreen() {
         {/* Donut: servidores por plano + legenda */}
         <Card className="p-4">
           <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-3">
-            Servidores por plano
+            {t('servers_by_plan')}
           </div>
           <div className="flex items-center gap-5">
             <Donut data={donutData} />
@@ -189,7 +199,7 @@ export function AdminOverviewScreen() {
                 </div>
               ))}
               {stats.byPlan.length === 0 && (
-                <div className="text-zinc-500 text-[12.5px]">sem dados</div>
+                <div className="text-zinc-500 text-[12.5px]">{t('no_data')}</div>
               )}
             </div>
           </div>
@@ -198,7 +208,7 @@ export function AdminOverviewScreen() {
         {/* Top clientes por nº de servidores (barras) */}
         <Card className="p-4">
           <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-3">
-            Clientes por nº de servidores
+            {t('customers_by_servers')}
           </div>
           <div className="space-y-2 max-h-[320px] overflow-auto nice-scroll pr-1">
             {stats.topCustomers.map((c, i) => (
@@ -222,7 +232,7 @@ export function AdminOverviewScreen() {
               </div>
             ))}
             {stats.topCustomers.length === 0 && (
-              <div className="text-center text-zinc-500 text-[12.5px] py-3">nenhum cliente</div>
+              <div className="text-center text-zinc-500 text-[12.5px] py-3">{t('no_customers')}</div>
             )}
           </div>
         </Card>

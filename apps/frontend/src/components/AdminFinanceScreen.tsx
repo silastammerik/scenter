@@ -8,16 +8,17 @@
  */
 
 import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { AdminFinanceDashboard, InvoiceDTO, InvoiceStatus } from '@repo/types';
 import { api } from '@/lib/api';
+import { fmtCurrency, fmtDate } from '@/lib/intl';
 import { StatusBadge } from '@/components/InvoicesScreen';
 
 function brl(cents: number): string {
-  return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  return fmtCurrency(cents / 100, 'BRL');
 }
 function formatDate(iso: string): string {
-  const d = new Date(iso);
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  return fmtDate(iso, { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
 function Kpi({ label, value, hint }: { label: string; value: string; hint?: string }) {
@@ -31,10 +32,11 @@ function Kpi({ label, value, hint }: { label: string; value: string; hint?: stri
 }
 
 function RevenueChart({ data }: { data: { month: string; cents: number }[] }) {
+  const { t } = useTranslation('admin-ops', { keyPrefix: 'finance' });
   const max = Math.max(1, ...data.map((d) => d.cents));
   return (
     <div className="rounded-xl border hairline surface-1 p-5">
-      <div className="text-[13px] font-medium mb-4">Receita por mês (12 meses)</div>
+      <div className="text-[13px] font-medium mb-4">{t('revenue_chart_title')}</div>
       <div className="flex items-end gap-1.5 h-[140px]">
         {data.map((d) => {
           const h = Math.round((d.cents / max) * 120);
@@ -54,14 +56,16 @@ function RevenueChart({ data }: { data: { month: string; cents: number }[] }) {
   );
 }
 
-const FILTERS: { label: string; value: InvoiceStatus | 'all' }[] = [
-  { label: 'todas', value: 'all' },
-  { label: 'pagas', value: 'paid' },
-  { label: 'em aberto', value: 'open' },
-  { label: 'canceladas', value: 'void' },
+// `value` também é a key do label em `admin-ops:finance.filter.<value>`.
+const FILTERS: { value: 'all' | 'paid' | 'open' | 'void' }[] = [
+  { value: 'all' },
+  { value: 'paid' },
+  { value: 'open' },
+  { value: 'void' },
 ];
 
 export function AdminFinanceScreen() {
+  const { t } = useTranslation('admin-ops', { keyPrefix: 'finance' });
   const [dash, setDash] = useState<AdminFinanceDashboard | null>(null);
   const [invoices, setInvoices] = useState<InvoiceDTO[]>([]);
   const [filter, setFilter] = useState<InvoiceStatus | 'all'>('all');
@@ -116,9 +120,9 @@ export function AdminFinanceScreen() {
   return (
     <div className="p-5 space-y-5 max-w-[1200px]">
       <div>
-        <h1 className="text-[22px] font-medium tracking-tight">Financeiro</h1>
+        <h1 className="text-[22px] font-medium tracking-tight">{t('title')}</h1>
         <p className="text-[13px] text-zinc-500 mt-0.5">
-          Receita, assinaturas e faturas de todos os workspaces.
+          {t('subtitle')}
         </p>
       </div>
 
@@ -129,18 +133,22 @@ export function AdminFinanceScreen() {
       )}
 
       {loading || !dash ? (
-        <div className="text-zinc-500 font-mono text-[12.5px]">carregando…</div>
+        <div className="text-zinc-500 font-mono text-[12.5px]">{t('loading')}</div>
       ) : (
         <>
           {/* KPIs */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <Kpi label="MRR" value={brl(dash.mrrCents)} hint="recorrente mensal" />
-            <Kpi label="Receita do mês" value={brl(dash.monthRevenueCents)} />
-            <Kpi label="Receita total" value={brl(dash.totalRevenueCents)} hint="desde o início" />
+            <Kpi label="MRR" value={brl(dash.mrrCents)} hint={t('kpi_mrr_hint')} />
+            <Kpi label={t('kpi_month_revenue')} value={brl(dash.monthRevenueCents)} />
+            <Kpi label={t('kpi_total_revenue')} value={brl(dash.totalRevenueCents)} hint={t('kpi_total_hint')} />
             <Kpi
-              label="Assinaturas ativas"
+              label={t('kpi_active_subs')}
               value={String(dash.subscriptions.active)}
-              hint={`${dash.subscriptions.trialing} trial · ${dash.subscriptions.pastDue} atraso · ${dash.subscriptions.canceled} cancel.`}
+              hint={t('kpi_subs_hint', {
+                trialing: dash.subscriptions.trialing,
+                past_due: dash.subscriptions.pastDue,
+                canceled: dash.subscriptions.canceled,
+              })}
             />
           </div>
 
@@ -150,9 +158,9 @@ export function AdminFinanceScreen() {
               <RevenueChart data={dash.revenueByMonth} />
             </div>
             <div className="rounded-xl border hairline surface-1 p-5">
-              <div className="text-[13px] font-medium mb-3">Por plano (ativos)</div>
+              <div className="text-[13px] font-medium mb-3">{t('by_plan')}</div>
               {dash.planBreakdown.length === 0 ? (
-                <div className="text-[12px] text-zinc-500">nenhuma assinatura ativa</div>
+                <div className="text-[12px] text-zinc-500">{t('no_active_subs')}</div>
               ) : (
                 <ul className="space-y-2">
                   {dash.planBreakdown.map((p) => (
@@ -171,7 +179,7 @@ export function AdminFinanceScreen() {
           {/* Tabela de faturas */}
           <div>
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-[15px] font-medium">Faturas</h2>
+              <h2 className="text-[15px] font-medium">{t('invoices')}</h2>
               <div className="flex gap-1">
                 {FILTERS.map((f) => (
                   <button
@@ -184,7 +192,7 @@ export function AdminFinanceScreen() {
                         : 'hairline text-zinc-400 hover:bg-white/[.04]'
                     }`}
                   >
-                    {f.label}
+                    {t(`filter.${f.value}`)}
                   </button>
                 ))}
               </div>
@@ -193,12 +201,12 @@ export function AdminFinanceScreen() {
               <table className="w-full text-[12.5px]">
                 <thead>
                   <tr className="border-b border-white/[.08] text-zinc-400">
-                    <th className="text-left font-medium px-4 py-2.5">Nº</th>
-                    <th className="text-left font-medium px-4 py-2.5">Data</th>
+                    <th className="text-left font-medium px-4 py-2.5">{t('col_number')}</th>
+                    <th className="text-left font-medium px-4 py-2.5">{t('col_date')}</th>
                     <th className="text-left font-medium px-4 py-2.5">Workspace</th>
-                    <th className="text-left font-medium px-4 py-2.5">Plano</th>
-                    <th className="text-right font-medium px-4 py-2.5">Valor</th>
-                    <th className="text-center font-medium px-4 py-2.5">Status</th>
+                    <th className="text-left font-medium px-4 py-2.5">{t('col_plan')}</th>
+                    <th className="text-right font-medium px-4 py-2.5">{t('col_amount')}</th>
+                    <th className="text-center font-medium px-4 py-2.5">{t('col_status')}</th>
                     <th className="text-right font-medium px-4 py-2.5">PDF</th>
                   </tr>
                 </thead>
@@ -206,7 +214,7 @@ export function AdminFinanceScreen() {
                   {invoices.length === 0 ? (
                     <tr>
                       <td colSpan={7} className="px-4 py-6 text-center text-zinc-500">
-                        nenhuma fatura
+                        {t('no_invoices')}
                       </td>
                     </tr>
                   ) : (
@@ -238,7 +246,7 @@ export function AdminFinanceScreen() {
                             disabled={downloading === inv.publicId}
                             className="text-[11.5px] px-2.5 py-1 rounded-md border hairline hover:bg-white/[.04] disabled:opacity-50 disabled:cursor-not-allowed font-mono"
                           >
-                            {downloading === inv.publicId ? 'gerando…' : 'Baixar'}
+                            {downloading === inv.publicId ? t('generating') : t('download')}
                           </button>
                         </td>
                       </tr>

@@ -22,5 +22,34 @@
     "body_layout": "Este es el mismo layout usado en emails de verificación de registro, alertas y notificaciones.",
     "body_brand_accent_hint": "Si cambias el brand accent en Administración → Apariencia, el color de destaque acompaña automáticamente.",
     "tag": "prueba smtp"
+  },
+  "template": {
+    "default_tag": "mensaje",
+    "sent_label": "enviado",
+    "footer_tagline": "sCenter · panel central de servidores"
+  },
+  "ticket": {
+    "tag": "SOPORTE",
+    "subject_label": "Asunto:",
+    "open_panel": "Abrir en el panel de soporte →",
+    "view_ticket": "Ver el ticket →",
+    "staff_new": {
+      "subject": "[Soporte] Nuevo ticket {{ref}}: {{subject}}",
+      "title": "Nuevo ticket",
+      "heading": "Nuevo ticket {{ref}}",
+      "intro_html": "{{name}} ({{email}}) abrió un ticket de soporte."
+    },
+    "staff_reply": {
+      "subject": "[Soporte] Respuesta en el ticket {{ref}}: {{subject}}",
+      "title": "Respuesta en el ticket",
+      "heading": "Respuesta en el ticket {{ref}}",
+      "intro_html": "{{name}} respondió el ticket."
+    },
+    "user_reply": {
+      "subject": "Respuesta en tu ticket {{ref}}: {{subject}}",
+      "title": "Respuesta de soporte",
+      "heading": "Nueva respuesta en tu ticket {{ref}}",
+      "intro_html": "Nuestro equipo respondió tu ticket \"{{subject}}\"."
+    }
   }
 }

@@ -23,10 +23,6 @@
     "message_html": "Category <span class=\"font-mono\">/help/{{slug}}</span> doesn't exist.",
     "valid_categories": "Valid categories are:"
   },
-  "translation_banner": {
-    "title": "Translation in progress",
-    "body": "This article is being translated. For now the content below appears in Portuguese — you can switch the language from the top menu at any time."
-  },
   "categories": {
     "comecar": {
       "label": "Get started",
@@ -77,6 +73,30 @@
     "probes": "Connectivity probes",
     "atalhos": "Shortcuts & URLs",
     "troubleshooting": "Troubleshooting"
+  },
+  "keywords": {
+    "novidades": "changelog version release update changes history v0",
+    "comecando": "start begin flow onboarding install setup first step",
+    "servidores": "list hosts add delete edit label hostname",
+    "agent": "install.sh systemd token bash snapshot heartbeat agent collection",
+    "painel-whm": "whmapi cpanel plesk token api credential directadmin",
+    "monitoramento": "metrics chart cpu ram disk load graph history",
+    "alertas": "threshold rule warning critical severity engine notification",
+    "atividades": "feed events history root login activity timeline recent activity",
+    "vulnerabilidades": "cve vulnerability nvd kev critical high medium package findings ransomware patch",
+    "cve-glossario": "cve glossary definition what is common vulnerabilities exposures mitre nvd cvss",
+    "kev-glossario": "kev cisa known exploited vulnerability catalog active exploitation zero-day",
+    "advisory-glossario": "advisory usn rhsa dsa ubuntu redhat debian notice security patch fix",
+    "hardening": "hardening audit fail2ban shadow sudoers chmod fix vulnerable checklist configuration",
+    "cve-feeds-admin": "admin nvd api key cisa kev backfill sync sources catalog import",
+    "atualizacoes": "apt dnf zypper packages cve patch update upgrade security",
+    "cpanel-upgrade": "upcp tier lts stable release current major minor patch stuck cpanel",
+    "terminal": "shell bash run_shell command manual exec exec",
+    "agendado": "cron scheduled jobs recurring tasks periodic schedule task",
+    "proxy": "webshare socks5 http authentication tunnel auth outbound",
+    "probes": "ping http latency uptime probe time-series chart response connectivity",
+    "atalhos": "shortcut keyboard hotkey url permanent link bookmark permalink",
+    "troubleshooting": "problem error debug fix diagnosis stuck hanging offline help"
   },
   "tickets": {
     "title": "My tickets",

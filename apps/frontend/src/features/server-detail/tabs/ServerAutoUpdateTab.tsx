@@ -5,6 +5,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { fmtDateTime } from '@/lib/intl';
 import type { AgentTaskDTO } from '@repo/types';
 import { api, type CveAutoApplyPolicy } from '@/lib/api';
 import { Badge, Btn, Card } from '@/components/ui';
@@ -150,7 +151,7 @@ export function ServerAutoUpdateTab({ serverId }: { serverId: string }) {
                 {rows.map((r) => (
                   <tr key={r.task.id} className="border-b hairline last:border-b-0 hover:bg-white/[.02]">
                     <td className="px-3 py-2 font-mono text-[11.5px] text-zinc-400 whitespace-nowrap">
-                      {new Date(r.task.completedAt ?? r.task.createdAt).toLocaleString()}
+                      {fmtDateTime(r.task.completedAt ?? r.task.createdAt)}
                     </td>
                     <td className="px-3 py-2 font-mono text-zinc-100">{r.pkg}</td>
                     <td className="px-3 py-2">

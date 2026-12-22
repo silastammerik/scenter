@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { fmtCurrency } from '@/lib/intl';
 import { I } from '@/components/icons';
 import {
   Badge,
@@ -355,9 +357,9 @@ function SecuritySection() {
                   // Texto invisível pra SR — sem ele, "ok"/"warn"/"crit"
                   // não é comunicado (StatusDot é puramente visual).
                   const srPrefix =
-                    sev === 'crit' ? 'crítico:'
-                      : sev === 'warn' ? 'aviso:'
-                      : 'ok:';
+                    sev === 'crit' ? t('security.sr_crit')
+                      : sev === 'warn' ? t('security.sr_warn')
+                      : t('security.sr_ok');
                   return (
                     <li key={label} className="flex items-center gap-3 px-3 py-2 text-[12.5px] font-mono">
                       <StatusDot kind={sev} size={7} />
@@ -532,11 +534,11 @@ function MockupMonitoring() {
   return (
     <MockupFrame label={t('showcase.frame_monitoring')}>
       <div className="grid grid-cols-[1fr_60px_60px_60px_70px] text-[10px] uppercase tracking-wider text-zinc-500 px-3 py-1.5 border-b hairline bg-white/[.02]">
-        <span>Servidor</span>
+        <span>{t('showcase.monitoring_col_server')}</span>
         <span>CPU</span>
         <span>RAM</span>
-        <span>Disco</span>
-        <span>Tráfego</span>
+        <span>{t('showcase.monitoring_col_disk')}</span>
+        <span>{t('showcase.monitoring_col_traffic')}</span>
       </div>
       {rows.map((r, i) => {
         const sparkColor = r.color === 'rose' ? '#f43f5e' : '#10b981';
@@ -569,10 +571,10 @@ function MockupMonitoring() {
 function MockupAlerts() {
   const { t } = useTranslation('landing');
   const alerts = [
-    { sev: 'crit' as const, title: 'Disco quase cheio', srv: 'srv-prod-14', age: '6d', stale: true },
-    { sev: 'crit' as const, title: 'Agent offline', srv: 'srv-mail-02', age: '12m', stale: false },
-    { sev: 'warn' as const, title: 'RAM em uso elevado', srv: 'srv-prod-09', age: '2h', stale: false },
-    { sev: 'warn' as const, title: 'Atualizações de segurança pendentes', srv: 'srv-web-03', age: '1d', stale: true },
+    { sev: 'crit' as const, title: t('showcase.alert_disk_full'), srv: 'srv-prod-14', age: '6d', stale: true },
+    { sev: 'crit' as const, title: t('showcase.alert_agent_offline'), srv: 'srv-mail-02', age: '12m', stale: false },
+    { sev: 'warn' as const, title: t('showcase.alert_ram_high'), srv: 'srv-prod-09', age: '2h', stale: false },
+    { sev: 'warn' as const, title: t('showcase.alert_updates_pending'), srv: 'srv-web-03', age: '1d', stale: true },
   ];
   return (
     <MockupFrame label={t('showcase.frame_alerts')}>
@@ -788,7 +790,7 @@ function PricingSection({ onSignup }: { onSignup: () => void }) {
                   ) : (
                     <>
                       <span className="text-[36px] font-semibold tabnum text-zinc-100">
-                        R$ {(p.price_cents / 100).toFixed(2).replace('.', ',')}
+                        {fmtCurrency(p.price_cents / 100, 'BRL')}
                       </span>
                       <span className="text-[13px] text-zinc-500 font-mono">{p.price_label}</span>
                     </>

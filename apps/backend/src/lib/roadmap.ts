@@ -3,7 +3,7 @@
  * tradução por IA (título/descrição → pt-BR/en/es). Compartilhado pelos
  * handlers de usuário e admin em `routes/roadmap`.
  */
-import { isSupportedLocale, listLocales, localeMeta, SOURCE_LOCALE } from '@/lib/i18n';
+import { isSupportedLocale, listLocales, localeMeta, SOURCE_LOCALE, t } from '@/lib/i18n';
 import { prisma } from '@/lib/prisma';
 import { HttpError } from '@/lib/errors';
 import { aiChatMessages, mergeConfig } from '@/lib/ai';
@@ -116,7 +116,7 @@ export function toRoadmapItemDTO(
 /** Lançado quando a IA não está configurada/ativa em Admin → IA. */
 export class RoadmapTranslationUnavailable extends HttpError {
   constructor() {
-    super(409, 'IA não configurada — ative um provedor em Admin → IA pra traduzir.');
+    super(409, t('backend-core:roadmap.ai_not_configured'));
   }
 }
 
@@ -146,13 +146,13 @@ function parseTranslationReply(reply: string): TranslationMap {
   const start = cleaned.indexOf('{');
   const end = cleaned.lastIndexOf('}');
   if (start < 0 || end <= start) {
-    throw new HttpError(502, 'tradução: resposta da IA sem JSON');
+    throw new HttpError(502, t('backend-core:roadmap.translation_no_json'));
   }
   let obj: unknown;
   try {
     obj = JSON.parse(cleaned.slice(start, end + 1));
   } catch {
-    throw new HttpError(502, 'tradução: JSON inválido da IA');
+    throw new HttpError(502, t('backend-core:roadmap.translation_invalid_json'));
   }
   const map: TranslationMap = {};
   for (const loc of targetLocales()) {
@@ -165,7 +165,7 @@ function parseTranslationReply(reply: string): TranslationMap {
     }
   }
   if (Object.keys(map).length === 0) {
-    throw new HttpError(502, 'tradução: nenhuma tradução válida na resposta');
+    throw new HttpError(502, t('backend-core:roadmap.translation_none_valid'));
   }
   return map;
 }
@@ -208,7 +208,7 @@ export async function translateAndStore(
 /** Lançado quando o toggle de gerar descrição está desligado (Admin → Sistema). */
 export class RoadmapDescribeDisabled extends HttpError {
   constructor() {
-    super(409, 'geração de descrição por IA está desativada — ative em Admin → Sistema.');
+    super(409, t('backend-core:roadmap.describe_disabled'));
   }
 }
 
@@ -248,7 +248,7 @@ export async function generateDescription(title: string, locale: string): Promis
     .trim()
     .replace(/^["'«»]+|["'«»]+$/g, '')
     .trim();
-  if (!cleaned) throw new HttpError(502, 'descrição: resposta vazia da IA');
+  if (!cleaned) throw new HttpError(502, t('backend-core:roadmap.describe_empty'));
   return cleaned;
 }
 

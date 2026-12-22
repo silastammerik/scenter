@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { fmtDateTime } from '@/lib/intl';
 import type { PackageUpdate, PackageUpdatesReport } from '@repo/types';
 import { api } from '@/lib/api';
 import { Badge, Btn, Card } from '@/components/ui';
@@ -233,11 +234,11 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
             {report.manager}
             {report.distro ? ` · ${report.distro}` : ''}
             {' · '}
-            {tk('header_meta_collected', { datetime: new Date(report.collectedAt).toLocaleString() })}
+            {tk('header_meta_collected', { datetime: fmtDateTime(report.collectedAt) })}
             {report.lastRefreshedAt && (
               <>
                 {' · '}
-                {tk('header_meta_refresh', { datetime: new Date(report.lastRefreshedAt).toLocaleString() })}
+                {tk('header_meta_refresh', { datetime: fmtDateTime(report.lastRefreshedAt) })}
               </>
             )}
           </p>

@@ -22,5 +22,34 @@
     "body_layout": "Esse é o mesmo layout usado em emails de verificação de cadastro, alertas e notificações.",
     "body_brand_accent_hint": "Se você trocar o brand accent em Administração → Aparência, a cor de destaque acompanha automaticamente.",
     "tag": "teste smtp"
+  },
+  "template": {
+    "default_tag": "mensagem",
+    "sent_label": "enviado",
+    "footer_tagline": "sCenter · painel central de servidores"
+  },
+  "ticket": {
+    "tag": "SUPORTE",
+    "subject_label": "Assunto:",
+    "open_panel": "Abrir no painel de suporte →",
+    "view_ticket": "Ver o chamado →",
+    "staff_new": {
+      "subject": "[Suporte] Novo chamado {{ref}}: {{subject}}",
+      "title": "Novo chamado",
+      "heading": "Novo chamado {{ref}}",
+      "intro_html": "{{name}} ({{email}}) abriu um chamado de suporte."
+    },
+    "staff_reply": {
+      "subject": "[Suporte] Resposta no chamado {{ref}}: {{subject}}",
+      "title": "Resposta no chamado",
+      "heading": "Resposta no chamado {{ref}}",
+      "intro_html": "{{name}} respondeu o chamado."
+    },
+    "user_reply": {
+      "subject": "Resposta no seu chamado {{ref}}: {{subject}}",
+      "title": "Resposta do suporte",
+      "heading": "Nova resposta no seu chamado {{ref}}",
+      "intro_html": "Nossa equipe respondeu o seu chamado \"{{subject}}\"."
+    }
   }
 }

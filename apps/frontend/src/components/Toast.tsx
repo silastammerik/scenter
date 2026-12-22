@@ -19,6 +19,8 @@
  * design system do sCenter.
  */
 
+import { useTranslation } from 'react-i18next';
+
 import {
   createContext,
   useCallback,
@@ -96,6 +98,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     info: (m) => push('info', m),
   };
 
+  const { t: tr } = useTranslation('common');
   const dismiss = useCallback((id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
@@ -121,7 +124,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => dismiss(t.id)}
               className="opacity-60 hover:opacity-100 shrink-0 ml-1 text-[16px] leading-none"
-              aria-label="Dismiss"
+              aria-label={tr('actions.close')}
             >
               ×
             </button>

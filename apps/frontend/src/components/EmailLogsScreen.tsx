@@ -10,8 +10,10 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { EmailLogDTO, EmailLogsQuery } from '@repo/types';
 import { api } from '@/lib/api';
+import { fmtDateTime } from '@/lib/intl';
 import { I } from '@/components/icons';
 
 type StatusFilter = 'all' | 'ok' | 'fail';
@@ -20,6 +22,7 @@ const REFRESH_MS = 15_000;
 const PAGE_SIZE = 200;
 
 export function EmailLogsScreen() {
+  const { t } = useTranslation('admin-ops', { keyPrefix: 'email_logs' });
   const [rows, setRows] = useState<EmailLogDTO[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -64,15 +67,15 @@ export function EmailLogsScreen() {
   const reloadRef = useRef(reload);
   reloadRef.current = reload;
   useEffect(() => {
-    const t = window.setTimeout(() => void reloadRef.current(false), 300);
-    return () => window.clearTimeout(t);
+    const timer = window.setTimeout(() => void reloadRef.current(false), 300);
+    return () => window.clearTimeout(timer);
   }, [kind, recipient, uuid, status]);
 
   // Auto-refresh silencioso a cada 15s.
   useEffect(() => {
     if (!autoRefresh) return;
-    const t = window.setInterval(() => void reloadRef.current(true), REFRESH_MS);
-    return () => window.clearInterval(t);
+    const timer = window.setInterval(() => void reloadRef.current(true), REFRESH_MS);
+    return () => window.clearInterval(timer);
   }, [autoRefresh]);
 
   const totals = useMemo(() => {
@@ -87,9 +90,9 @@ export function EmailLogsScreen() {
     <div className="p-5 space-y-4 max-w-[1400px]">
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-[22px] font-medium tracking-tight">Logs de Email</h1>
+          <h1 className="text-[22px] font-medium tracking-tight">{t('title')}</h1>
           <p className="text-[13px] text-zinc-500 mt-0.5">
-            Auditoria de envios SMTP · response cru do provider + UUID que vai no rodapé do email.
+            {t('subtitle')}
           </p>
         </div>
         <div className="flex items-center gap-2 text-[12px] font-mono text-zinc-500">
@@ -100,7 +103,7 @@ export function EmailLogsScreen() {
               onChange={(e) => setAutoRefresh(e.target.checked)}
               className="accent-[color:var(--accent)]"
             />
-            auto-refresh 15s
+            {t('auto_refresh')}
           </label>
           <button
             type="button"
@@ -108,7 +111,7 @@ export function EmailLogsScreen() {
             disabled={loading}
             className="inline-flex items-center gap-1 px-2 py-1 rounded border hairline bg-white/[.02] hover:bg-white/[.05] text-zinc-300 disabled:opacity-50"
           >
-            <I.Refresh size={11} className={loading ? 'animate-spin' : ''} /> recarregar
+            <I.Refresh size={11} className={loading ? 'animate-spin' : ''} /> {t('reload')}
           </button>
         </div>
       </div>
@@ -122,14 +125,14 @@ export function EmailLogsScreen() {
           onChange={setKind}
         />
         <FilterInput
-          label="destinatário"
-          placeholder="contém…"
+          label={t('recipient')}
+          placeholder={t('contains_placeholder')}
           value={recipient}
           onChange={setRecipient}
         />
-        <FilterInput label="uuid" placeholder="match exato" value={uuid} onChange={setUuid} />
+        <FilterInput label="uuid" placeholder={t('uuid_placeholder')} value={uuid} onChange={setUuid} />
         <div>
-          <div className="text-[10px] uppercase tracking-wider text-zinc-500 mb-1 font-mono">status</div>
+          <div className="text-[10px] uppercase tracking-wider text-zinc-500 mb-1 font-mono">{t('status')}</div>
           <div className="flex gap-1">
             {(['all', 'ok', 'fail'] as StatusFilter[]).map((s) => (
               <button
@@ -146,7 +149,7 @@ export function EmailLogsScreen() {
                     : 'text-zinc-500 hover:text-zinc-300 hover:bg-white/[.03]'
                 }`}
               >
-                {s === 'all' ? 'todos' : s}
+                {s === 'all' ? t('filter_all') : s}
               </button>
             ))}
           </div>
@@ -157,7 +160,7 @@ export function EmailLogsScreen() {
       {totals && (
         <div className="flex items-center gap-4 text-[12px] font-mono text-zinc-500">
           <span>
-            total <span className="text-zinc-200">{totals.total}</span>
+            {t('total')} <span className="text-zinc-200">{totals.total}</span>
           </span>
           <span className="text-zinc-700">·</span>
           <span>
@@ -182,27 +185,27 @@ export function EmailLogsScreen() {
           <table className="w-full text-[12.5px]">
             <thead className="text-[10.5px] uppercase tracking-wider text-zinc-500 bg-white/[.015]">
               <tr>
-                <th className="text-left font-medium px-3 py-2.5 border-b hairline w-[170px]">enviado</th>
-                <th className="text-left font-medium px-3 py-2.5 border-b hairline w-[60px]">status</th>
+                <th className="text-left font-medium px-3 py-2.5 border-b hairline w-[170px]">{t('col_sent')}</th>
+                <th className="text-left font-medium px-3 py-2.5 border-b hairline w-[60px]">{t('status')}</th>
                 <th className="text-left font-medium px-3 py-2.5 border-b hairline w-[150px]">kind</th>
-                <th className="text-left font-medium px-3 py-2.5 border-b hairline">destinatário</th>
-                <th className="text-left font-medium px-3 py-2.5 border-b hairline">assunto</th>
+                <th className="text-left font-medium px-3 py-2.5 border-b hairline">{t('recipient')}</th>
+                <th className="text-left font-medium px-3 py-2.5 border-b hairline">{t('col_subject')}</th>
                 <th className="text-left font-medium px-3 py-2.5 border-b hairline w-[70px]">HTTP</th>
-                <th className="text-right font-medium px-3 py-2.5 border-b hairline w-[70px]">latência</th>
+                <th className="text-right font-medium px-3 py-2.5 border-b hairline w-[70px]">{t('col_latency')}</th>
               </tr>
             </thead>
             <tbody>
               {rows == null && (
                 <tr>
                   <td colSpan={7} className="px-3 py-10 text-center text-zinc-500 font-mono text-[12px]">
-                    carregando…
+                    {t('loading')}
                   </td>
                 </tr>
               )}
               {rows && rows.length === 0 && (
                 <tr>
                   <td colSpan={7} className="px-3 py-10 text-center text-zinc-500 font-mono text-[12px]">
-                    nenhum log encontrado pra esse filtro.
+                    {t('empty')}
                   </td>
                 </tr>
               )}
@@ -279,6 +282,7 @@ function FilterInput({
 }
 
 function DetailDrawer({ row, onClose }: { row: EmailLogDTO; onClose: () => void }) {
+  const { t } = useTranslation('admin-ops', { keyPrefix: 'email_logs' });
   // ESC fecha o drawer — comportamento natural.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -301,7 +305,7 @@ function DetailDrawer({ row, onClose }: { row: EmailLogDTO; onClose: () => void 
     <div className="fixed inset-0 z-40">
       <button
         type="button"
-        aria-label="Fechar"
+        aria-label={t('close')}
         onClick={onClose}
         className="absolute inset-0 bg-black/50 backdrop-blur-sm"
       />
@@ -323,7 +327,7 @@ function DetailDrawer({ row, onClose }: { row: EmailLogDTO; onClose: () => void 
             type="button"
             onClick={onClose}
             className="text-zinc-500 hover:text-zinc-200 transition-colors"
-            aria-label="Fechar"
+            aria-label={t('close')}
           >
             <I.X size={14} />
           </button>
@@ -331,24 +335,24 @@ function DetailDrawer({ row, onClose }: { row: EmailLogDTO; onClose: () => void 
 
         <div className="p-5 space-y-4">
           <DetailRow k="UUID" v={row.uuid} mono copyable />
-          <DetailRow k="Enviado" v={formatTsFull(row.sentAt)} mono />
-          <DetailRow k="Destinatário" v={row.recipient} mono copyable />
-          <DetailRow k="Assunto" v={row.subject} />
-          <DetailRow k="Latência" v={`${row.latencyMs} ms`} mono />
+          <DetailRow k={t('detail.sent')} v={formatTsFull(row.sentAt)} mono />
+          <DetailRow k={t('detail.recipient')} v={row.recipient} mono copyable />
+          <DetailRow k={t('detail.subject')} v={row.subject} />
+          <DetailRow k={t('detail.latency')} v={`${row.latencyMs} ms`} mono />
           <DetailRow k="HTTP status" v={row.providerHttpStatus?.toString() ?? '—'} mono />
           <DetailRow k="Message ID" v={row.providerMessageId ?? '—'} mono copyable />
-          <DetailRow k="IP origem" v={row.sourceIp ?? '—'} mono />
+          <DetailRow k={t('detail.source_ip')} v={row.sourceIp ?? '—'} mono />
           <DetailRow k="Workspace" v={row.workspaceId?.toString() ?? '—'} mono />
 
           {prettyResponse && (
             <div>
               <div className="text-[10px] uppercase tracking-wider text-zinc-500 mb-1 font-mono flex items-center justify-between">
-                <span>response do provider</span>
+                <span>{t('detail.provider_response')}</span>
                 <button
                   type="button"
                   onClick={() => void navigator.clipboard.writeText(prettyResponse)}
                   className="text-zinc-500 hover:text-zinc-200"
-                  title="Copiar"
+                  title={t('copy')}
                 >
                   <I.Copy size={10} />
                 </button>
@@ -375,6 +379,7 @@ function DetailRow({
   mono?: boolean;
   copyable?: boolean;
 }) {
+  const { t } = useTranslation('admin-ops', { keyPrefix: 'email_logs' });
   return (
     <div>
       <div className="text-[10px] uppercase tracking-wider text-zinc-500 mb-1 font-mono flex items-center justify-between">
@@ -384,7 +389,7 @@ function DetailRow({
             type="button"
             onClick={() => void navigator.clipboard.writeText(v)}
             className="text-zinc-500 hover:text-zinc-200"
-            title="Copiar"
+            title={t('copy')}
           >
             <I.Copy size={10} />
           </button>
@@ -400,8 +405,7 @@ function DetailRow({
 }
 
 function formatTs(iso: string): string {
-  const d = new Date(iso);
-  return new Intl.DateTimeFormat('pt-BR', {
+  return fmtDateTime(iso, {
     timeZone: 'America/Sao_Paulo',
     day: '2-digit',
     month: '2-digit',
@@ -409,12 +413,11 @@ function formatTs(iso: string): string {
     minute: '2-digit',
     second: '2-digit',
     hour12: false,
-  }).format(d);
+  });
 }
 
 function formatTsFull(iso: string): string {
-  const d = new Date(iso);
-  return new Intl.DateTimeFormat('pt-BR', {
+  return fmtDateTime(iso, {
     timeZone: 'America/Sao_Paulo',
     day: '2-digit',
     month: '2-digit',
@@ -423,5 +426,5 @@ function formatTsFull(iso: string): string {
     minute: '2-digit',
     second: '2-digit',
     hour12: false,
-  }).format(d) + ' BRT';
+  }) + ' BRT';
 }

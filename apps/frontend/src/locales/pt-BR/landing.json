@@ -88,6 +88,9 @@
     ]
   },
   "security": {
+    "sr_crit": "crítico:",
+    "sr_warn": "aviso:",
+    "sr_ok": "ok:",
     "eyebrow": "segurança",
     "headline_l1": "A CVE crítica não",
     "headline_l2": "espera você terminar o café.",
@@ -140,6 +143,13 @@
     ]
   },
   "showcase": {
+    "monitoring_col_server": "Servidor",
+    "monitoring_col_disk": "Disco",
+    "monitoring_col_traffic": "Tráfego",
+    "alert_disk_full": "Disco quase cheio",
+    "alert_agent_offline": "Agent offline",
+    "alert_ram_high": "RAM em uso elevado",
+    "alert_updates_pending": "Atualizações de segurança pendentes",
     "eyebrow": "em ação",
     "headline_l1": "Veja",
     "headline_em": "rodando",

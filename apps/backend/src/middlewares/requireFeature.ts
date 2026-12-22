@@ -17,6 +17,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { prisma } from '@/lib/prisma';
 import { getEntitlements, hasFeature } from '@/lib/entitlements';
 import { HttpError } from '@/lib/errors';
+import { t } from '@/lib/i18n';
 
 class PaymentRequiredError extends HttpError {
   constructor(message: string, detail: Record<string, unknown>) {
@@ -37,7 +38,7 @@ export function requireFeature(code: string, opts: RequireFeatureOpts = {}) {
 
   return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     if (!req.user) {
-      next(new HttpError(401, 'não autenticado'));
+      next(new HttpError(401, t('backend-api:common.unauthenticated')));
       return;
     }
     try {
@@ -53,7 +54,7 @@ export function requireFeature(code: string, opts: RequireFeatureOpts = {}) {
 
       if (!hasFeature(ent, code, serverIdInternal)) {
         next(
-          new PaymentRequiredError(`Feature "${code}" não está incluída no plano atual`, {
+          new PaymentRequiredError(t('backend-api:plans.feature_not_included', { feature: code }), {
             error: 'plan_required',
             code,
             plan: ent.plan.code,
@@ -75,7 +76,7 @@ export function requireAnyFeature(codes: string[], opts: RequireFeatureOpts = {}
 
   return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
     if (!req.user) {
-      next(new HttpError(401, 'não autenticado'));
+      next(new HttpError(401, t('backend-api:common.unauthenticated')));
       return;
     }
     try {
@@ -88,7 +89,7 @@ export function requireAnyFeature(codes: string[], opts: RequireFeatureOpts = {}
       const ok = codes.some((c) => hasFeature(ent, c, serverIdInternal));
       if (!ok) {
         next(
-          new PaymentRequiredError(`Nenhuma das features ${codes.join('|')} está incluída`, {
+          new PaymentRequiredError(t('backend-api:plans.none_of_features_included', { features: codes.join('|') }), {
             error: 'plan_required',
             codes,
             plan: ent.plan.code,
@@ -114,7 +115,7 @@ export async function enforceServerQuota(
   next: NextFunction,
 ): Promise<void> {
   if (!req.user) {
-    next(new HttpError(401, 'não autenticado'));
+    next(new HttpError(401, t('backend-api:common.unauthenticated')));
     return;
   }
   try {
@@ -127,7 +128,7 @@ export async function enforceServerQuota(
     if (count >= ent.plan.maxServers) {
       next(
         new PaymentRequiredError(
-          `Limite do plano ${ent.plan.name} atingido (${ent.plan.maxServers} servidores).`,
+          t('backend-api:plans.server_limit_reached', { plan: ent.plan.name, limit: ent.plan.maxServers }),
           {
             error: 'plan_quota',
             plan: ent.plan.code,

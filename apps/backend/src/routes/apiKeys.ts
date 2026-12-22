@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { workspaceId } from '@/lib/tenant';
 import { ValidationError, NotFoundError } from '@/lib/errors';
 import { generateApiKey } from '@/middlewares/requireApiKey';
+import { t } from '@/lib/i18n';
 
 const router = Router();
 
@@ -40,7 +41,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
 router.post('/', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = createSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
 
     const wid = workspaceId(req);
     const { key, hash, prefix } = generateApiKey();
@@ -79,10 +80,10 @@ router.post('/', async (req: Request, res: Response, next: NextFunction) => {
 router.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const wid = workspaceId(req);
     const row = await prisma.apiKey.findFirst({ where: { publicId, workspaceId: wid } });
-    if (!row) throw new NotFoundError('api key não encontrada');
+    if (!row) throw new NotFoundError(t('backend-api:api_keys.not_found'));
     await prisma.apiKey.update({
       where: { id: row.id },
       data: { revokedAt: new Date() },

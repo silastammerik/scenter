@@ -22,5 +22,34 @@
     "body_layout": "This is the same layout used for signup verification, alerts and notification emails.",
     "body_brand_accent_hint": "If you change the brand accent in Admin → Appearance, the highlight color follows automatically.",
     "tag": "smtp test"
+  },
+  "template": {
+    "default_tag": "message",
+    "sent_label": "sent",
+    "footer_tagline": "sCenter · central server dashboard"
+  },
+  "ticket": {
+    "tag": "SUPPORT",
+    "subject_label": "Subject:",
+    "open_panel": "Open in the support panel →",
+    "view_ticket": "View the ticket →",
+    "staff_new": {
+      "subject": "[Support] New ticket {{ref}}: {{subject}}",
+      "title": "New ticket",
+      "heading": "New ticket {{ref}}",
+      "intro_html": "{{name}} ({{email}}) opened a support ticket."
+    },
+    "staff_reply": {
+      "subject": "[Support] Reply on ticket {{ref}}: {{subject}}",
+      "title": "Reply on ticket",
+      "heading": "Reply on ticket {{ref}}",
+      "intro_html": "{{name}} replied to the ticket."
+    },
+    "user_reply": {
+      "subject": "Reply on your ticket {{ref}}: {{subject}}",
+      "title": "Reply from support",
+      "heading": "New reply on your ticket {{ref}}",
+      "intro_html": "Our team replied to your ticket \"{{subject}}\"."
+    }
   }
 }

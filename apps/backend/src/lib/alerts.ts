@@ -10,6 +10,7 @@
  */
 import type { AlertRuleId, AlertSeverity } from '@repo/types';
 import { prisma } from '@/lib/prisma';
+import { t } from '@/lib/i18n';
 import type { RuleViolation } from '@/lib/alertRules';
 
 export interface ReconcileResult {
@@ -148,6 +149,14 @@ export const MASKED_SECURITY_MESSAGE =
 /** Título mascarado pra atividade de alerta de segurança resolvido. */
 export const MASKED_SECURITY_RESOLVED_TITLE = '🔒 Questão de segurança resolvida';
 
+/**
+ * Textos do alerta mascarado no idioma do request (a máscara é aplicada na
+ * leitura, então dá pra traduzir). Fora de request cai no idioma padrão.
+ */
+export function maskedSecurityText(which: 'title' | 'message' | 'resolved_title'): string {
+  return t(`backend-core:alerts.masked_${which}`);
+}
+
 export function toAlertDTO(row: DbAlert, opts?: { maskSecurity?: boolean }) {
   const mask = opts?.maskSecurity === true && SECURITY_RULE_IDS.has(row.ruleId);
   return {
@@ -156,8 +165,8 @@ export function toAlertDTO(row: DbAlert, opts?: { maskSecurity?: boolean }) {
     serverLabel: row.server?.label ?? '',
     ruleId: row.ruleId as AlertRuleId,
     severity: row.severity as AlertSeverity,
-    title: mask ? MASKED_SECURITY_TITLE : row.title,
-    message: mask ? MASKED_SECURITY_MESSAGE : row.message,
+    title: mask ? maskedSecurityText('title') : row.title,
+    message: mask ? maskedSecurityText('message') : row.message,
     found: mask ? null : row.found,
     triggeredAt: row.triggeredAt.toISOString(),
     resolvedAt: row.resolvedAt ? row.resolvedAt.toISOString() : null,

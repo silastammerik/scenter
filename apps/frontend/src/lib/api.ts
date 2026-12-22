@@ -216,7 +216,7 @@ async function downloadFile(path: string, filename: string): Promise<void> {
   if (res.status === 401 && (await tryRefresh())) {
     res = await doFetch(path);
   }
-  if (!res.ok) throw new Error(`download falhou (HTTP ${res.status})`);
+  if (!res.ok) throw new Error(i18n.t('common:api_errors.download_failed', { status: res.status }));
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -262,7 +262,7 @@ async function uploadFile<T>(path: string, file: File, fieldName = 'file'): Prom
     const msg =
       detail && typeof detail === 'object' && 'error' in detail && typeof detail.error === 'string'
         ? detail.error
-        : `upload falhou (HTTP ${res.status})`;
+        : i18n.t('common:api_errors.upload_failed', { status: res.status });
     const err = new Error(msg) as Error & { status: number; details: unknown };
     err.status = res.status;
     err.details = detail;
@@ -1038,7 +1038,7 @@ export const api = {
     if (res.status === 401) {
       clearAuth();
       for (const h of onUnauthorizedHandlers) h();
-      throw new Error('não autorizado');
+      throw new Error(i18n.t('common:api_errors.unauthorized'));
     }
     if (!res.ok || !res.body) {
       const text = await res.text().catch(() => '');

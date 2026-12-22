@@ -1,0 +1,158 @@
+{
+  "common": {
+    "invalid_payload": "Invalid payload",
+    "invalid_query": "Invalid query",
+    "invalid_id": "Invalid id",
+    "unauthenticated": "Not authenticated",
+    "forbidden": "Permission denied",
+    "user_not_found": "User not found",
+    "plan_catalog_not_initialized": "Plan catalog not initialized",
+    "plan_unavailable": "Plan not available",
+    "invalid_cron": "Invalid cronExpr: {{expr}}",
+    "unknown_error": "unknown error"
+  },
+  "auth": {
+    "invalid_credentials": "Invalid email or password",
+    "missing_authentication": "Authentication missing",
+    "token_invalid_or_expired": "Invalid or expired token",
+    "account_disabled": "This account has been deactivated",
+    "account_inactive": "Account deactivated",
+    "google_not_configured": "Google sign-in is not configured",
+    "google_token_invalid": "Invalid Google token: {{message}}",
+    "google_email_unverified_existing": "This email is already registered, but Google has not verified this account — sign in with your password first",
+    "google_email_unverified": "Google has not verified this email",
+    "refresh_cookie_missing": "Refresh cookie missing",
+    "refresh_token_invalid": "Invalid refresh token",
+    "refresh_token_reused": "Refresh token already used",
+    "session_revoked": "Session revoked",
+    "user_missing": "User does not exist",
+    "slug_generation_failed": "Could not generate a unique slug",
+    "email_taken": "Email already registered",
+    "verification_email_failed": "Could not send the verification email: {{reason}}",
+    "resend_email_failed": "Failed to resend the email: {{reason}}",
+    "invalid_preferences": "Invalid preferences",
+    "invalid_password": "Invalid password",
+    "google_account_no_password": "This account signs in with Google; no local password is set"
+  },
+  "api_keys": {
+    "invalid": "Invalid API key",
+    "header_missing": "X-API-Key header missing",
+    "expired": "API key expired",
+    "not_found": "API key not found"
+  },
+  "plans": {
+    "feature_not_included": "Feature \"{{feature}}\" is not included in the current plan",
+    "none_of_features_included": "None of the features {{features}} is included",
+    "server_limit_reached": "{{plan}} plan limit reached ({{limit}} servers)."
+  },
+  "billing": {
+    "invoice_not_found": "Invoice not found",
+    "gateway_not_configured": "Payment gateway not configured",
+    "gateway_error": "Gateway: {{message}}",
+    "plan_no_price": "This plan has no price configured in {{currency}}",
+    "free_plan_no_checkout": "The free plan does not need a checkout",
+    "lifetime_no_checkout": "Your workspace already has a lifetime subscription — no checkout needed",
+    "no_active_subscription": "No active subscription",
+    "currency_unavailable": "Currency {{currency}} is unavailable (gateway inactive)",
+    "trial_unavailable": "The Pro trial is unavailable right now",
+    "already_lifetime": "Your workspace already has a lifetime subscription",
+    "trial_already_used": "Your workspace has already used the trial",
+    "trial_free_only": "The trial is only available to workspaces on the Free plan"
+  },
+  "landing": {
+    "invalid_locale_use": "Invalid locale (use: {{locales}})",
+    "invalid_locale": "Invalid locale",
+    "unknown_key_named": "Unknown key: {{key}}",
+    "unknown_key": "Unknown key"
+  },
+  "install": {
+    "device_code_not_found": "Device code not found",
+    "device_code_expired": "The device code has expired — generate a new one on the server",
+    "device_code_already_approved": "This device code has already been approved"
+  },
+  "tickets": {
+    "not_found": "Ticket not found",
+    "attachment_not_found": "Attachment not found",
+    "invalid_server": "Invalid server",
+    "closed": "This ticket is closed — it no longer accepts replies",
+    "file_missing": "File missing",
+    "unsupported_file_type": "Unsupported file type"
+  },
+  "alert_rules": {
+    "unknown_rule": "Unknown rule: {{ruleId}}"
+  },
+  "roadmap": {
+    "item_not_found": "Item not found",
+    "voting_closed": "This item is not open for voting"
+  },
+  "activities": {
+    "not_found": "Activity not found"
+  },
+  "admin": {
+    "invalid_server_id": "Invalid serverId",
+    "cannot_remove_own_admin": "You cannot remove your own admin role",
+    "cannot_delete_self": "You cannot delete your own account",
+    "internal_workspace_protected": "The internal workspace cannot be deactivated",
+    "workspace_no_subscription": "This workspace has no subscription",
+    "lifetime_not_cancelable": "A lifetime/founder subscription cannot be canceled from here",
+    "already_free": "This workspace is already on the Free plan",
+    "plan_code_exists": "A plan with code \"{{code}}\" already exists",
+    "plan_not_found": "Plan not found",
+    "core_plan_no_deactivate": "Core plan \"{{code}}\" cannot be deactivated",
+    "core_plan_no_delete": "Core plan \"{{code}}\" cannot be deleted",
+    "plan_in_use": "This plan is in use by {{workspaces}} workspace(s) — migrate them before deleting",
+    "api_key_required_first": "apiKey must be configured first",
+    "webhook_https_required": "The webhook endpoint must be HTTPS — set PUBLIC_API_URL",
+    "webhook_secret_required_first": "webhookSecret must be configured first",
+    "billing_inactive": "Billing is inactive — enable it before registering the webhook",
+    "public_id_required": "publicId is required",
+    "event_not_found": "Event not found",
+    "client_id_required": "clientId is required when active=true"
+  },
+  "servers": {
+    "not_found": "Server not found",
+    "server_missing": "Server not found",
+    "schedule_missing": "Schedule not found",
+    "probe_missing": "Probe not found",
+    "nothing_to_update": "No fields to update",
+    "hostname_conflict": "Another server with hostname={{host}} already exists in this workspace",
+    "hostname_port_taken": "A server with this hostname and port is already registered",
+    "command_required": "command is required",
+    "command_too_long": "command exceeds 8000 characters",
+    "timeout_out_of_range": "timeoutSec must be between 1 and 7200",
+    "task_not_found": "Task not found",
+    "task_already_terminal": "Task is already in a terminal state: {{status}}"
+  },
+  "probes": {
+    "target_empty": "Target is empty",
+    "target_invalid_icmp": "Invalid target (use an IP or hostname for ICMP)",
+    "target_invalid_http": "Invalid target for http — a full URL is expected (https://host/path): {{reason}}",
+    "target_invalid_tcp": "Invalid target (use an IP or hostname for TCP)",
+    "tcp_port_invalid": "tcp: invalid port (1-65535)",
+    "target_invalid_dns": "Invalid target (use a hostname for DNS)",
+    "dns_record_type_invalid": "dns: invalid recordType ({{allowed}})",
+    "target_invalid_ssl": "Invalid target (use a hostname for SSL)",
+    "ssl_port_invalid": "ssl_expiry: invalid port (1-65535)"
+  },
+  "validation": {
+    "invalid_hostname": "Invalid hostname",
+    "empty_message": "The message is empty",
+    "nothing_to_update": "Nothing to update",
+    "min_8_chars": "At least 8 characters",
+    "max_255_chars": "At most 255 characters",
+    "code_9_digits": "The code must have 9 digits",
+    "locale_unavailable": "Language not available",
+    "new_password_same": "The new password must be different from the current one",
+    "subject_too_short": "The subject is too short",
+    "title_too_short": "The title is too short",
+    "invalid_color": "Invalid color (format #rrggbb)",
+    "invalid_url": "Invalid URL",
+    "invalid_host": "Invalid host (hostname or IP only)",
+    "invalid_region": "Invalid region (e.g. us-east-1, sa-east-1)",
+    "invalid_access_key": "Invalid access key",
+    "invalid_email": "Invalid email",
+    "invalid_feature_code": "Invalid feature code — use the catalog (`/api/admin/plans` returns the list).",
+    "wildcard_exclusive": "`*` (wildcard) cannot be combined with other codes — use only the wildcard or only the codes.",
+    "invalid_plan_code": "code only accepts lowercase letters, digits and hyphens, and must start with a letter"
+  }
+}

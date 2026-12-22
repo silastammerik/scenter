@@ -84,7 +84,8 @@
     "admin_billing": "Gateway de pagamento",
     "admin_finance": "Financeiro",
     "changelog": "Changelog",
-    "admin_overview": "Visão geral"
+    "admin_overview": "Visão geral",
+    "admin_google_oauth": "Login Google"
   },
   "sidebar": {
     "home_aria": "Início",
@@ -254,6 +255,8 @@
       "disk": "Disco",
       "alerts": "Alertas"
     },
-    "sort_tooltip": "Ordenar"
+    "sort_tooltip": "Ordenar",
+    "cpanel_patch_available": "Nova versão patch disponível ({{version}}). Abra o servidor pra aplicar pelo sCenter.",
+    "security_counts_tooltip": "{{fail}} vulneráveis · {{warn}} avisos · {{pass}} ok (de {{total}} checks)"
   }
 }

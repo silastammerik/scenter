@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { fmtDateTime } from '@/lib/intl';
 import type { HistoryMetric, HistoryResponse, HistorySeries } from '@repo/types';
 import { api } from '@/lib/api';
 import { Card } from '@/components/ui';
@@ -144,7 +145,7 @@ export function ServerChartsTab({ serverId }: { serverId: string }) {
                 <div>
                   {t('history_since')}{' '}
                   <span className="text-zinc-300">
-                    {new Date(firstDataAt).toLocaleString(undefined, {
+                    {fmtDateTime(firstDataAt, {
                       day: '2-digit',
                       month: '2-digit',
                       hour: '2-digit',

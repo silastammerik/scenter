@@ -15,9 +15,11 @@ import { workspaceId } from '@/lib/tenant';
 import { ValidationError } from '@/lib/errors';
 import {
   ALERT_RULE_REGISTRY,
+  localizeRuleDef,
   RULE_ORDER,
 } from '@/lib/alertRuleRegistry';
 import type { AlertRuleId, AlertRuleStateDTO } from '@repo/types';
+import { t } from '@/lib/i18n';
 
 const router = Router();
 router.use(requireAuth);
@@ -49,7 +51,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
         }
       }
       return {
-        def,
+        def: localizeRuleDef(def),
         enabled: ov ? ov.enabled : null,
         params,
         updatedBy: ov?.updatedBy ?? null,
@@ -73,10 +75,10 @@ router.patch('/:ruleId', async (req: Request, res: Response, next: NextFunction)
     const wid = workspaceId(req);
     const ruleId = String(req.params.ruleId ?? '') as AlertRuleId;
     const def = ALERT_RULE_REGISTRY[ruleId];
-    if (!def) throw new ValidationError(`regra desconhecida: ${ruleId}`);
+    if (!def) throw new ValidationError(t('backend-api:alert_rules.unknown_rule', { ruleId }));
 
     const parsed = updateSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
 
     // Validação dos params: só aceita chaves declaradas no registry, com
     // bounds. Valores fora dos bounds são clampados (não rejeitamos —
@@ -144,7 +146,7 @@ router.delete('/:ruleId', async (req: Request, res: Response, next: NextFunction
     const wid = workspaceId(req);
     const ruleId = String(req.params.ruleId ?? '');
     if (!ALERT_RULE_REGISTRY[ruleId as AlertRuleId]) {
-      throw new ValidationError(`regra desconhecida: ${ruleId}`);
+      throw new ValidationError(t('backend-api:alert_rules.unknown_rule', { ruleId }));
     }
     await prisma.alertRuleConfig
       .delete({ where: { workspaceId_ruleId: { workspaceId: wid, ruleId } } })

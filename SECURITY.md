@@ -1,67 +1,70 @@
-# Política de segurança
+**English** · [Português](docs/pt-BR/SECURITY.md) · [Español](docs/es/SECURITY.md)
 
-O sCenter roda com acesso a servidores, então falhas de segurança são
-tratadas com prioridade.
+# Security policy
 
-## Versões com suporte
+sCenter runs with access to servers, so security flaws are handled with
+priority.
 
-Correções de segurança saem para a **versão mais recente** publicada em
-[Releases](https://github.com/silastammerik/scenter/releases). Se você usa
-uma versão antiga, atualize antes de reportar.
+## Supported versions
 
-## Como reportar uma vulnerabilidade
+Security fixes are released for the **latest version** published in
+[Releases](https://github.com/silastammerik/scenter/releases). If you are on
+an old version, update before reporting.
 
-**Não abra issue pública, PR nem comente em redes sociais** sobre uma falha
-ainda não corrigida.
+## How to report a vulnerability
 
-Envie um e-mail para **[silas@tammerik.com](mailto:silas@tammerik.com)** com
-o assunto começando por `[sCenter security]`.
+**Do not open a public issue or PR, and do not comment on social media**
+about a flaw that has not been fixed yet.
 
-Inclua, se possível:
+Send an email to **[silas@tammerik.com](mailto:silas@tammerik.com)** with
+the subject starting with `[sCenter security]`.
 
-- o que a falha permite fazer (impacto);
-- passo a passo para reproduzir, ou uma prova de conceito;
-- versão do sCenter e tipo de instalação (self-hosted ou scenter.cloud);
-- componente afetado (backend, frontend, agent, imagem Docker);
-- como prefere ser creditado, se quiser crédito.
+Include, if possible:
 
-Não envie dados reais de terceiros. Use dados de teste na demonstração.
+- what the flaw allows an attacker to do (impact);
+- step-by-step instructions to reproduce it, or a proof of concept;
+- sCenter version and installation type (self-hosted or scenter.cloud);
+- affected component (backend, frontend, agent, Docker image);
+- how you would like to be credited, if you want credit.
 
-## O que esperar
+Do not send real third-party data. Use test data in the demonstration.
 
-1. Confirmação de recebimento.
-2. Avaliação do relato e, se confirmado, correção em uma nova versão.
-3. Divulgação da falha depois que a correção estiver publicada, com crédito
-   a quem reportou (se a pessoa quiser).
+## What to expect
 
-O projeto é mantido por uma pessoa, então os prazos são de melhor esforço.
-Pedimos que a falha fique em sigilo até a correção sair.
+1. Acknowledgment of receipt.
+2. Assessment of the report and, if confirmed, a fix in a new version.
+3. Disclosure of the flaw after the fix is published, with credit to the
+   reporter (if they want it).
 
-## Escopo
+The project is maintained by one person, so timelines are best effort. We
+ask that the flaw be kept confidential until the fix is out.
 
-**Dentro do escopo**
+## Scope
 
-- código deste repositório (backend, frontend, agent, tipos);
-- arquivos de instalação (`docker-compose*.yml`, Dockerfiles, script de
-  instalação do agent);
-- o serviço [scenter.cloud](https://scenter.cloud).
+**In scope**
 
-**Fora do escopo**
+- code in this repository (backend, frontend, agent, types);
+- installation files (`docker-compose*.yml`, Dockerfiles, agent install
+  script);
+- the [scenter.cloud](https://scenter.cloud) service.
 
-- falhas que dependem de configuração insegura feita por quem instalou
-  (por exemplo, senha fraca ou `JWT_SECRET` exposto);
-- vulnerabilidades em dependências sem demonstração de impacto no sCenter
-  (para essas, uma issue comum resolve);
-- ataques de negação de serviço por volume, engenharia social e spam.
+**Out of scope**
 
-## Testes
+- flaws that depend on an insecure configuration made by whoever installed
+  it (for example, a weak password or an exposed `JWT_SECRET`);
+- vulnerabilities in dependencies with no demonstrated impact on sCenter
+  (for those, a regular issue is enough);
+- volumetric denial-of-service attacks, social engineering and spam.
 
-Teste apenas em instalações suas. No scenter.cloud, não acesse dados de
-outras contas, não degrade o serviço e pare ao confirmar a falha.
+## Testing
 
-## Para quem instala (self-hosted)
+Test only on your own installations. On scenter.cloud, do not access data
+from other accounts, do not degrade the service, and stop once you have
+confirmed the flaw.
 
-- Defina `JWT_SECRET` e `POSTGRES_PASSWORD` fortes e únicos.
-- Publique o painel somente por HTTPS.
-- Não exponha Postgres nem Redis para a internet.
-- Mantenha o sCenter atualizado com a última versão.
+## For those who install it (self-hosted)
+
+- Set strong, unique values for `JWT_SECRET` and `POSTGRES_PASSWORD`.
+- Publish the panel over HTTPS only.
+- Do not expose Postgres or Redis to the internet.
+- Keep sCenter up to date with the latest version.

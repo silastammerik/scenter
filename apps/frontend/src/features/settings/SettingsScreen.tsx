@@ -13,6 +13,8 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+
+import { fmtDateTime } from '@/lib/intl';
 import type { SystemSettingsDTO, UserPreferences } from '@repo/types';
 import type { ApiKeyDTO } from '@/lib/api';
 import { I } from '@/components/icons';
@@ -1039,17 +1041,17 @@ function ApiKeyRow({
           )}
         </div>
         <div className="text-[11px] text-zinc-500 font-mono mt-0.5">
-          {t('apikeys.created_at', { date: new Date(k.createdAt).toLocaleString() })}
+          {t('apikeys.created_at', { date: fmtDateTime(k.createdAt) })}
           {k.lastUsedAt && (
             <>
               {' · '}
-              {t('apikeys.last_used', { date: new Date(k.lastUsedAt).toLocaleString() })}
+              {t('apikeys.last_used', { date: fmtDateTime(k.lastUsedAt) })}
             </>
           )}
           {k.expiresAt && (
             <>
               {' · '}
-              {t('apikeys.expires_at', { date: new Date(k.expiresAt).toLocaleString() })}
+              {t('apikeys.expires_at', { date: fmtDateTime(k.expiresAt) })}
             </>
           )}
         </div>

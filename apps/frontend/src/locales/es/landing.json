@@ -1,6 +1,6 @@
 {
   "seo": {
-    "title": "sCenter — Retomá el control de tus servidores",
+    "title": "sCenter — Retoma el control de tus servidores",
     "description": "Monitor de fleet Linux para SysAdmin y DevOps. Cruza cada host con NVD + CISA KEV y muestra la CVE crítica antes del exploit. Gratis para empezar."
   },
   "nav": {
@@ -16,7 +16,7 @@
   "hero": {
     "badge_new": "nuevo",
     "badge_text": "Para SysAdmins y equipos DevOps con fleet Linux",
-    "headline_l1": "Retomá el",
+    "headline_l1": "Retoma el",
     "headline_l2_prefix": "control",
     "headline_l2_suffix": "de tus servidores.",
     "subline": "Una CVE crítica salió hace 4 horas. El disco llegó al 95% a las 3 de la mañana. El backup de ayer ni siquiera corrió. Las herramientas genéricas no cruzan la vulnerabilidad con tu inventario, los logs están en 8 lugares, y cuando llega la alerta el exploit ya está corriendo. sCenter da vuelta a eso: monitorea, cruza con NVD + CISA KEV y te avisa — antes de que el incidente se vuelva un problema.",
@@ -24,7 +24,7 @@
     "cta_create": "Crear cuenta — es gratis",
     "cta_signin": "Entrar",
     "shortcut_hint": "agent listo en 30 segundos por curl",
-    "install_cmd_label": "instalá el agent en tu servidor",
+    "install_cmd_label": "instala el agent en tu servidor",
     "install_cmd_copy": "Copiar",
     "install_cmd_copied": "Copiado ✓",
     "install_cmd_copy_aria": "Copiar comando de instalación"
@@ -61,33 +61,36 @@
   },
   "how": {
     "eyebrow": "cómo funciona",
-    "headline_l1": "Conectá. Detectá.",
-    "headline_l2": "Protegé. Respondé.",
+    "headline_l1": "Conecta. Detecta.",
+    "headline_l2": "Protege. Responde.",
     "aside": "Sin reinstalar paneles. Sin migrar datos. sCenter lee lo que ya está ahí, lo cruza con NVD + CISA KEV y te avisa antes de que sea incidente.",
     "steps": [
       {
-        "title": "Conectá",
-        "body": "Un curl, sin token. El agent abre un code de aprobación, lo confirmás en el dashboard y ya está enviando datos. Funciona en cualquier distro Linux. Si hay cPanel/WHM, Plesk Obsidian o DirectAdmin, el módulo se detecta y agrega inventario de cuentas + backups.",
+        "title": "Conecta",
+        "body": "Un curl, sin token. El agent abre un code de aprobación, lo confirmas en el dashboard y ya está enviando datos. Funciona en cualquier distro Linux. Si hay cPanel/WHM, Plesk Obsidian o DirectAdmin, el módulo se detecta y agrega inventario de cuentas + backups.",
         "cmd": "curl -fsSL https://api.scenter.cloud/agent/install.sh | sudo bash"
       },
       {
-        "title": "Detectá",
+        "title": "Detecta",
         "body": "Recursos cada 60s (CPU, RAM, disco, network, load), servicios y procesos, probes HTTP/TCP/DNS/SSL/ICMP. Todo en un panel — ves el servidor caliente y el servicio caído antes de que el usuario abra el ticket.",
         "cmd": "fleet view · sparklines de 90 días · refresh 60s"
       },
       {
-        "title": "Protegé",
+        "title": "Protege",
         "body": "Cruzamos tu inventario (kernel, paquetes, panel) con NVD + CISA KEV en tiempo real. Solo las CVEs que realmente te afectan aparecen, con severidad, estado de exploit y link al fix. Hardening de SSH, sysctl y fail2ban con botón.",
         "cmd": "CVEs filtradas por inventario · ~30 checks de hardening por servidor"
       },
       {
-        "title": "Respondé",
+        "title": "Responde",
         "body": "13 reglas de alerta con umbrales editables (workspace Y per-server). Notificación en el navegador cuando dispara Y cuando se resuelve. Comandos shell agendados, terminal directo en el servidor, login WHM/Plesk en 1 clic — todo auditado.",
         "cmd": "alertas en vivo via SSE · digest diario para críticos antiguos"
       }
     ]
   },
   "security": {
+    "sr_crit": "crítico:",
+    "sr_warn": "aviso:",
+    "sr_ok": "ok:",
     "eyebrow": "seguridad",
     "headline_l1": "La CVE crítica no",
     "headline_l2": "espera a que termines el café.",
@@ -124,7 +127,7 @@
   },
   "features": {
     "eyebrow": "detectar · proteger · responder",
-    "headline_prefix": "Todo lo que necesitás antes de que",
+    "headline_prefix": "Todo lo que necesitas antes de que",
     "headline_em": "sea un incidente",
     "headline_suffix": "— en una pantalla.",
     "items": [
@@ -140,6 +143,13 @@
     ]
   },
   "showcase": {
+    "monitoring_col_server": "Servidor",
+    "monitoring_col_disk": "Disco",
+    "monitoring_col_traffic": "Tráfico",
+    "alert_disk_full": "Disco casi lleno",
+    "alert_agent_offline": "Agent offline",
+    "alert_ram_high": "Uso elevado de RAM",
+    "alert_updates_pending": "Actualizaciones de seguridad pendientes",
     "eyebrow": "en acción",
     "headline_l1": "Velo",
     "headline_em": "corriendo",
@@ -156,7 +166,7 @@
       {
         "eyebrow": "monitoreo",
         "title": "Recursos de todos los servidores en una sola vista",
-        "body": "CPU, RAM, disco y tráfico de red cada 60s. Sparklines por servidor, ordenamiento por uso, filtro por estado. Cuando algo cruza el umbral se vuelve alerta automáticamente — no tenés que abrir cada servidor para chequear.",
+        "body": "CPU, RAM, disco y tráfico de red cada 60s. Sparklines por servidor, ordenamiento por uso, filtro por estado. Cuando algo cruza el umbral se vuelve alerta automáticamente — no tienes que abrir cada servidor para chequear.",
         "mockup": "monitoring"
       },
       {
@@ -167,7 +177,7 @@
       },
       {
         "eyebrow": "vulnerabilidades",
-        "title": "CVEs cruzadas con lo que realmente tenés",
+        "title": "CVEs cruzadas con lo que realmente tienes",
         "body": "Sync continuo de NVD + CISA KEV. Cruzamos automáticamente contra kernel, paquetes y versión de panel — solo ves lo que aplica. Badge KEV para explotación activa. Versión instalada × versión de corrección lado a lado.",
         "mockup": "vulnerabilities"
       }
@@ -175,9 +185,9 @@
   },
   "pricing": {
     "eyebrow": "precios",
-    "headline_l1": "Empezá gratis.",
-    "headline_l2": "Pagá cuando necesites más.",
-    "subline": "Empezá en Free y hacé upgrade cuando necesites más. Sin tarjeta para crear cuenta.",
+    "headline_l1": "Empieza gratis.",
+    "headline_l2": "Paga cuando necesites más.",
+    "subline": "Empieza en Free y haz upgrade cuando necesites más. Sin tarjeta para crear cuenta.",
     "plans": [
       {
         "code": "free",
@@ -211,7 +221,7 @@
           "Comandos shell agendados",
           "Probes HTTP/TCP/DNS/SSL expiry",
           "Backups consolidados",
-          "¿Más de 50 servidores? Hablá con nosotros"
+          "¿Más de 50 servidores? Habla con nosotros"
         ],
         "cta": "Suscribir Pro"
       }
@@ -232,8 +242,8 @@
     ]
   },
   "cta": {
-    "headline_l1": "Dejá de adivinar.",
-    "headline_l2": "Empezá a ver.",
+    "headline_l1": "Deja de adivinar.",
+    "headline_l2": "Empieza a ver.",
     "subline": "Gratis para empezar, sin tarjeta. Funciona en cualquier servidor Linux — con módulos opcionales para cPanel, Plesk y DirectAdmin.",
     "create": "Crear cuenta",
     "signin": "Entrar",

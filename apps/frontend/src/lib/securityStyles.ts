@@ -10,30 +10,41 @@
 
 import type { SecurityCheckStatus } from '@repo/types';
 
+import i18n from '@/i18n';
+
 export const SECURITY_STATUS_STYLES: Record<
   SecurityCheckStatus,
   { label: string; border: string; bg: string; text: string }
 > = {
   pass: {
-    label: 'ok',
+    // Getter: traduz na hora do uso (render), não congela no import.
+    get label() {
+      return i18n.t('common:security_status.pass');
+    },
     border: 'border-emerald-500/30',
     bg: 'bg-emerald-500/10',
     text: 'text-emerald-200',
   },
   fail: {
-    label: 'vulnerável',
+    get label() {
+      return i18n.t('common:security_status.fail');
+    },
     border: 'border-rose-500/30',
     bg: 'bg-rose-500/10',
     text: 'text-rose-200',
   },
   warn: {
-    label: 'aviso',
+    get label() {
+      return i18n.t('common:security_status.warn');
+    },
     border: 'border-amber-500/30',
     bg: 'bg-amber-500/10',
     text: 'text-amber-200',
   },
   unknown: {
-    label: 'n/d',
+    get label() {
+      return i18n.t('common:security_status.unknown');
+    },
     border: 'border-zinc-500/30',
     bg: 'bg-white/[.03]',
     text: 'text-zinc-300',

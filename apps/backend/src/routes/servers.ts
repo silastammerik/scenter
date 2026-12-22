@@ -72,6 +72,7 @@ import {
   toScheduledShellDTO,
 } from '@/lib/scheduledShell';
 import { pingHost } from '@/lib/icmpPing';
+import { t } from '@/lib/i18n';
 
 const AGENT_ONLINE_THRESHOLD_MS = 3 * 60_000;
 
@@ -438,7 +439,7 @@ async function loadOwnedServer(req: Request, publicId: string) {
   const row = await prisma.server.findFirst({
     where: { publicId, workspaceId: wid },
   });
-  if (!row) throw new NotFoundError('servidor não encontrado');
+  if (!row) throw new NotFoundError(t('backend-api:servers.not_found'));
   return row;
 }
 
@@ -454,7 +455,7 @@ const cveTimingBody = z.object({
 router.get('/:id/cve-timing', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const row = await loadOwnedServer(req, publicId);
     const ws = await getCveAutoApplyPolicy(workspaceId(req));
     const overrideMode = (row.cveAutoApplyMode as 'window' | 'immediate' | null) ?? null;
@@ -475,9 +476,9 @@ router.get('/:id/cve-timing', async (req: Request, res: Response, next: NextFunc
 router.put('/:id/cve-timing', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const parsed = cveTimingBody.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const row = await loadOwnedServer(req, publicId);
     const wid = workspaceId(req);
     const { timing, hourUtc } = parsed.data;
@@ -527,7 +528,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
 router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const wid = workspaceId(req);
     const dto = await cached(`server:w${wid}:${publicId}`, 5, async () => {
       const row = await loadOwnedServer(req, publicId);
@@ -553,11 +554,11 @@ router.get('/:id', async (req: Request, res: Response, next: NextFunction) => {
 router.patch('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const parsed = updateServerSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     if (Object.keys(parsed.data).length === 0) {
-      throw new ValidationError('nenhum campo pra atualizar');
+      throw new ValidationError(t('backend-api:servers.nothing_to_update'));
     }
     const row = await loadOwnedServer(req, publicId);
 
@@ -576,7 +577,7 @@ router.patch('/:id', async (req: Request, res: Response, next: NextFunction) => 
       });
       if (conflict) {
         throw new ConflictError(
-          `já existe outro servidor com hostname=${newHostname}${newPort ? `:${newPort}` : ''} neste workspace`,
+          t('backend-api:servers.hostname_conflict', { host: `${newHostname}${newPort ? `:${newPort}` : ''}` }),
         );
       }
     }
@@ -597,7 +598,7 @@ router.patch('/:id', async (req: Request, res: Response, next: NextFunction) => 
 router.post('/', enforceServerQuota, async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = createServerSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
 
     const { label, hostname } = parsed.data;
     const group = parsed.data.group ?? null;
@@ -639,7 +640,7 @@ router.post('/', enforceServerQuota, async (req: Request, res: Response, next: N
       });
     } catch (err) {
       if (err instanceof Error && err.message.includes('Unique constraint')) {
-        throw new ConflictError('já existe um servidor cadastrado com esse hostname e porta');
+        throw new ConflictError(t('backend-api:servers.hostname_port_taken'));
       }
       throw err;
     }
@@ -678,9 +679,9 @@ router.post('/', enforceServerQuota, async (req: Request, res: Response, next: N
 router.post('/:id/whm-credentials', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const parsed = whmCredentialsSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
 
     const server = await loadOwnedServer(req, publicId);
     const id = server.id;
@@ -720,7 +721,7 @@ router.post('/:id/whm-credentials', async (req: Request, res: Response, next: Ne
 router.delete('/:id/whm-credentials', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const row = await loadOwnedServer(req, publicId);
     const id = row.id;
     await prisma.server.update({
@@ -741,7 +742,7 @@ router.delete('/:id/whm-credentials', async (req: Request, res: Response, next: 
 router.get('/:id/agent-token', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const row = await loadOwnedServer(req, publicId);
     const id = row.id;
     if (!row.agentToken) {
@@ -770,7 +771,7 @@ router.get('/:id/agent-token', async (req: Request, res: Response, next: NextFun
 router.post('/:id/regenerate-agent-token', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const row = await loadOwnedServer(req, publicId);
     const id = row.id;
     const agentToken = generateAgentToken();
@@ -797,9 +798,9 @@ const taskCreateSchema = z.object({
 router.post('/:id/tasks', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const parsed = taskCreateSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     // (tool já é garantido por taskCreateSchema, derivado de SUPPORTED_TOOLS.)
     // Paywall por tool — algumas só ficam liberadas no Pro ou em servers
     // com addon cPanel/Plesk. Resolvemos serverId depois (pra reaproveitar
@@ -815,15 +816,15 @@ router.post('/:id/tasks', async (req: Request, res: Response, next: NextFunction
     if (parsed.data.tool === 'run_shell') {
       const raw = normalizedParams as Record<string, unknown> | null;
       const command = raw && typeof raw.command === 'string' ? raw.command : '';
-      if (!command.trim()) throw new ValidationError('command obrigatório');
-      if (command.length > 8000) throw new ValidationError('command excede 8000 caracteres');
+      if (!command.trim()) throw new ValidationError(t('backend-api:servers.command_required'));
+      if (command.length > 8000) throw new ValidationError(t('backend-api:servers.command_too_long'));
       let timeoutSec: number | undefined;
       if (raw && raw.timeoutSec != null) {
-        const t = Number(raw.timeoutSec);
-        if (!Number.isFinite(t) || t < 1 || t > 7200) {
-          throw new ValidationError('timeoutSec deve estar entre 1 e 7200');
+        const sec = Number(raw.timeoutSec);
+        if (!Number.isFinite(sec) || sec < 1 || sec > 7200) {
+          throw new ValidationError(t('backend-api:servers.timeout_out_of_range'));
         }
-        timeoutSec = Math.round(t);
+        timeoutSec = Math.round(sec);
       }
       normalizedParams = {
         commandB64: Buffer.from(command, 'utf8').toString('base64'),
@@ -842,7 +843,7 @@ router.post('/:id/tasks', async (req: Request, res: Response, next: NextFunction
       if (!hasFeature(ent, requiredFeature, id)) {
         throw new HttpError(
           402,
-          `Feature "${requiredFeature}" não está incluída no plano atual`,
+          t('backend-api:plans.feature_not_included', { feature: requiredFeature }),
           { error: 'plan_required', code: requiredFeature, plan: ent.plan.code },
         );
       }
@@ -865,7 +866,7 @@ router.post('/:id/tasks', async (req: Request, res: Response, next: NextFunction
 router.get('/:id/tasks', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const _ownCheck = await loadOwnedServer(req, publicId);
     const id = _ownCheck.id;
     const tool = typeof req.query.tool === 'string' ? req.query.tool : null;
@@ -891,7 +892,7 @@ router.get('/:id/tasks', async (req: Request, res: Response, next: NextFunction)
 router.get('/:id/active-tasks', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const tool = typeof req.query.tool === 'string' ? req.query.tool : null;
     const server = await loadOwnedServer(req, publicId);
     const where: Record<string, unknown> = {
@@ -930,12 +931,12 @@ router.get('/:id/tasks/:taskId', async (req: Request, res: Response, next: NextF
   try {
     const publicId = (req.params.id ?? '').trim();
     const taskId = Number.parseInt(req.params.taskId ?? '', 10);
-    if (!publicId || !Number.isFinite(taskId)) throw new ValidationError('id inválido');
+    if (!publicId || !Number.isFinite(taskId)) throw new ValidationError(t('backend-api:common.invalid_id'));
     const row = await loadOwnedServer(req, publicId);
     const task = await prisma.agentTask.findFirst({
       where: { id: taskId, serverId: row.id, workspaceId: workspaceId(req) },
     });
-    if (!task) throw new NotFoundError('task não encontrada');
+    if (!task) throw new NotFoundError(t('backend-api:servers.task_not_found'));
     res.json(taskToDTO(task));
   } catch (err) {
     next(err);
@@ -958,14 +959,14 @@ router.post(
     try {
       const publicId = (req.params.id ?? '').trim();
       const taskId = Number.parseInt(req.params.taskId ?? '', 10);
-      if (!publicId || !Number.isFinite(taskId)) throw new ValidationError('id inválido');
+      if (!publicId || !Number.isFinite(taskId)) throw new ValidationError(t('backend-api:common.invalid_id'));
       const row = await loadOwnedServer(req, publicId);
       const task = await prisma.agentTask.findFirst({
         where: { id: taskId, serverId: row.id, workspaceId: workspaceId(req) },
       });
-      if (!task) throw new NotFoundError('task não encontrada');
+      if (!task) throw new NotFoundError(t('backend-api:servers.task_not_found'));
       if (task.status === 'done' || task.status === 'failed' || task.status === 'expired') {
-        throw new ConflictError(`task já em estado terminal: ${task.status}`);
+        throw new ConflictError(t('backend-api:servers.task_already_terminal', { status: task.status }));
       }
       const updated = await prisma.agentTask.update({
         where: { id: task.id },
@@ -1022,7 +1023,7 @@ function taskToDTO(t: DbTask): AgentTaskDTO {
 router.post('/:id/refresh', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const _ownCheck = await loadOwnedServer(req, publicId);
     const id = _ownCheck.id;
     // Lazy-imported to avoid circular dependency: queues.ts imports
@@ -1144,7 +1145,7 @@ function bucketize(
 router.get('/:id/history', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const _ownCheck = await loadOwnedServer(req, publicId);
     const id = _ownCheck.id;
 
@@ -1206,7 +1207,7 @@ router.get('/:id/history', async (req: Request, res: Response, next: NextFunctio
 router.get('/:id/snapshot', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const row = await loadOwnedServer(req, publicId);
     const id = row.id;
     const { whm, agent } = await loadLatestSnapshots(id);
@@ -1223,7 +1224,7 @@ router.get('/:id/snapshot', async (req: Request, res: Response, next: NextFuncti
 router.get('/:id/package-updates', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const _ownCheck = await loadOwnedServer(req, publicId);
     const id = _ownCheck.id;
     const snap = await prisma.snapshot.findFirst({
@@ -1251,7 +1252,7 @@ router.get('/:id/package-updates', async (req: Request, res: Response, next: Nex
 router.get('/:id/security', requireFeature('security.read', { serverParam: 'id' }), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const _ownCheck = await loadOwnedServer(req, publicId);
     const id = _ownCheck.id;
     const snap = await prisma.snapshot.findFirst({
@@ -1279,7 +1280,7 @@ router.get('/:id/security', requireFeature('security.read', { serverParam: 'id' 
 router.get('/:id/alerts', requireFeature('alerts.read', { serverParam: 'id' }), async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const row = await loadOwnedServer(req, publicId);
     const includeResolved = req.query.includeResolved === '1';
     const rows = await prisma.alert.findMany({
@@ -1310,7 +1311,7 @@ router.get('/:id/alerts', requireFeature('alerts.read', { serverParam: 'id' }), 
 router.delete('/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
 
     // Confirma que existe E pertence ao workspace do caller antes de
     // deletar. Sem o filtro um admin de outro tenant poderia derrubar
@@ -1474,7 +1475,7 @@ router.use(
 router.get('/:id/scheduled-shell', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const server = await loadOwnedServer(req, publicId);
     const rows = await prisma.scheduledShellTask.findMany({
       where: { serverId: server.id, workspaceId: server.workspaceId },
@@ -1508,11 +1509,11 @@ router.get('/:id/scheduled-shell', async (req: Request, res: Response, next: Nex
 router.post('/:id/scheduled-shell', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const parsed = scheduledCreateSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     if (!isValidCron(parsed.data.cronExpr)) {
-      throw new ValidationError(`cronExpr inválido: ${parsed.data.cronExpr}`);
+      throw new ValidationError(t('backend-api:common.invalid_cron', { expr: parsed.data.cronExpr }));
     }
     const server = await loadOwnedServer(req, publicId);
     const nextRunAt = nextCronAfter(parsed.data.cronExpr);
@@ -1557,17 +1558,17 @@ router.patch(
     try {
       const publicId = (req.params.id ?? '').trim();
       const scheduledPublicId = (req.params.scheduledId ?? '').trim();
-      if (!publicId || !scheduledPublicId) throw new ValidationError('id inválido');
+      if (!publicId || !scheduledPublicId) throw new ValidationError(t('backend-api:common.invalid_id'));
       const parsed = scheduledUpdateSchema.safeParse(req.body);
-      if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+      if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
       if (parsed.data.cronExpr && !isValidCron(parsed.data.cronExpr)) {
-        throw new ValidationError(`cronExpr inválido: ${parsed.data.cronExpr}`);
+        throw new ValidationError(t('backend-api:common.invalid_cron', { expr: parsed.data.cronExpr }));
       }
       const server = await loadOwnedServer(req, publicId);
       const existing = await prisma.scheduledShellTask.findFirst({
         where: { publicId: scheduledPublicId, serverId: server.id, workspaceId: server.workspaceId },
       });
-      if (!existing) throw new NotFoundError('agendamento');
+      if (!existing) throw new NotFoundError(t('backend-api:servers.schedule_missing'));
 
       const data: Record<string, unknown> = {};
       if (parsed.data.name !== undefined) data.name = parsed.data.name;
@@ -1615,12 +1616,12 @@ router.delete(
     try {
       const publicId = (req.params.id ?? '').trim();
       const scheduledPublicId = (req.params.scheduledId ?? '').trim();
-      if (!publicId || !scheduledPublicId) throw new ValidationError('id inválido');
+      if (!publicId || !scheduledPublicId) throw new ValidationError(t('backend-api:common.invalid_id'));
       const server = await loadOwnedServer(req, publicId);
       const existing = await prisma.scheduledShellTask.findFirst({
         where: { publicId: scheduledPublicId, serverId: server.id, workspaceId: server.workspaceId },
       });
-      if (!existing) throw new NotFoundError('agendamento');
+      if (!existing) throw new NotFoundError(t('backend-api:servers.schedule_missing'));
       await prisma.scheduledShellTask.delete({ where: { id: existing.id } });
       res.status(204).end();
     } catch (err) {
@@ -1639,12 +1640,12 @@ router.post(
     try {
       const publicId = (req.params.id ?? '').trim();
       const scheduledPublicId = (req.params.scheduledId ?? '').trim();
-      if (!publicId || !scheduledPublicId) throw new ValidationError('id inválido');
+      if (!publicId || !scheduledPublicId) throw new ValidationError(t('backend-api:common.invalid_id'));
       const server = await loadOwnedServer(req, publicId);
       const sched = await prisma.scheduledShellTask.findFirst({
         where: { publicId: scheduledPublicId, serverId: server.id, workspaceId: server.workspaceId },
       });
-      if (!sched) throw new NotFoundError('agendamento');
+      if (!sched) throw new NotFoundError(t('backend-api:servers.schedule_missing'));
 
       const commandB64 = Buffer.from(sched.command, 'utf8').toString('base64');
       const task = await prisma.agentTask.create({
@@ -1690,11 +1691,11 @@ router.post(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const publicId = (req.params.id ?? '').trim();
-      if (!publicId) throw new ValidationError('id inválido');
+      if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
       const server = await loadOwnedServer(req, publicId);
       const target =
         typeof req.query.target === 'string' ? req.query.target.trim() : server.hostname;
-      if (!target) throw new ValidationError('target vazio');
+      if (!target) throw new ValidationError(t('backend-api:probes.target_empty'));
       const result = await pingHost(target, { timeoutSec: 8 });
       res.json({
         ok: result.ok,
@@ -1754,11 +1755,11 @@ function validateProbePayload(
   params: Record<string, unknown> | undefined,
 ): { target: string; paramsJson: string | null } {
   const trimmed = target.trim();
-  if (!trimmed) throw new ValidationError('target vazio');
+  if (!trimmed) throw new ValidationError(t('backend-api:probes.target_empty'));
   switch (kind) {
     case 'icmp':
       if (!HOSTNAME_RE.test(trimmed)) {
-        throw new ValidationError('target inválido (use IP ou hostname pra ICMP)');
+        throw new ValidationError(t('backend-api:probes.target_invalid_icmp'));
       }
       return { target: trimmed, paramsJson: null };
     case 'http': {
@@ -1769,7 +1770,7 @@ function validateProbePayload(
         }
       } catch (err) {
         throw new ValidationError(
-          `target inválido pra http — esperado URL completa (https://host/path): ${err instanceof Error ? err.message : String(err)}`,
+          t('backend-api:probes.target_invalid_http', { reason: err instanceof Error ? err.message : String(err) }),
         );
       }
       const p = params ?? {};
@@ -1789,22 +1790,22 @@ function validateProbePayload(
     }
     case 'tcp': {
       if (!HOSTNAME_RE.test(trimmed)) {
-        throw new ValidationError('target inválido (use IP ou hostname pra TCP)');
+        throw new ValidationError(t('backend-api:probes.target_invalid_tcp'));
       }
       const port = typeof params?.port === 'number' ? params.port : NaN;
       if (!Number.isInteger(port) || port < 1 || port > 65535) {
-        throw new ValidationError('tcp: port inválido (1-65535)');
+        throw new ValidationError(t('backend-api:probes.tcp_port_invalid'));
       }
       return { target: trimmed, paramsJson: JSON.stringify({ port }) };
     }
     case 'dns': {
       if (!HOSTNAME_RE.test(trimmed)) {
-        throw new ValidationError('target inválido (use hostname pra DNS)');
+        throw new ValidationError(t('backend-api:probes.target_invalid_dns'));
       }
       const allowed = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'NS'] as const;
       const recordType = (params?.recordType as string) ?? 'A';
       if (!(allowed as readonly string[]).includes(recordType)) {
-        throw new ValidationError(`dns: recordType inválido (${allowed.join('/')})`);
+        throw new ValidationError(t('backend-api:probes.dns_record_type_invalid', { allowed: allowed.join('/') }));
       }
       const expectedValue =
         typeof params?.expectedValue === 'string' && (params.expectedValue as string).length > 0
@@ -1821,13 +1822,13 @@ function validateProbePayload(
     }
     case 'ssl_expiry': {
       if (!HOSTNAME_RE.test(trimmed)) {
-        throw new ValidationError('target inválido (use hostname pra SSL)');
+        throw new ValidationError(t('backend-api:probes.target_invalid_ssl'));
       }
       const port = typeof params?.port === 'number' && Number.isInteger(params.port)
         ? (params.port as number)
         : 443;
       if (port < 1 || port > 65535) {
-        throw new ValidationError('ssl_expiry: port inválido (1-65535)');
+        throw new ValidationError(t('backend-api:probes.ssl_port_invalid'));
       }
       const warnDaysBeforeExpiry =
         typeof params?.warnDaysBeforeExpiry === 'number' && (params.warnDaysBeforeExpiry as number) >= 1
@@ -1906,7 +1907,7 @@ router.use(
 router.get('/:id/scheduled-probes', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const server = await loadOwnedServer(req, publicId);
     const rows = await prisma.scheduledProxyProbe.findMany({
       where: { serverId: server.id, workspaceId: server.workspaceId },
@@ -1921,11 +1922,11 @@ router.get('/:id/scheduled-probes', async (req: Request, res: Response, next: Ne
 router.post('/:id/scheduled-probes', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.id ?? '').trim();
-    if (!publicId) throw new ValidationError('id inválido');
+    if (!publicId) throw new ValidationError(t('backend-api:common.invalid_id'));
     const parsed = probeCreateSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     if (!isValidCron(parsed.data.cronExpr)) {
-      throw new ValidationError(`cronExpr inválido: ${parsed.data.cronExpr}`);
+      throw new ValidationError(t('backend-api:common.invalid_cron', { expr: parsed.data.cronExpr }));
     }
     const server = await loadOwnedServer(req, publicId);
     const kind = parsed.data.kind ?? 'icmp';
@@ -1968,17 +1969,17 @@ router.patch(
     try {
       const publicId = (req.params.id ?? '').trim();
       const probePublicId = (req.params.probeId ?? '').trim();
-      if (!publicId || !probePublicId) throw new ValidationError('id inválido');
+      if (!publicId || !probePublicId) throw new ValidationError(t('backend-api:common.invalid_id'));
       const parsed = probeUpdateSchema.safeParse(req.body);
-      if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+      if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
       if (parsed.data.cronExpr && !isValidCron(parsed.data.cronExpr)) {
-        throw new ValidationError(`cronExpr inválido: ${parsed.data.cronExpr}`);
+        throw new ValidationError(t('backend-api:common.invalid_cron', { expr: parsed.data.cronExpr }));
       }
       const server = await loadOwnedServer(req, publicId);
       const existing = await prisma.scheduledProxyProbe.findFirst({
         where: { publicId: probePublicId, serverId: server.id, workspaceId: server.workspaceId },
       });
-      if (!existing) throw new NotFoundError('probe');
+      if (!existing) throw new NotFoundError(t('backend-api:servers.probe_missing'));
       const data: Record<string, unknown> = {};
       if (parsed.data.name !== undefined) data.name = parsed.data.name;
       if (parsed.data.timeoutSec !== undefined) data.timeoutSec = parsed.data.timeoutSec;
@@ -2028,12 +2029,12 @@ router.delete(
     try {
       const publicId = (req.params.id ?? '').trim();
       const probePublicId = (req.params.probeId ?? '').trim();
-      if (!publicId || !probePublicId) throw new ValidationError('id inválido');
+      if (!publicId || !probePublicId) throw new ValidationError(t('backend-api:common.invalid_id'));
       const server = await loadOwnedServer(req, publicId);
       const existing = await prisma.scheduledProxyProbe.findFirst({
         where: { publicId: probePublicId, serverId: server.id, workspaceId: server.workspaceId },
       });
-      if (!existing) throw new NotFoundError('probe');
+      if (!existing) throw new NotFoundError(t('backend-api:servers.probe_missing'));
       await prisma.scheduledProxyProbe.delete({ where: { id: existing.id } });
       res.status(204).end();
     } catch (err) {
@@ -2049,12 +2050,12 @@ router.post(
     try {
       const publicId = (req.params.id ?? '').trim();
       const probePublicId = (req.params.probeId ?? '').trim();
-      if (!publicId || !probePublicId) throw new ValidationError('id inválido');
+      if (!publicId || !probePublicId) throw new ValidationError(t('backend-api:common.invalid_id'));
       const server = await loadOwnedServer(req, publicId);
       const probe = await prisma.scheduledProxyProbe.findFirst({
         where: { publicId: probePublicId, serverId: server.id, workspaceId: server.workspaceId },
       });
-      if (!probe) throw new NotFoundError('probe');
+      if (!probe) throw new NotFoundError(t('backend-api:servers.probe_missing'));
       // Ping ICMP. `target` pode vir como URL legacy — extrai host.
       const host = probe.target.replace(/^https?:\/\//i, '').split('/')[0]!.split(':')[0]!;
       const result = await pingHost(host, { timeoutSec: probe.timeoutSec });
@@ -2110,13 +2111,13 @@ router.get(
     try {
       const publicId = (req.params.id ?? '').trim();
       const probePublicId = (req.params.probeId ?? '').trim();
-      if (!publicId || !probePublicId) throw new ValidationError('id inválido');
+      if (!publicId || !probePublicId) throw new ValidationError(t('backend-api:common.invalid_id'));
       const server = await loadOwnedServer(req, publicId);
       const probe = await prisma.scheduledProxyProbe.findFirst({
         where: { publicId: probePublicId, serverId: server.id, workspaceId: server.workspaceId },
         select: { id: true },
       });
-      if (!probe) throw new NotFoundError('probe');
+      if (!probe) throw new NotFoundError(t('backend-api:servers.probe_missing'));
       const sinceMin = req.query.sinceMin ? Number(req.query.sinceMin) : null;
       const where: Record<string, unknown> = { probeId: probe.id };
       if (sinceMin && Number.isFinite(sinceMin) && sinceMin > 0) {

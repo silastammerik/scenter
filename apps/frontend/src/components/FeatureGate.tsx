@@ -18,7 +18,7 @@
  */
 
 import type { ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { useEntitlements } from '@/lib/EntitlementsContext';
 import { I } from '@/components/icons';
 // Navigate via History API + custom event — `router.ts` escuta
@@ -69,6 +69,7 @@ interface UpgradeBadgeProps {
  *   </FeatureGate>
  */
 export function UpgradeBadge({ feature, label, className }: UpgradeBadgeProps) {
+  const { t } = useTranslation('billing');
   const display = label ?? deriveLabel(feature);
   return (
     <button
@@ -79,7 +80,7 @@ export function UpgradeBadge({ feature, label, className }: UpgradeBadgeProps) {
         'inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono ' +
           'bg-amber-500/10 text-amber-300 ring-1 ring-amber-500/30 hover:bg-amber-500/20 transition-colors'
       }
-      title="Clique pra ver opções de upgrade"
+      title={t('gate.upgrade_title')}
     >
       🔒 {display}
     </button>
@@ -151,6 +152,7 @@ function deriveLabel(feature?: string): string {
  * pro plano founder (sem expiração) ou Free puro.
  */
 export function PlanRibbon() {
+  const { t } = useTranslation('billing');
   const { data } = useEntitlements();
   if (!data) return null;
   if (data.lifetime) return null;
@@ -161,14 +163,20 @@ export function PlanRibbon() {
     return (
       <div className="w-full bg-amber-500/10 text-amber-200 ring-1 ring-amber-500/30 px-4 py-2 text-[12.5px] flex items-center justify-between gap-3">
         <span>
-          Trial do <strong>{data.plan.name}</strong> · {daysLeft} dia{daysLeft === 1 ? '' : 's'} restante{daysLeft === 1 ? '' : 's'}
+          <Trans
+            t={t}
+            i18nKey="gate.trial_ribbon"
+            count={daysLeft}
+            values={{ plan: data.plan.name }}
+            components={{ strong: <strong /> }}
+          />
         </span>
         <button
           type="button"
           onClick={() => navigate('/billing')}
           className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-100 transition-colors"
         >
-          Ver plano →
+          {t('gate.view_plan')}
         </button>
       </div>
     );
@@ -178,14 +186,19 @@ export function PlanRibbon() {
     return (
       <div className="w-full bg-rose-500/10 text-rose-200 ring-1 ring-rose-500/30 px-4 py-2 text-[12.5px] flex items-center justify-between gap-3">
         <span>
-          Pagamento pendente · acesso a features do <strong>{data.plan.name}</strong> está bloqueado até regularizar.
+          <Trans
+            t={t}
+            i18nKey="gate.past_due"
+            values={{ plan: data.plan.name }}
+            components={{ strong: <strong /> }}
+          />
         </span>
         <button
           type="button"
           onClick={() => navigate('/billing')}
           className="px-2 py-0.5 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-100 transition-colors"
         >
-          Regularizar →
+          {t('gate.settle')}
         </button>
       </div>
     );

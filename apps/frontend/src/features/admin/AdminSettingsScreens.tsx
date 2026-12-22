@@ -18,7 +18,7 @@
 //   • GoogleOAuthUrlsHelp (bloco de docs com URLs autorizadas)
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import type {
   AIChatMessage,
   AIListModelsResult,
@@ -44,6 +44,7 @@ import { Btn, Card } from '@/components/ui';
 import { Field } from '@/components/Field';
 import { HelpLink } from '@/components/HelpLink';
 import { api } from '@/lib/api';
+import { fmtDateTime } from '@/lib/intl';
 import { ACCENT_PRESETS, FONT_PRESETS, applyBrand } from '@/lib/preferences';
 
 const AI_PROVIDERS: Array<{
@@ -55,7 +56,6 @@ const AI_PROVIDERS: Array<{
   keyMode: 'none' | 'optional' | 'required';
   defaultBase: string;
   defaultModel: string;
-  modelHint: string;
 }> = [
   {
     id: 'ollama',
@@ -63,7 +63,6 @@ const AI_PROVIDERS: Array<{
     keyMode: 'none',
     defaultBase: 'http://localhost:11434',
     defaultModel: 'llama3.1',
-    modelHint: 'ex: llama3.1, llama3.2, qwen2.5, mistral, phi3',
   },
   {
     id: 'openai',
@@ -71,7 +70,6 @@ const AI_PROVIDERS: Array<{
     keyMode: 'required',
     defaultBase: 'https://api.openai.com/v1',
     defaultModel: 'gpt-4o-mini',
-    modelHint: 'ex: gpt-4o, gpt-4o-mini, o1-mini',
   },
   {
     id: 'anthropic',
@@ -79,7 +77,6 @@ const AI_PROVIDERS: Array<{
     keyMode: 'required',
     defaultBase: 'https://api.anthropic.com/v1',
     defaultModel: 'claude-haiku-4-5',
-    modelHint: 'ex: claude-sonnet-4-5, claude-haiku-4-5, claude-opus-4-7',
   },
   {
     id: 'vllm',
@@ -87,7 +84,6 @@ const AI_PROVIDERS: Array<{
     keyMode: 'optional',
     defaultBase: 'http://localhost:8000/v1',
     defaultModel: '',
-    modelHint: 'modelo carregado no servidor vLLM (ex: meta-llama/Llama-3.1-8B-Instruct)',
   },
   {
     id: 'gemini',
@@ -95,15 +91,9 @@ const AI_PROVIDERS: Array<{
     keyMode: 'required',
     defaultBase: 'https://generativelanguage.googleapis.com/v1beta/openai',
     defaultModel: 'gemini-2.0-flash',
-    modelHint: 'ex: gemini-2.5-flash, gemini-2.5-pro, gemini-2.0-flash',
   },
 ];
 
-const KEY_MODE_HINT: Record<'none' | 'optional' | 'required', string> = {
-  none: 'sem key · servidor local',
-  optional: 'API key opcional',
-  required: 'API key obrigatória',
-};
 
 
 /**
@@ -113,6 +103,7 @@ const KEY_MODE_HINT: Record<'none' | 'optional' | 'required', string> = {
  * "Configurações".
  */
 export function SystemSettingsScreen() {
+  const { t } = useTranslation('admin-settings');
   const [settings, setSettings] = useState<SystemSettingsDTO | null>(null);
   const [days, setDays] = useState('');
   const [maxRows, setMaxRows] = useState('');
@@ -169,14 +160,14 @@ export function SystemSettingsScreen() {
         !Number.isFinite(patch.activityRetentionDays) ||
         !Number.isFinite(patch.activityRetentionMaxRows)
       ) {
-        throw new Error('valores precisam ser números inteiros');
+        throw new Error(t('system.err_integers'));
       }
       if (!patch.defaultPingCronExpr) {
-        throw new Error('cron do probe default obrigatório');
+        throw new Error(t('system.err_cron_required'));
       }
       const s = await api.updateSystemSettings(patch);
       setSettings(s);
-      setHint('configuração salva');
+      setHint(t('common.config_saved'));
       setTimeout(() => setHint(null), 2000);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -203,7 +194,7 @@ export function SystemSettingsScreen() {
   };
 
   const purgeNow = async () => {
-    if (!confirm('Disparar o purge agora? Isso vai apagar atividades fora da política de retenção.')) {
+    if (!confirm(t('system.confirm_purge'))) {
       return;
     }
     setPurging(true);
@@ -222,7 +213,7 @@ export function SystemSettingsScreen() {
   const reapplyDefaults = async () => {
     if (
       !confirm(
-        'Reaplicar o cron atual em todos os probes default existentes?\n\nProbes que você renomeou ficam intactos.',
+        t('system.confirm_reapply'),
       )
     ) {
       return;
@@ -241,32 +232,36 @@ export function SystemSettingsScreen() {
   };
 
   if (loading) {
-    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">carregando…</div>;
+    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">{t('common.loading')}</div>;
   }
 
   return (
     <div className="p-5 max-w-3xl mx-auto w-full space-y-4">
       <div>
-        <h1 className="text-[22px] font-medium tracking-tight">Sistema</h1>
+        <h1 className="text-[22px] font-medium tracking-tight">{t('system.title')}</h1>
         <p className="text-[13px] text-zinc-500 mt-0.5">
-          Configurações globais do sCenter. Esses valores valem como teto pra todos os usuários —
-          cada um pode pedir limites menores na própria tela de Configurações.
+          {t('system.intro')}
         </p>
       </div>
 
       <Card className="p-5 space-y-4">
         <div>
-          <h2 className="text-[15px] font-medium">Retenção de atividades</h2>
+          <h2 className="text-[15px] font-medium">{t('system.retention.title')}</h2>
           <p className="text-[12.5px] text-zinc-500 mt-1 leading-relaxed">
-            O job de purge roda a cada hora e apaga atividades fora dessa política. O critério é
-            <em> qualquer um dos dois</em> ser ultrapassado: "mais antigo que X dias OU além de N linhas, o mais antigo cai".
+            <Trans
+              t={t}
+              i18nKey="system.retention.desc"
+              components={{
+                em: <em />,
+              }}
+            />
           </p>
         </div>
 
         <div className="grid grid-cols-2 gap-4">
           <div>
             <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-              Manter pelos últimos
+              {t('system.retention.keep_last')}
             </div>
             <div className="flex items-center gap-2">
               <input
@@ -277,12 +272,12 @@ export function SystemSettingsScreen() {
                 onChange={(e) => setDays(e.target.value)}
                 className="w-24 h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] font-mono text-zinc-100 ring-accent tabnum"
               />
-              <span className="text-[12.5px] text-zinc-400">dias</span>
+              <span className="text-[12.5px] text-zinc-400">{t('system.retention.days')}</span>
             </div>
           </div>
           <div>
             <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-              Máximo de eventos no banco
+              {t('system.retention.max_events')}
             </div>
             <div className="flex items-center gap-2">
               <input
@@ -294,7 +289,7 @@ export function SystemSettingsScreen() {
                 onChange={(e) => setMaxRows(e.target.value)}
                 className="w-32 h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] font-mono text-zinc-100 ring-accent tabnum"
               />
-              <span className="text-[12.5px] text-zinc-400">linhas</span>
+              <span className="text-[12.5px] text-zinc-400">{t('system.retention.rows')}</span>
             </div>
           </div>
         </div>
@@ -306,27 +301,36 @@ export function SystemSettingsScreen() {
         )}
         {purgeResult && (
           <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[12.5px] text-emerald-200 font-mono">
-            purge concluído · {purgeResult.removedByAge} por idade + {purgeResult.removedByCount} por contagem
+            {t('system.retention.purge_done', {
+              byAge: purgeResult.removedByAge,
+              byCount: purgeResult.removedByCount,
+            })}
           </div>
         )}
 
         <div className="flex justify-between items-center pt-3 border-t hairline">
           <Btn variant="outline" size="md" onClick={() => void purgeNow()} disabled={purging || saving}>
-            <I.Zap size={12} /> {purging ? 'Aplicando…' : 'Aplicar purge agora'}
+            <I.Zap size={12} /> {purging ? t('system.retention.purging') : t('system.retention.purge_now')}
           </Btn>
           <div className="flex items-center gap-3">
             {hint && <span className="text-[12px] text-emerald-300 font-mono">✓ {hint}</span>}
             <Btn variant="primary" size="md" onClick={() => void save()} disabled={saving || purging}>
-              {saving ? 'Salvando…' : 'Salvar'}
+              {saving ? t('common.saving') : t('common.save')}
             </Btn>
           </div>
         </div>
 
         {settings?.updatedAt && (
           <div className="text-[11px] text-zinc-500 font-mono pt-2 border-t hairline">
-            última alteração {new Date(settings.updatedAt).toLocaleString('pt-BR')}
-            {settings.updatedBy && (
-              <> por <span className="text-zinc-300">{settings.updatedBy}</span></>
+            {settings.updatedBy ? (
+              <Trans
+                t={t}
+                i18nKey="common.last_change_by"
+                values={{ date: fmtDateTime(settings.updatedAt), by: settings.updatedBy }}
+                components={{ b: <span className="text-zinc-300" /> }}
+              />
+            ) : (
+              t('common.last_change', { date: fmtDateTime(settings.updatedAt) })
             )}
           </div>
         )}
@@ -334,18 +338,22 @@ export function SystemSettingsScreen() {
 
       <Card className="p-5 space-y-4">
         <div>
-          <h2 className="text-[15px] font-medium">Probe default de ping</h2>
+          <h2 className="text-[15px] font-medium">{t('system.ping.title')}</h2>
           <p className="text-[12.5px] text-zinc-500 mt-1 leading-relaxed">
-            Cron usado pelo probe HTTP criado automaticamente em cada servidor novo (aparece na
-            página <span className="font-mono text-zinc-300">/monitoring</span>). Mudanças aqui
-            valem só pros próximos servidores; pra propagar nos existentes use{' '}
-            <strong>Reaplicar nos defaults</strong>.
+            <Trans
+              t={t}
+              i18nKey="system.ping.desc"
+              components={{
+                mono: <span className="font-mono text-zinc-300" />,
+                strong: <strong />,
+              }}
+            />
           </p>
         </div>
 
         <div>
           <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-            Cron (5-field, UTC)
+            {t('system.ping.cron_label')}
           </div>
           <input
             type="text"
@@ -356,11 +364,11 @@ export function SystemSettingsScreen() {
           />
           <div className="mt-1.5 flex flex-wrap gap-1">
             {[
-              { label: 'A cada 1 min', expr: '* * * * *' },
-              { label: 'A cada 2 min', expr: '*/2 * * * *' },
-              { label: 'A cada 5 min', expr: '*/5 * * * *' },
-              { label: 'A cada 15 min', expr: '*/15 * * * *' },
-              { label: 'A cada hora', expr: '0 * * * *' },
+              { label: t('system.ping.every_1_min'), expr: '* * * * *' },
+              { label: t('system.ping.every_2_min'), expr: '*/2 * * * *' },
+              { label: t('system.ping.every_5_min'), expr: '*/5 * * * *' },
+              { label: t('system.ping.every_15_min'), expr: '*/15 * * * *' },
+              { label: t('system.ping.every_hour'), expr: '0 * * * *' },
             ].map((p) => (
               <button
                 key={p.expr}
@@ -375,15 +383,24 @@ export function SystemSettingsScreen() {
             ))}
           </div>
           <p className="text-[11.5px] text-zinc-500 mt-2">
-            <span className="text-amber-300">⚠</span> Probes a cada minuto geram{' '}
-            <span className="font-mono">1440 linhas/dia/servidor</span> no banco. Retenção: 30 dias.
+            <Trans
+              t={t}
+              i18nKey="system.ping.warning"
+              components={{
+                warn: <span className="text-amber-300" />,
+                mono: <span className="font-mono" />,
+              }}
+            />
           </p>
         </div>
 
         {reapplyResult && (
           <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-[12.5px] text-emerald-200 font-mono">
-            reaplicado · {reapplyResult.updated} atualizados · {reapplyResult.skipped} já corretos
-            ({reapplyResult.total} probes default no total)
+            {t('system.ping.reapply_done', {
+              updated: reapplyResult.updated,
+              skipped: reapplyResult.skipped,
+              total: reapplyResult.total,
+            })}
           </div>
         )}
 
@@ -393,20 +410,25 @@ export function SystemSettingsScreen() {
             size="md"
             onClick={() => void reapplyDefaults()}
             disabled={reapplying || saving}
-            title="Aplica o cron salvo nos probes default existentes (probes renomeados ficam intactos)"
+            title={t('system.ping.reapply_title')}
           >
-            <I.Refresh size={12} /> {reapplying ? 'Reaplicando…' : 'Reaplicar nos defaults'}
+            <I.Refresh size={12} /> {reapplying ? t('system.ping.reapplying') : t('system.ping.reapply')}
           </Btn>
         </div>
       </Card>
 
       <Card className="p-5 space-y-4">
         <div>
-          <h2 className="text-[15px] font-medium">Roadmap</h2>
+          <h2 className="text-[15px] font-medium">{t('system.roadmap.title')}</h2>
           <p className="text-[12.5px] text-zinc-500 mt-1 leading-relaxed">
-            Mostra o botão <strong>"Gerar com IA"</strong> no formulário de sugestão do roadmap, que
-            escreve a descrição a partir do título digitado. Requer um provedor de IA ativo em{' '}
-            <span className="font-mono text-zinc-300">Admin → IA</span>. A mudança é salva na hora.
+            <Trans
+              t={t}
+              i18nKey="system.roadmap.desc"
+              components={{
+                strong: <strong />,
+                mono: <span className="font-mono text-zinc-300" />,
+              }}
+            />
           </p>
         </div>
         <label className="flex items-center gap-2.5 cursor-pointer">
@@ -418,9 +440,9 @@ export function SystemSettingsScreen() {
             className="h-4 w-4 accent-[color:var(--accent)]"
           />
           <span className="text-[13px] text-zinc-200">
-            Gerar descrição com IA a partir do título
+            {t('system.roadmap.toggle')}
           </span>
-          {savingAi && <span className="text-[11px] text-zinc-500 font-mono">salvando…</span>}
+          {savingAi && <span className="text-[11px] text-zinc-500 font-mono">{t('common.saving_lower')}</span>}
         </label>
       </Card>
     </div>
@@ -435,6 +457,7 @@ export function SystemSettingsScreen() {
  * cor de destaque e a fonte são uniformes no produto.
  */
 export function BrandSettingsScreen() {
+  const { t } = useTranslation('admin-settings');
   const [settings, setSettings] = useState<SystemSettingsDTO | null>(null);
   const [accent, setAccent] = useState('');
   const [font, setFont] = useState('');
@@ -474,7 +497,7 @@ export function BrandSettingsScreen() {
         brandThemeDefault: themeDefault,
       });
       setSettings(s);
-      setHint('aparência salva — favicon e cores atualizados');
+      setHint(t('brand.saved'));
       // applyBrand aplica CSS vars + favicon + theme-color + atualiza
       // o cache local pra próxima visita não precisar refetch.
       applyBrand(s.brandAccent);
@@ -495,7 +518,7 @@ export function BrandSettingsScreen() {
   };
 
   if (loading) {
-    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">carregando…</div>;
+    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">{t('common.loading')}</div>;
   }
 
   const fontNames = Object.keys(FONT_PRESETS);
@@ -503,17 +526,22 @@ export function BrandSettingsScreen() {
   return (
     <div className="p-5 max-w-3xl mx-auto w-full space-y-4">
       <div>
-        <h1 className="text-[22px] font-medium tracking-tight">Aparência</h1>
+        <h1 className="text-[22px] font-medium tracking-tight">{t('brand.title')}</h1>
         <p className="text-[13px] text-zinc-500 mt-0.5">
-          Cor de destaque e fonte de título aplicadas em <span className="font-mono text-zinc-300">
-          app.scenter.cloud</span> e na landing page pública.
+          <Trans
+            t={t}
+            i18nKey="brand.intro"
+            components={{
+              mono: <span className="font-mono text-zinc-300" />,
+            }}
+          />
         </p>
       </div>
 
       <Card className="p-5 space-y-5">
         <div>
           <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-2">
-            Tema padrão (novos usuários)
+            {t('brand.default_theme')}
           </div>
           <div className="flex gap-2">
             <button
@@ -525,7 +553,7 @@ export function BrandSettingsScreen() {
                   : 'hairline text-zinc-400 hover:bg-white/[.04]'
               }`}
             >
-              <I.Moon size={14} /> Escuro
+              <I.Moon size={14} /> {t('brand.dark')}
             </button>
             <button
               type="button"
@@ -536,14 +564,14 @@ export function BrandSettingsScreen() {
                   : 'hairline text-zinc-400 hover:bg-white/[.04]'
               }`}
             >
-              <I.Sun size={14} /> Claro
+              <I.Sun size={14} /> {t('brand.light')}
             </button>
           </div>
         </div>
 
         <div>
           <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-2">
-            Cor de destaque
+            {t('brand.accent')}
           </div>
           <div className="grid grid-cols-5 gap-2 mb-3">
             {ACCENT_PRESETS.map((a) => {
@@ -571,7 +599,7 @@ export function BrandSettingsScreen() {
           </div>
           {/* Free-form hex input pra cores fora dos presets. */}
           <div className="flex items-center gap-2">
-            <span className="text-[11px] text-zinc-500">hex customizado:</span>
+            <span className="text-[11px] text-zinc-500">{t('brand.custom_hex')}</span>
             <input
               type="text"
               value={accent}
@@ -589,7 +617,7 @@ export function BrandSettingsScreen() {
 
         <div>
           <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-2">
-            Fonte de título
+            {t('brand.title_font')}
           </div>
           <div className="grid grid-cols-3 gap-2">
             {fontNames.map((name) => {
@@ -633,21 +661,33 @@ export function BrandSettingsScreen() {
 
         <div className="flex justify-between items-center pt-3 border-t hairline">
           <span className="text-[11.5px] text-zinc-500 font-mono">
-            aplica em <span className="text-zinc-300">app.scenter.cloud</span> + landing
+            <Trans
+              t={t}
+              i18nKey="brand.applies_to"
+              components={{
+                b: <span className="text-zinc-300" />,
+              }}
+            />
           </span>
           <div className="flex items-center gap-3">
             {hint && <span className="text-[12px] text-emerald-300 font-mono">✓ {hint}</span>}
             <Btn variant="primary" size="md" onClick={() => void save()} disabled={saving}>
-              {saving ? 'Salvando…' : 'Salvar'}
+              {saving ? t('common.saving') : t('common.save')}
             </Btn>
           </div>
         </div>
 
         {settings?.updatedAt && (
           <div className="text-[11px] text-zinc-500 font-mono pt-2 border-t hairline">
-            última alteração {new Date(settings.updatedAt).toLocaleString('pt-BR')}
-            {settings.updatedBy && (
-              <> por <span className="text-zinc-300">{settings.updatedBy}</span></>
+            {settings.updatedBy ? (
+              <Trans
+                t={t}
+                i18nKey="common.last_change_by"
+                values={{ date: fmtDateTime(settings.updatedAt), by: settings.updatedBy }}
+                components={{ b: <span className="text-zinc-300" /> }}
+              />
+            ) : (
+              t('common.last_change', { date: fmtDateTime(settings.updatedAt) })
             )}
           </div>
         )}
@@ -1100,6 +1140,7 @@ export function SmtpSettingsScreen() {
  * o ID token via callback no front, sem redirect.
  */
 function GoogleOAuthUrlsHelp() {
+  const { t } = useTranslation('admin-settings');
   const [copied, setCopied] = useState<string | null>(null);
   const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '';
 
@@ -1127,17 +1168,23 @@ function GoogleOAuthUrlsHelp() {
     <Card className="p-5 space-y-4">
       <div>
         <div className="text-[13px] font-medium text-zinc-100">
-          O que preencher no Google Cloud Console
+          {t('google.help.title')}
         </div>
         <div className="text-[12px] text-zinc-500 mt-0.5">
-          Em <em>APIs &amp; Services → Credentials → Create OAuth client ID</em> → tipo{' '}
-          <strong>Web application</strong>.
+          <Trans
+            t={t}
+            i18nKey="google.help.where"
+            components={{
+              em: <em />,
+              strong: <strong />,
+            }}
+          />
         </div>
       </div>
 
       <div>
         <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-2">
-          Origens JavaScript autorizadas
+          {t('google.help.js_origins')}
         </div>
         <div className="space-y-1.5">
           {origins.map((origin) => (
@@ -1151,24 +1198,22 @@ function GoogleOAuthUrlsHelp() {
                 onClick={() => copy(origin)}
                 className="text-[11px] text-zinc-400 hover:text-zinc-100 font-mono shrink-0"
               >
-                {copied === origin ? '✓ copiado' : 'copiar'}
+                {copied === origin ? t('google.help.copied') : t('google.help.copy')}
               </button>
             </div>
           ))}
         </div>
         <div className="text-[11px] text-zinc-500 mt-2">
-          Adicione cada uma como URI separada. Sem barra no final. Inclua a origem que você está
-          usando agora ({currentOrigin || '—'}) e o domínio público do sCenter.
+          {t('google.help.js_origins_hint', { origin: currentOrigin || '—' })}
         </div>
       </div>
 
       <div>
         <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-2">
-          URIs de redirecionamento autorizados
+          {t('google.help.redirect_uris')}
         </div>
         <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200 font-mono">
-          Deixe vazio. O fluxo "Sign in with Google" (GIS) que o sCenter usa devolve o ID token
-          via callback JavaScript no próprio front — não há redirect server-side.
+          {t('google.help.redirect_hint')}
         </div>
       </div>
     </Card>
@@ -1183,6 +1228,7 @@ function GoogleOAuthUrlsHelp() {
  * porque o fluxo GIS verifica o ID token só com o client_id como audience.
  */
 export function GoogleOAuthSettingsScreen() {
+  const { t } = useTranslation('admin-settings');
   const [clientId, setClientId] = useState('');
   const [active, setActive] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
@@ -1224,7 +1270,7 @@ export function GoogleOAuthSettingsScreen() {
       setActive(s.active);
       setUpdatedAt(s.updatedAt);
       setUpdatedBy(s.updatedBy);
-      setHint('configuração salva');
+      setHint(t('common.config_saved'));
       setTimeout(() => setHint(null), 2500);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -1234,26 +1280,22 @@ export function GoogleOAuthSettingsScreen() {
   };
 
   if (loading) {
-    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">carregando…</div>;
+    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">{t('common.loading')}</div>;
   }
 
   return (
     <div className="p-5 max-w-3xl mx-auto w-full space-y-4">
       <div>
-        <h1 className="text-[22px] font-medium tracking-tight">Login com Google</h1>
+        <h1 className="text-[22px] font-medium tracking-tight">{t('google.title')}</h1>
         <p className="text-[13px] text-zinc-500 mt-0.5">
-          Habilita "Continuar com Google" nas telas de login e cadastro.
-          Crie um OAuth 2.0 Client ID (tipo "Web application") no{' '}
-          <a
-            href="https://console.cloud.google.com/apis/credentials"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[color:var(--accent)] hover:underline"
-          >
-            Google Cloud Console
-          </a>{' '}
-          e cole abaixo. Os Authorized JavaScript Origins precisam incluir o domínio do sCenter (ex.{' '}
-          <code className="text-zinc-300">https://app.scenter.cloud</code>).
+          <Trans
+            t={t}
+            i18nKey="google.intro"
+            components={{
+              a: <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer" className="text-[color:var(--accent)] hover:underline" />,
+              code: <code className="text-zinc-300" />,
+            }}
+          />
         </p>
       </div>
 
@@ -1261,7 +1303,7 @@ export function GoogleOAuthSettingsScreen() {
 
       <Card className="p-5 space-y-4">
         <div>
-          <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">Status</div>
+          <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">{t('common.status')}</div>
           <label className="flex items-center gap-2 h-9 px-2.5 rounded-md border hairline bg-black/20">
             <input
               type="checkbox"
@@ -1270,7 +1312,7 @@ export function GoogleOAuthSettingsScreen() {
               className="accent-[color:var(--accent)]"
             />
             <span className="text-[13px] text-zinc-200">
-              {active ? 'Ativo · botão Google aparece no login' : 'Inativo · botão escondido'}
+              {active ? t('google.active') : t('google.inactive')}
             </span>
           </label>
         </div>
@@ -1287,14 +1329,18 @@ export function GoogleOAuthSettingsScreen() {
             className="w-full h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] font-mono text-zinc-100 placeholder:text-zinc-600 ring-accent"
           />
           <div className="text-[11px] text-zinc-500 mt-1">
-            Não é segredo — vai exposto no HTML do front (igual qualquer site que use GIS).
+            {t('google.client_id_hint')}
           </div>
         </div>
 
         {(updatedAt || updatedBy) && (
           <div className="text-[11px] text-zinc-500 font-mono">
-            Atualizado {updatedAt ? new Date(updatedAt).toLocaleString() : '—'}
-            {updatedBy ? ` por ${updatedBy}` : ''}
+            {updatedBy
+              ? t('google.updated_by', {
+                  date: updatedAt ? fmtDateTime(updatedAt) : '—',
+                  by: updatedBy,
+                })
+              : t('google.updated', { date: updatedAt ? fmtDateTime(updatedAt) : '—' })}
           </div>
         )}
 
@@ -1311,7 +1357,7 @@ export function GoogleOAuthSettingsScreen() {
 
         <div className="flex justify-end">
           <Btn variant="primary" onClick={save} disabled={saving}>
-            {saving ? 'salvando…' : 'salvar'}
+            {saving ? t('common.saving_lower') : t('common.save_lower')}
           </Btn>
         </div>
       </Card>
@@ -1334,6 +1380,7 @@ export function GoogleOAuthSettingsScreen() {
  * Pra trocar, o user redigita; pra limpar, manda string vazia.
  */
 export function ProxySettingsScreen() {
+  const { t } = useTranslation('admin-settings');
   const [settings, setSettings] = useState<ProxySettingsDTO | null>(null);
   const [protocol, setProtocol] = useState<'http' | 'socks5'>('http');
   const [host, setHost] = useState('');
@@ -1390,7 +1437,7 @@ export function ProxySettingsScreen() {
       const s = await api.updateProxySettings(patch);
       setSettings(s);
       setPassword('');
-      setHint('configuração salva');
+      setHint(t('common.config_saved'));
       setTimeout(() => setHint(null), 2500);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -1400,11 +1447,11 @@ export function ProxySettingsScreen() {
   };
 
   const clearPassword = async () => {
-    if (!window.confirm('Limpar a senha gravada? O proxy vai parar de autenticar.')) return;
+    if (!window.confirm(t('proxy.confirm_clear_password'))) return;
     try {
       const s = await api.updateProxySettings({ password: '' });
       setSettings(s);
-      setHint('senha limpa');
+      setHint(t('proxy.password_cleared'));
       setTimeout(() => setHint(null), 2500);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -1422,7 +1469,7 @@ export function ProxySettingsScreen() {
       const ovHost = host.trim();
       const ovPort = port.trim() ? Number.parseInt(port.trim(), 10) : NaN;
       if (!ovHost || !Number.isFinite(ovPort)) {
-        setError('preencha host e port pra testar');
+        setError(t('proxy.err_host_port'));
         setTesting(false);
         return;
       }
@@ -1449,29 +1496,24 @@ export function ProxySettingsScreen() {
   };
 
   if (loading) {
-    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">carregando…</div>;
+    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">{t('common.loading')}</div>;
   }
 
   return (
     <div className="p-5 max-w-3xl mx-auto w-full space-y-4">
       <div>
         <h1 className="text-[22px] font-medium tracking-tight flex items-center gap-2">
-          Proxy outbound <HelpLink anchor="proxy" />
+          {t('proxy.title')} <HelpLink anchor="proxy" />
         </h1>
         <p className="text-[13px] text-zinc-500 mt-0.5">
-          Tunel HTTP/SOCKS5 pra probes externos — testa se cada servidor responde "de fora",
-          independente do IP de saída do sCenter. Usado pelo botão{' '}
-          <span className="font-mono text-zinc-300">Ping via proxy</span> no detalhe do servidor.
-          Provider padrão{' '}
-          <a
-            href="https://www.webshare.io/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[color:var(--accent)] hover:underline"
-          >
-            webshare.io
-          </a>{' '}
-          (compatível com qualquer proxy HTTP ou SOCKS5).
+          <Trans
+            t={t}
+            i18nKey="proxy.intro"
+            components={{
+              mono: <span className="font-mono text-zinc-300" />,
+              a: <a href="https://www.webshare.io/" target="_blank" rel="noopener noreferrer" className="text-[color:var(--accent)] hover:underline" />,
+            }}
+          />
         </p>
       </div>
 
@@ -1479,7 +1521,7 @@ export function ProxySettingsScreen() {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-              Protocolo
+              {t('proxy.protocol')}
             </div>
             <select
               value={protocol}
@@ -1490,15 +1532,18 @@ export function ProxySettingsScreen() {
               <option value="socks5">SOCKS5</option>
             </select>
             <div className="text-[11px] text-zinc-500 mt-1 leading-relaxed">
-              <span className="text-zinc-300">HTTP</span> é mais simples e funciona com qualquer
-              alvo HTTPS. <span className="text-zinc-300">SOCKS5</span> também roteia DNS pelo
-              proxy (mais "anônimo"), e suporta protocolos não-HTTP. Pra teste de ping de servidor
-              HTTPS, os dois servem — escolha o que o webshare entregou.
+              <Trans
+                t={t}
+                i18nKey="proxy.protocol_hint"
+                components={{
+                  b: <span className="text-zinc-300" />,
+                }}
+              />
             </div>
           </div>
           <div>
             <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-              Provider tag
+              {t('common.provider_tag')}
             </div>
             <input
               value={provider}
@@ -1507,14 +1552,14 @@ export function ProxySettingsScreen() {
               className="w-full rounded-md border hairline bg-[#070709] text-zinc-100 px-2 py-1.5 outline-none focus:ring-1 focus:ring-amber-500/40"
             />
             <div className="text-[11px] text-zinc-500 mt-1">
-              Só uma etiqueta — não afeta o roteamento.
+              {t('proxy.provider_tag_hint')}
             </div>
           </div>
         </div>
 
         <div className="grid grid-cols-3 gap-3">
           <div className="col-span-2">
-            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">Host</div>
+            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">{t('proxy.host')}</div>
             <input
               value={host}
               onChange={(e) => setHost(e.target.value)}
@@ -1523,7 +1568,7 @@ export function ProxySettingsScreen() {
             />
           </div>
           <div>
-            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">Port</div>
+            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">{t('proxy.port')}</div>
             <input
               value={port}
               onChange={(e) => setPort(e.target.value)}
@@ -1535,20 +1580,20 @@ export function ProxySettingsScreen() {
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">Username</div>
+            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">{t('proxy.username')}</div>
             <input
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="usuário do webshare"
+              placeholder={t('proxy.username_placeholder')}
               className="w-full font-mono rounded-md border hairline bg-[#070709] text-zinc-100 px-2 py-1.5 outline-none focus:ring-1 focus:ring-amber-500/40"
             />
           </div>
           <div>
             <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1 flex items-center justify-between">
-              <span>Password</span>
+              <span>{t('proxy.password')}</span>
               {settings?.hasPassword && (
                 <span className="text-emerald-400 normal-case tracking-normal text-[11.5px]">
-                  ✓ senha gravada
+                  {t('proxy.password_saved')}
                 </span>
               )}
             </div>
@@ -1556,7 +1601,7 @@ export function ProxySettingsScreen() {
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder={settings?.hasPassword ? '••••••••  (digite pra trocar)' : 'senha'}
+              placeholder={settings?.hasPassword ? t('common.type_to_change') : t('proxy.password_placeholder')}
               autoComplete="new-password"
               className="w-full font-mono rounded-md border hairline bg-[#070709] text-zinc-100 px-2 py-1.5 outline-none focus:ring-1 focus:ring-amber-500/40"
             />
@@ -1566,7 +1611,7 @@ export function ProxySettingsScreen() {
                 onClick={() => void clearPassword()}
                 className="text-[11px] text-rose-300 hover:text-rose-200 mt-1"
               >
-                limpar senha
+                {t('proxy.clear_password')}
               </button>
             )}
           </div>
@@ -1579,9 +1624,9 @@ export function ProxySettingsScreen() {
             onChange={(e) => setActive(e.target.checked)}
           />
           <span>
-            <span className="text-zinc-100">Proxy ativo</span>
+            <span className="text-zinc-100">{t('proxy.active')}</span>
             <span className="text-zinc-500 ml-2">
-              — quando desligado, "Ping via proxy" devolve erro 503.
+              {t('proxy.active_hint')}
             </span>
           </span>
         </label>
@@ -1598,10 +1643,10 @@ export function ProxySettingsScreen() {
         )}
         <div className="flex items-center justify-end gap-2 pt-2 border-t hairline">
           <Btn variant="outline" size="sm" disabled={testing || saving} onClick={() => void runTest()}>
-            {testing ? 'Testando…' : 'Testar conexão'}
+            {testing ? t('common.testing') : t('common.test_connection')}
           </Btn>
           <Btn variant="primary" size="sm" disabled={saving} onClick={() => void save()}>
-            {saving ? 'Salvando…' : 'Salvar configuração'}
+            {saving ? t('common.saving') : t('common.save_config')}
           </Btn>
         </div>
       </Card>
@@ -1620,30 +1665,29 @@ export function ProxySettingsScreen() {
                 testResult.ok ? 'bg-emerald-400' : 'bg-rose-400'
               }`}
             />
-            {testResult.ok ? 'Proxy funcionando' : 'Proxy falhou'}
+            {testResult.ok ? t('proxy.ok') : t('proxy.failed')}
           </div>
           <dl className="grid grid-cols-[140px_1fr] gap-y-1 text-[12.5px] font-mono">
-            <dt className="text-zinc-500">Latência</dt>
+            <dt className="text-zinc-500">{t('common.latency')}</dt>
             <dd className="text-zinc-200">
               {testResult.latencyMs != null ? `${testResult.latencyMs} ms` : '—'}
             </dd>
-            <dt className="text-zinc-500">HTTP status</dt>
+            <dt className="text-zinc-500">{t('proxy.http_status')}</dt>
             <dd className="text-zinc-200">{testResult.status ?? '—'}</dd>
-            <dt className="text-zinc-500">IP visto</dt>
+            <dt className="text-zinc-500">{t('proxy.seen_ip')}</dt>
             <dd className="text-zinc-200">
               {testResult.observedRemoteIp ?? <span className="text-zinc-500">—</span>}
             </dd>
             {testResult.error && (
               <>
-                <dt className="text-zinc-500">Erro</dt>
+                <dt className="text-zinc-500">{t('common.error')}</dt>
                 <dd className="text-rose-200">{testResult.error}</dd>
               </>
             )}
           </dl>
           {testResult.observedRemoteIp && (
             <div className="text-[11.5px] text-zinc-500 mt-2 pt-2 border-t hairline">
-              IP visto = endereço que o site alvo registrou como origem. Se for diferente do IP da
-              sua VPS, o tráfego passou pelo proxy ✓.
+              {t('proxy.seen_ip_hint')}
             </div>
           )}
         </Card>
@@ -1662,6 +1706,7 @@ export function ProxySettingsScreen() {
  * Pra trocar redigita, pra limpar usa o botão dedicado.
  */
 export function ObjectStorageSettingsScreen() {
+  const { t } = useTranslation('admin-settings');
   const [settings, setSettings] = useState<ObjectStorageSettingsDTO | null>(null);
   const [provider, setProvider] = useState('magalu-cloud');
   const [endpoint, setEndpoint] = useState('');
@@ -1755,7 +1800,7 @@ export function ObjectStorageSettingsScreen() {
       const s = await api.updateObjectStorageSettings(patch);
       setSettings(s);
       setSecretKey('');
-      setHint('configuração salva');
+      setHint(t('common.config_saved'));
       setTimeout(() => setHint(null), 2500);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -1773,12 +1818,12 @@ export function ObjectStorageSettingsScreen() {
     try {
       const r = await api.createObjectStorageBucket(name);
       if (!r.ok) {
-        setError(r.error ?? 'falha ao criar bucket');
+        setError(r.error ?? t('storage.err_create_bucket'));
         return;
       }
       setCreatedBuckets((prev) => (prev.includes(name) ? prev : [...prev, name]));
       setNewBucket('');
-      setHint(r.created ? `bucket "${name}" criado` : `bucket "${name}" já existia`);
+      setHint(t(r.created ? 'storage.bucket_created' : 'storage.bucket_existed', { name }));
       setTimeout(() => setHint(null), 3000);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -1788,11 +1833,11 @@ export function ObjectStorageSettingsScreen() {
   };
 
   const clearSecret = async () => {
-    if (!window.confirm('Limpar a secret access key gravada?')) return;
+    if (!window.confirm(t('storage.confirm_clear_secret'))) return;
     try {
       const s = await api.updateObjectStorageSettings({ secretKey: '' });
       setSettings(s);
-      setHint('secret limpa');
+      setHint(t('storage.secret_cleared'));
       setTimeout(() => setHint(null), 2500);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -1808,7 +1853,7 @@ export function ObjectStorageSettingsScreen() {
       const ovRegion = region.trim() || 'auto';
       const ovAccess = accessKey.trim();
       if (!ovEndpoint || !ovAccess) {
-        setError('preencha endpoint e access key pra testar');
+        setError(t('storage.err_endpoint_key'));
         setTesting(false);
         return;
       }
@@ -1832,7 +1877,7 @@ export function ObjectStorageSettingsScreen() {
   };
 
   if (loading) {
-    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">carregando…</div>;
+    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">{t('common.loading')}</div>;
   }
 
   return (
@@ -1840,38 +1885,34 @@ export function ObjectStorageSettingsScreen() {
       <div>
         <h1 className="text-[22px] font-medium tracking-tight">Object Storage</h1>
         <p className="text-[13px] text-zinc-500 mt-0.5">
-          Configuração S3-compatível pra hospedar storage de backups, assets e ofertas de espaço
-          incluso pros usuários. Default{' '}
-          <a
-            href="https://www.magalu.cloud/produtos/object-storage"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[color:var(--accent)] hover:underline"
-          >
-            Magalu Cloud Object Storage
-          </a>{' '}
-          (funciona com qualquer provedor S3-compat).
+          <Trans
+            t={t}
+            i18nKey="storage.intro"
+            components={{
+              a: <a href="https://www.magalu.cloud/produtos/object-storage" target="_blank" rel="noopener noreferrer" className="text-[color:var(--accent)] hover:underline" />,
+            }}
+          />
         </p>
       </div>
 
       <Card className="p-5 space-y-4">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[11.5px] text-zinc-500 font-mono">presets:</span>
+          <span className="text-[11.5px] text-zinc-500 font-mono">{t('storage.presets')}</span>
           <button
             type="button"
             onClick={presetMagaluNE}
             className="text-[11.5px] px-2 py-0.5 rounded border hairline hover:bg-white/[.05] text-zinc-200"
-            title="Magalu Cloud — Nordeste (Recife/Fortaleza)"
+            title={t('storage.preset_ne_title')}
           >
-            Magalu br-ne1 (Nordeste)
+            {t('storage.preset_ne')}
           </button>
           <button
             type="button"
             onClick={presetMagaluSE}
             className="text-[11.5px] px-2 py-0.5 rounded border hairline hover:bg-white/[.05] text-zinc-200"
-            title="Magalu Cloud — Sudeste (São Paulo)"
+            title={t('storage.preset_se_title')}
           >
-            Magalu br-se1 (Sudeste)
+            {t('storage.preset_se')}
           </button>
           <button
             type="button"
@@ -1892,7 +1933,7 @@ export function ObjectStorageSettingsScreen() {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-              Provider tag
+              {t('common.provider_tag')}
             </div>
             <input
               value={provider}
@@ -1900,10 +1941,10 @@ export function ObjectStorageSettingsScreen() {
               placeholder="magalu-cloud"
               className="w-full rounded-md border hairline bg-[#070709] text-zinc-100 px-2 py-1.5 outline-none focus:ring-1 focus:ring-amber-500/40"
             />
-            <div className="text-[11px] text-zinc-500 mt-1">Etiqueta livre — não afeta routing.</div>
+            <div className="text-[11px] text-zinc-500 mt-1">{t('storage.provider_tag_hint')}</div>
           </div>
           <div>
-            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">Region</div>
+            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">{t('storage.region')}</div>
             <input
               value={region}
               onChange={(e) => setRegion(e.target.value)}
@@ -1940,7 +1981,7 @@ export function ObjectStorageSettingsScreen() {
               <span>Secret Key</span>
               {settings?.hasSecret && (
                 <span className="text-emerald-400 normal-case tracking-normal text-[11.5px]">
-                  ✓ gravada
+                  {t('storage.secret_saved')}
                 </span>
               )}
             </div>
@@ -1948,7 +1989,7 @@ export function ObjectStorageSettingsScreen() {
               type="password"
               value={secretKey}
               onChange={(e) => setSecretKey(e.target.value)}
-              placeholder={settings?.hasSecret ? '••••••••  (digite pra trocar)' : 'secret'}
+              placeholder={settings?.hasSecret ? t('common.type_to_change') : 'secret'}
               autoComplete="new-password"
               className="w-full font-mono rounded-md border hairline bg-[#070709] text-zinc-100 px-2 py-1.5 outline-none focus:ring-1 focus:ring-amber-500/40"
             />
@@ -1958,7 +1999,7 @@ export function ObjectStorageSettingsScreen() {
                 onClick={() => void clearSecret()}
                 className="text-[11px] text-rose-300 hover:text-rose-200 mt-1"
               >
-                limpar secret
+                {t('storage.clear_secret')}
               </button>
             )}
           </div>
@@ -1967,7 +2008,7 @@ export function ObjectStorageSettingsScreen() {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-              Bucket default (opcional)
+              {t('storage.default_bucket')}
             </div>
             <input
               value={defaultBucket}
@@ -1976,7 +2017,7 @@ export function ObjectStorageSettingsScreen() {
               className="w-full font-mono rounded-md border hairline bg-[#070709] text-zinc-100 px-2 py-1.5 outline-none focus:ring-1 focus:ring-amber-500/40"
             />
             <div className="text-[11px] text-zinc-500 mt-1">
-              Fallback geral quando um bucket por finalidade não está definido.
+              {t('storage.default_bucket_hint')}
             </div>
           </div>
           <div className="flex flex-col justify-end gap-2 pb-1">
@@ -1986,7 +2027,7 @@ export function ObjectStorageSettingsScreen() {
                 checked={pathStyle}
                 onChange={(e) => setPathStyle(e.target.checked)}
               />
-              <span>Path-style URLs <span className="text-zinc-500">(Magalu = sim)</span></span>
+              <span><Trans t={t} i18nKey="storage.path_style" components={{ dim: <span className="text-zinc-500" /> }} /></span>
             </label>
             <label className="flex items-center gap-2 text-[12.5px] text-zinc-300">
               <input
@@ -1996,9 +2037,9 @@ export function ObjectStorageSettingsScreen() {
               />
               <span>
                 {active ? (
-                  <>Ativo <span className="text-zinc-500">· anexos e uploads habilitados</span></>
+                  <Trans t={t} i18nKey="storage.active" components={{ dim: <span className="text-zinc-500" /> }} />
                 ) : (
-                  <>Inativo <span className="text-zinc-500">· uploads desabilitados</span></>
+                  <Trans t={t} i18nKey="storage.inactive" components={{ dim: <span className="text-zinc-500" /> }} />
                 )}
               </span>
             </label>
@@ -2015,7 +2056,7 @@ export function ObjectStorageSettingsScreen() {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-              Bucket de anexos (chamados)
+              {t('storage.tickets_bucket')}
             </div>
             <input
               list="os-discovered-buckets"
@@ -2025,12 +2066,12 @@ export function ObjectStorageSettingsScreen() {
               className="w-full font-mono rounded-md border hairline bg-[#070709] text-zinc-100 px-2 py-1.5 outline-none focus:ring-1 focus:ring-amber-500/40"
             />
             <div className="text-[11px] text-zinc-500 mt-1">
-              Onde ficam os anexos dos chamados de suporte.
+              {t('storage.tickets_bucket_hint')}
             </div>
           </div>
           <div>
             <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-              Bucket de backups
+              {t('storage.backups_bucket')}
             </div>
             <input
               list="os-discovered-buckets"
@@ -2040,7 +2081,7 @@ export function ObjectStorageSettingsScreen() {
               className="w-full font-mono rounded-md border hairline bg-[#070709] text-zinc-100 px-2 py-1.5 outline-none focus:ring-1 focus:ring-amber-500/40"
             />
             <div className="text-[11px] text-zinc-500 mt-1">
-              Destino dos backups de servidores (uso futuro).
+              {t('storage.backups_bucket_hint')}
             </div>
           </div>
         </div>
@@ -2049,7 +2090,7 @@ export function ObjectStorageSettingsScreen() {
             existentes (eles aparecem como sugestão nos campos acima). */}
         <div>
           <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-            Criar bucket
+            {t('storage.create_bucket')}
           </div>
           <div className="flex gap-2">
             <input
@@ -2061,7 +2102,7 @@ export function ObjectStorageSettingsScreen() {
                   void createBucket();
                 }
               }}
-              placeholder="nome-do-novo-bucket"
+              placeholder={t('storage.new_bucket_placeholder')}
               className="flex-1 font-mono rounded-md border hairline bg-[#070709] text-zinc-100 px-2 py-1.5 outline-none focus:ring-1 focus:ring-amber-500/40"
             />
             <button
@@ -2070,12 +2111,11 @@ export function ObjectStorageSettingsScreen() {
               disabled={creatingBucket || !newBucket.trim()}
               className="rounded-md border hairline px-3 py-1.5 text-[12.5px] text-zinc-200 hover:bg-white/[.05] disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
             >
-              {creatingBucket ? 'Criando…' : 'Criar bucket'}
+              {creatingBucket ? t('storage.creating_bucket') : t('storage.create_bucket')}
             </button>
           </div>
           <div className="text-[11px] text-zinc-500 mt-1">
-            Cria com as credenciais salvas. Depois escolha-o nos campos acima.
-            Para listar os já existentes, use “Testar conexão”.
+            {t('storage.create_bucket_hint')}
           </div>
         </div>
 
@@ -2097,10 +2137,10 @@ export function ObjectStorageSettingsScreen() {
             disabled={testing || saving}
             onClick={() => void runTest()}
           >
-            {testing ? 'Testando…' : 'Testar conexão'}
+            {testing ? t('common.testing') : t('common.test_connection')}
           </Btn>
           <Btn variant="primary" size="sm" disabled={saving} onClick={() => void save()}>
-            {saving ? 'Salvando…' : 'Salvar configuração'}
+            {saving ? t('common.saving') : t('common.save_config')}
           </Btn>
         </div>
       </Card>
@@ -2119,10 +2159,10 @@ export function ObjectStorageSettingsScreen() {
                 testResult.ok ? 'bg-emerald-400' : 'bg-rose-400'
               }`}
             />
-            {testResult.ok ? 'Conexão OK' : 'Falhou'}
+            {testResult.ok ? t('storage.ok') : t('storage.failed')}
           </div>
           <dl className="grid grid-cols-[140px_1fr] gap-y-1 text-[12.5px] font-mono">
-            <dt className="text-zinc-500">Latência</dt>
+            <dt className="text-zinc-500">{t('common.latency')}</dt>
             <dd className="text-zinc-200">
               {testResult.latencyMs != null ? `${testResult.latencyMs} ms` : '—'}
             </dd>
@@ -2132,7 +2172,7 @@ export function ObjectStorageSettingsScreen() {
             </dd>
             {testResult.error && (
               <>
-                <dt className="text-zinc-500">Erro</dt>
+                <dt className="text-zinc-500">{t('common.error')}</dt>
                 <dd className="text-rose-200 break-words">{testResult.error}</dd>
               </>
             )}
@@ -2140,7 +2180,7 @@ export function ObjectStorageSettingsScreen() {
           {testResult.buckets.length > 0 && (
             <div className="mt-3 pt-3 border-t hairline">
               <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1.5 font-mono">
-                Buckets encontrados
+                {t('storage.buckets_found')}
               </div>
               <div className="flex flex-wrap gap-1">
                 {testResult.buckets.slice(0, 30).map((b) => (
@@ -2167,6 +2207,7 @@ export function ObjectStorageSettingsScreen() {
 
 
 export function AISettingsScreen() {
+  const { t } = useTranslation('admin-settings');
   const [settings, setSettings] = useState<AISettingsDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [provider, setProvider] = useState<AIProvider>('ollama');
@@ -2283,7 +2324,7 @@ export function AISettingsScreen() {
   };
 
   const clearKey = async () => {
-    if (!confirm('Remover a API key salva?')) return;
+    if (!confirm(t('ai.confirm_clear_key'))) return;
     setSaving(true);
     try {
       const s = await api.updateAISettings({ apiKey: '' });
@@ -2296,21 +2337,21 @@ export function AISettingsScreen() {
   };
 
   if (loading) {
-    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">carregando…</div>;
+    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">{t('common.loading')}</div>;
   }
 
   return (
     <div className="p-5 max-w-3xl mx-auto w-full space-y-4">
       <div>
-        <h1 className="text-[22px] font-medium tracking-tight">Inteligência Artificial</h1>
+        <h1 className="text-[22px] font-medium tracking-tight">{t('ai.title')}</h1>
         <p className="text-[13px] text-zinc-500 mt-0.5">
-          conecta um provider pra IA assistente — usada em scans, sugestões e remediação.
+          {t('ai.intro')}
         </p>
       </div>
 
       <Card className="p-5 space-y-5">
         <div>
-          <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-2">Provider</div>
+          <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-2">{t('common.provider')}</div>
           <div className="grid sm:grid-cols-3 gap-2">
             {AI_PROVIDERS.map((p) => (
               <button
@@ -2325,7 +2366,7 @@ export function AISettingsScreen() {
               >
                 <div className="text-[13px] font-medium text-zinc-100">{p.name}</div>
                 <div className="text-[11px] text-zinc-500 font-mono mt-1">
-                  {KEY_MODE_HINT[p.keyMode]}
+                  {t(`ai.key_mode.${p.keyMode}`)}
                 </div>
               </button>
             ))}
@@ -2333,10 +2374,10 @@ export function AISettingsScreen() {
         </div>
 
         <div className="grid sm:grid-cols-2 gap-4">
-          <Field label="base URL" v={baseUrl} onChange={setBaseUrl} mono />
+          <Field label={t('ai.base_url')} v={baseUrl} onChange={setBaseUrl} mono />
           <div>
             <div className="flex items-baseline justify-between mb-1">
-              <span className="text-[11px] uppercase tracking-wider text-zinc-500">model</span>
+              <span className="text-[11px] uppercase tracking-wider text-zinc-500">{t('ai.model')}</span>
               <button
                 type="button"
                 onClick={() => void loadModels()}
@@ -2344,7 +2385,7 @@ export function AISettingsScreen() {
                 className="text-[11px] text-zinc-400 hover:text-[color:var(--accent)] inline-flex items-center gap-1 disabled:opacity-50"
               >
                 <I.Refresh size={11} />{' '}
-                {loadingModels ? 'carregando…' : modelsResult ? 'recarregar' : 'carregar modelos'}
+                {loadingModels ? t('common.loading') : modelsResult ? t('ai.reload') : t('ai.load_models')}
               </button>
             </div>
             {modelsResult && modelsResult.ok && modelsResult.models.length > 0 ? (
@@ -2353,14 +2394,14 @@ export function AISettingsScreen() {
                 onChange={(e) => setModel(e.target.value)}
                 className="w-full h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] font-mono text-zinc-100 ring-accent"
               >
-                <option value="">— selecione —</option>
+                <option value="">{t('ai.select')}</option>
                 {modelsResult.models.map((m) => (
                   <option key={m} value={m}>
                     {m}
                   </option>
                 ))}
                 {model && !modelsResult.models.includes(model) && (
-                  <option value={model}>{model} (atual · fora da lista)</option>
+                  <option value={model}>{t('ai.current_not_listed', { model })}</option>
                 )}
               </select>
             ) : (
@@ -2373,7 +2414,7 @@ export function AISettingsScreen() {
             )}
           </div>
         </div>
-        <div className="-mt-2 text-[11px] text-zinc-500 font-mono">{providerDef.modelHint}</div>
+        <div className="-mt-2 text-[11px] text-zinc-500 font-mono">{t(`ai.model_hint.${providerDef.id}`)}</div>
 
         {modelsResult && (
           <div
@@ -2385,18 +2426,30 @@ export function AISettingsScreen() {
           >
             {modelsResult.ok ? (
               <>
-                ✓ <strong>{modelsResult.count}</strong> modelo{modelsResult.count === 1 ? '' : 's'} disponível
-                {modelsResult.count === 1 ? '' : 's'} · {modelsResult.latencyMs}ms · {modelsResult.provider}
+                <Trans
+                  t={t}
+                  i18nKey="ai.models_available"
+                  count={modelsResult.count}
+                  values={{ latency: modelsResult.latencyMs, provider: modelsResult.provider }}
+                  components={{
+                    strong: <strong />,
+                  }}
+                />
                 {provider === 'ollama' && modelsResult.count === 0 && (
                   <div className="mt-1 text-zinc-400 text-[11.5px]">
-                    Nenhum modelo baixado. No servidor Ollama:{' '}
-                    <span className="text-zinc-300">ollama pull llama3.1</span>
+                    <Trans
+                      t={t}
+                      i18nKey="ai.no_models_ollama"
+                      components={{
+                        b: <span className="text-zinc-300" />,
+                      }}
+                    />
                   </div>
                 )}
               </>
             ) : (
               <>
-                ✗ não foi possível listar modelos · {modelsResult.latencyMs}ms
+                {t('ai.models_failed', { latency: modelsResult.latencyMs })}
                 {modelsResult.error && <div className="mt-1 break-all">{modelsResult.error}</div>}
               </>
             )}
@@ -2406,7 +2459,7 @@ export function AISettingsScreen() {
         {providerDef.keyMode !== 'none' && (
           <div>
             <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-              api key{providerDef.keyMode === 'optional' && ' (opcional)'}
+              {t('ai.api_key')}{providerDef.keyMode === 'optional' && ` ${t('ai.optional')}`}
             </div>
             <input
               type="password"
@@ -2414,20 +2467,20 @@ export function AISettingsScreen() {
               onChange={(e) => setApiKey(e.target.value)}
               placeholder={
                 settings?.hasApiKey
-                  ? '••••••••• (key salva — digite pra trocar)'
+                  ? t('ai.key_saved_placeholder')
                   : providerDef.keyMode === 'optional'
-                    ? 'opcional — só se o vLLM foi iniciado com --api-key'
-                    : 'cole sua API key'
+                    ? t('ai.key_optional_placeholder')
+                    : t('ai.key_paste_placeholder')
               }
               className="w-full h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] text-zinc-100 ring-accent font-mono"
             />
             <div className="mt-1 text-[11px] text-zinc-500 font-mono flex justify-between">
               <span>
                 {settings?.hasApiKey
-                  ? 'key salva no servidor · não retornada por API'
+                  ? t('ai.key_saved_hint')
                   : providerDef.keyMode === 'optional'
-                    ? 'sem key — vLLM aberto não exige auth'
-                    : 'sem key salva'}
+                    ? t('ai.key_none_optional_hint')
+                    : t('ai.key_none_hint')}
               </span>
               {settings?.hasApiKey && (
                 <button
@@ -2435,7 +2488,7 @@ export function AISettingsScreen() {
                   onClick={() => void clearKey()}
                   className="text-rose-400 hover:text-rose-300"
                 >
-                  remover key salva
+                  {t('ai.remove_key')}
                 </button>
               )}
             </div>
@@ -2450,9 +2503,9 @@ export function AISettingsScreen() {
             className="mt-0.5 accent-[color:var(--accent)]"
           />
           <div className="flex-1">
-            <div className="text-[13px] text-zinc-100">ativar IA</div>
+            <div className="text-[13px] text-zinc-100">{t('ai.enable')}</div>
             <div className="text-[11.5px] text-zinc-500">
-              quando desligado, features que dependem de IA ficam indisponíveis no app.
+              {t('ai.enable_hint')}
             </div>
           </div>
         </label>
@@ -2467,8 +2520,19 @@ export function AISettingsScreen() {
           >
             {testResult.ok ? (
               <>
-                ✓ <strong>conectado</strong> · {testResult.provider} · model{' '}
-                <span className="text-zinc-300">{testResult.model}</span> · {testResult.latencyMs}ms
+                <Trans
+                  t={t}
+                  i18nKey="ai.test_ok"
+                  values={{
+                    provider: testResult.provider,
+                    model: testResult.model,
+                    latency: testResult.latencyMs,
+                  }}
+                  components={{
+                    strong: <strong />,
+                    b: <span className="text-zinc-300" />,
+                  }}
+                />
                 {testResult.reply && (
                   <div className="mt-1 text-zinc-300 text-[12px] non-font-mono italic">
                     "{testResult.reply}"
@@ -2477,7 +2541,14 @@ export function AISettingsScreen() {
               </>
             ) : (
               <>
-                ✗ <strong>falhou</strong> · {testResult.provider} · {testResult.latencyMs}ms
+                <Trans
+                  t={t}
+                  i18nKey="ai.test_failed"
+                  values={{ provider: testResult.provider, latency: testResult.latencyMs }}
+                  components={{
+                    strong: <strong />,
+                  }}
+                />
                 {testResult.error && <div className="mt-1 break-all">{testResult.error}</div>}
               </>
             )}
@@ -2492,23 +2563,30 @@ export function AISettingsScreen() {
 
         <div className="flex justify-between items-center pt-3 border-t hairline">
           <Btn variant="outline" size="md" onClick={() => void test()} disabled={testing || saving}>
-            <I.Zap size={12} /> {testing ? 'Testando…' : 'Testar conexão'}
+            <I.Zap size={12} /> {testing ? t('common.testing') : t('common.test_connection')}
           </Btn>
           <div className="flex items-center gap-3">
             {savedHint && (
-              <span className="text-[12px] text-emerald-300 font-mono">✓ salvo</span>
+              <span className="text-[12px] text-emerald-300 font-mono">{t('ai.saved')}</span>
             )}
             <Btn variant="primary" size="md" onClick={() => void save()} disabled={saving || testing}>
-              {saving ? 'Salvando…' : 'Salvar'}
+              {saving ? t('common.saving') : t('common.save')}
             </Btn>
           </div>
         </div>
 
         {settings?.updatedAt && (
           <div className="text-[11px] text-zinc-500 font-mono pt-2 border-t hairline">
-            última alteração{' '}
-            {new Date(settings.updatedAt).toLocaleString('pt-BR')}{' '}
-            {settings.updatedBy && <>por <span className="text-zinc-300">{settings.updatedBy}</span></>}
+            {settings.updatedBy ? (
+              <Trans
+                t={t}
+                i18nKey="common.last_change_by"
+                values={{ date: fmtDateTime(settings.updatedAt), by: settings.updatedBy }}
+                components={{ b: <span className="text-zinc-300" /> }}
+              />
+            ) : (
+              t('common.last_change', { date: fmtDateTime(settings.updatedAt) })
+            )}
           </div>
         )}
       </Card>
@@ -2529,6 +2607,7 @@ export function AISettingsScreen() {
  */
 // Não-exportado: usado só por AISettingsScreen (mesmo arquivo).
 function AIChatPanel({ settings }: { settings: AISettingsDTO | null }) {
+  const { t } = useTranslation('admin-settings');
   const [messages, setMessages] = useState<AIChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
@@ -2605,9 +2684,9 @@ function AIChatPanel({ settings }: { settings: AISettingsDTO | null }) {
     <Card className="p-5 space-y-3">
       <div className="flex items-baseline justify-between">
         <div>
-          <h2 className="text-[15px] font-medium tracking-tight">Chat de teste</h2>
+          <h2 className="text-[15px] font-medium tracking-tight">{t('chat.title')}</h2>
           <p className="text-[12px] text-zinc-500 mt-0.5">
-            converse com o provider salvo · só em memória · recarregar a página apaga tudo
+            {t('chat.subtitle')}
           </p>
         </div>
         <button
@@ -2616,13 +2695,13 @@ function AIChatPanel({ settings }: { settings: AISettingsDTO | null }) {
           disabled={messages.length === 0 || sending}
           className="text-[11px] text-zinc-400 hover:text-rose-300 disabled:opacity-40"
         >
-          limpar conversa
+          {t('chat.clear')}
         </button>
       </div>
 
       {disabled && (
         <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200 font-mono">
-          IA está desativada — ative no card acima pra usar o chat.
+          {t('chat.disabled_notice')}
         </div>
       )}
 
@@ -2632,7 +2711,7 @@ function AIChatPanel({ settings }: { settings: AISettingsDTO | null }) {
       >
         {messages.length === 0 && !sending && (
           <div className="text-[12px] text-zinc-500 font-mono italic text-center pt-24">
-            digite uma mensagem abaixo pra começar
+            {t('chat.empty')}
           </div>
         )}
         {messages.map((m, i) => {
@@ -2652,7 +2731,7 @@ function AIChatPanel({ settings }: { settings: AISettingsDTO | null }) {
                 }`}
               >
                 {isEmptyStreaming ? (
-                  <span className="text-zinc-500 font-mono italic">pensando…</span>
+                  <span className="text-zinc-500 font-mono italic">{t('chat.thinking')}</span>
                 ) : (
                   <>
                     {m.content}
@@ -2679,7 +2758,7 @@ function AIChatPanel({ settings }: { settings: AISettingsDTO | null }) {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKeyDown}
           rows={2}
-          placeholder={disabled ? 'IA desativada' : 'mensagem… (Enter envia · Shift+Enter quebra linha)'}
+          placeholder={disabled ? t('chat.placeholder_disabled') : t('chat.placeholder')}
           disabled={disabled || sending}
           className="flex-1 rounded-md border hairline bg-black/20 px-2.5 py-2 text-[13px] text-zinc-100 ring-accent resize-none disabled:opacity-50"
         />
@@ -2689,14 +2768,20 @@ function AIChatPanel({ settings }: { settings: AISettingsDTO | null }) {
           onClick={() => void send()}
           disabled={disabled || sending || !input.trim()}
         >
-          {sending ? '…' : 'Enviar'}
+          {sending ? '…' : t('chat.send')}
         </Btn>
       </div>
 
       {lastMeta && (
         <div className="text-[11px] text-zinc-500 font-mono">
-          última resposta · model{' '}
-          <span className="text-zinc-300">{lastMeta.model ?? '—'}</span> · {lastMeta.latencyMs}ms
+          <Trans
+            t={t}
+            i18nKey="chat.last_reply"
+          values={{ model: lastMeta.model ?? '—', latency: lastMeta.latencyMs }}
+            components={{
+              b: <span className="text-zinc-300" />,
+            }}
+          />
         </div>
       )}
     </Card>

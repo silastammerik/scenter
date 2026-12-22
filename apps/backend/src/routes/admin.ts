@@ -1,4 +1,4 @@
-import { isSupportedLocale } from '@/lib/i18n';
+import { isSupportedLocale, t } from '@/lib/i18n';
 import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
@@ -201,7 +201,7 @@ const updateSchema = z.object({
 router.patch('/ai', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = updateSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
 
     await loadOrInit();
 
@@ -239,7 +239,7 @@ const testSchema = z.object({
 router.post('/ai/models', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = testSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const saved = await loadOrInit();
     const cfg = mergeConfig(saved, {
       provider: parsed.data.provider,
@@ -278,7 +278,7 @@ router.post('/ai/models', async (req: Request, res: Response, next: NextFunction
 router.post('/ai/test', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = testSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
 
     const saved = await loadOrInit();
     // Build the effective config — overrides win when present (lets the user
@@ -335,7 +335,7 @@ const chatSchema = z.object({
 router.post('/ai/chat', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = chatSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
 
     const saved = await loadOrInit();
     const cfg = mergeConfig(saved, {});
@@ -376,7 +376,7 @@ router.post('/ai/chat', async (req: Request, res: Response, next: NextFunction) 
 router.post('/ai/chat/stream', async (req: Request, res: Response, next: NextFunction) => {
   const parsed = chatSchema.safeParse(req.body);
   if (!parsed.success) {
-    next(new ValidationError('payload inválido', parsed.error.flatten()));
+    next(new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten()));
     return;
   }
 
@@ -434,7 +434,7 @@ const systemPatchSchema = z.object({
   activityRetentionMaxRows: z.number().int().min(100).max(1_000_000).optional(),
   brandAccent: z
     .string()
-    .regex(/^#[0-9a-f]{6}$/i, 'cor inválida (formato #rrggbb)')
+    .regex(/^#[0-9a-f]{6}$/i, 'backend-api:validation.invalid_color')
     .optional(),
   brandFont: z.string().min(1).max(80).optional(),
   brandThemeDefault: z.enum(['dark', 'light']).optional(),
@@ -445,12 +445,12 @@ const systemPatchSchema = z.object({
 router.patch('/system', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = systemPatchSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     // Valida o cron antes de gravar pra não deixar valor quebrado no banco.
     if (parsed.data.defaultPingCronExpr !== undefined) {
       const { isValidCron } = await import('@/lib/scheduledShell');
       if (!isValidCron(parsed.data.defaultPingCronExpr)) {
-        throw new ValidationError(`cronExpr inválido: ${parsed.data.defaultPingCronExpr}`);
+        throw new ValidationError(t('backend-api:common.invalid_cron', { expr: parsed.data.defaultPingCronExpr }));
       }
     }
     const email = (req as Request & { user?: { email?: string } }).user?.email ?? 'admin';
@@ -526,14 +526,14 @@ const smtpPatchSchema = z.object({
   provider: z.enum(['smtp', 'mailbaby', 'ses']).optional(),
   // mail.baby
   apiKey: z.string().min(1).max(500).optional(),
-  baseUrl: z.string().url('URL inválida').max(500).optional(),
+  baseUrl: z.string().url('backend-api:validation.invalid_url').max(500).optional(),
   // SMTP genérico — host é hostname ou IP, sem esquema/porta/caminho.
   smtpHost: z
     .string()
     .trim()
     .min(1)
     .max(255)
-    .regex(/^[A-Za-z0-9.\-:\[\]]+$/, 'host inválido (só hostname ou IP)')
+    .regex(/^[A-Za-z0-9.\-:\[\]]+$/, 'backend-api:validation.invalid_host')
     .optional(),
   smtpPort: z.number().int().min(1).max(65535).optional(),
   smtpSecurity: z.enum(['starttls', 'tls', 'none']).optional(),
@@ -544,11 +544,11 @@ const smtpPatchSchema = z.object({
   sesRegion: z
     .string()
     .trim()
-    .regex(/^[a-z]{2}(-[a-z]+)+-\d$/, 'região inválida (ex.: us-east-1, sa-east-1)')
+    .regex(/^[a-z]{2}(-[a-z]+)+-\d$/, 'backend-api:validation.invalid_region')
     .optional(),
-  sesAccessKeyId: z.string().trim().min(16).max(128).regex(/^[A-Z0-9]+$/, 'access key inválida').optional(),
+  sesAccessKeyId: z.string().trim().min(16).max(128).regex(/^[A-Z0-9]+$/, 'backend-api:validation.invalid_access_key').optional(),
   sesSecretAccessKey: z.string().trim().min(1).max(500).optional(),
-  fromEmail: z.string().email('email inválido').max(255).optional(),
+  fromEmail: z.string().email('backend-api:validation.invalid_email').max(255).optional(),
   fromName: z.string().max(120).optional(),
   active: z.boolean().optional(),
 });
@@ -556,7 +556,7 @@ const smtpPatchSchema = z.object({
 router.patch('/smtp', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = smtpPatchSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const email = (req as Request & { user?: { email?: string } }).user?.email ?? 'admin';
     await upsertSmtpSettings(parsed.data, email);
     const s = await getSmtpSettings();
@@ -567,7 +567,7 @@ router.patch('/smtp', async (req: Request, res: Response, next: NextFunction) =>
 });
 
 const smtpTestSchema = z.object({
-  toEmail: z.string().email('email inválido'),
+  toEmail: z.string().email('backend-api:validation.invalid_email'),
   toName: z.string().max(120).optional(),
   subject: z.string().max(200).optional(),
   body: z.string().max(5000).optional(),
@@ -579,7 +579,7 @@ const smtpTestSchema = z.object({
 router.post('/smtp/test', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = smtpTestSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     // Renderiza com o template branded compartilhado — o user vê o
     // visual real dos emails do sCenter (mesmo layout da verificação,
     // alertas, etc.). Brand accent vem do SystemSettings.
@@ -617,6 +617,7 @@ router.post('/smtp/test', async (req: Request, res: Response, next: NextFunction
       ? parsed.data.body
       : renderBrandedEmail({
           title: subject,
+          locale,
           tag: L.tag,
           theme,
           uuid,
@@ -679,7 +680,7 @@ const proxyPatchSchema = z.object({
 router.patch('/proxy', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = proxyPatchSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const email = (req as Request & { user?: { email?: string } }).user?.email ?? 'admin';
     const data: Record<string, unknown> = { updatedBy: email };
     for (const k of ['protocol', 'host', 'port', 'username', 'active', 'provider'] as const) {
@@ -723,7 +724,7 @@ const proxyTestSchema = z.object({
 router.post('/proxy/test', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = proxyTestSchema.safeParse(req.body ?? {});
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const result = await probeViaProxy({
       target: parsed.data.target,
       timeoutMs: parsed.data.timeoutMs,
@@ -776,7 +777,7 @@ const objectStoragePatchSchema = z.object({
 router.patch('/object-storage', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = objectStoragePatchSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const email = (req as Request & { user?: { email?: string } }).user?.email ?? 'admin';
     const data: Record<string, unknown> = { updatedBy: email };
     for (const k of [
@@ -821,7 +822,7 @@ const objectStorageTestSchema = z.object({
 router.post('/object-storage/test', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = objectStorageTestSchema.safeParse(req.body ?? {});
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const result = await testObjectStorage({
       override: parsed.data.override
         ? {
@@ -844,7 +845,7 @@ const createBucketSchema = z.object({ bucket: z.string().min(1).max(200) });
 router.post('/object-storage/bucket', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = createBucketSchema.safeParse(req.body ?? {});
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const result = await createBucketInStorage(parsed.data.bucket);
     res.json(result);
   } catch (err) {
@@ -942,7 +943,7 @@ const cveSettingsSchema = z.object({
 router.patch('/cve', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = cveSettingsSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     // String vazia = limpar; trimmed.
     let nvdApiKey: string | null | undefined = parsed.data.nvdApiKey;
     if (typeof nvdApiKey === 'string') nvdApiKey = nvdApiKey.trim() || null;
@@ -968,7 +969,7 @@ const cveTestSchema = z.object({
 router.post('/cve/test', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = cveTestSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     // Se vier vazio explicitamente: testa sem key. Se omisso: usa a do banco.
     let keyToTest: string | null;
     if (parsed.data.apiKey === undefined) {
@@ -1028,7 +1029,7 @@ const findingsQuerySchema = z.object({
 router.get('/findings', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = findingsQuerySchema.safeParse(req.query);
-    if (!parsed.success) throw new ValidationError('query inválida', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_query'), parsed.error.flatten());
     const { limit, serverId, workspaceId, status, severity, kevOnly } = parsed.data;
     const rows = await prisma.securityFinding.findMany({
       where: {
@@ -1078,7 +1079,7 @@ router.post('/findings/match', async (req: Request, res: Response, next: NextFun
     const serverIdRaw = req.body?.serverId;
     if (serverIdRaw != null) {
       const id = parseInt(String(serverIdRaw), 10);
-      if (!Number.isFinite(id)) throw new ValidationError('serverId inválido');
+      if (!Number.isFinite(id)) throw new ValidationError(t('backend-api:admin.invalid_server_id'));
       const r = await matchServer(id);
       res.json(r);
       return;
@@ -1112,7 +1113,7 @@ const emailLogsQuerySchema = z.object({
 router.get('/email-logs', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = emailLogsQuerySchema.safeParse(req.query);
-    if (!parsed.success) throw new ValidationError('query inválida', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_query'), parsed.error.flatten());
     const { limit, kind, uuid, recipient, okOnly, failOnly } = parsed.data;
     const rows = await prisma.emailLog.findMany({
       where: {
@@ -1161,7 +1162,7 @@ import type {
   FeatureCatalogEntry,
 } from '@repo/types';
 import {
-  FEATURE_CATALOG,
+  localizedFeatureCatalog,
   CORE_PLAN_CODES,
   isValidFeature,
   WILDCARD_FEATURE,
@@ -1182,7 +1183,7 @@ const usersQuerySchema = z.object({
 router.get('/users', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = usersQuerySchema.safeParse(req.query);
-    if (!parsed.success) throw new ValidationError('query inválida', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_query'), parsed.error.flatten());
     const { q, role, subscriptionStatus, activeOnly } = parsed.data;
     const limit = parsed.data.limit ?? 100;
     const offset = parsed.data.offset ?? 0;
@@ -1290,16 +1291,16 @@ const userPatchSchema = z.object({
 router.patch('/users/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id) || id <= 0) throw new ValidationError('id inválido');
+    if (!Number.isFinite(id) || id <= 0) throw new ValidationError(t('backend-api:common.invalid_id'));
     const parsed = userPatchSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     // Segurança: o admin não pode tirar a própria role admin — evita
     // se trancar fora do próprio painel.
     if (parsed.data.role && parsed.data.role !== 'admin' && req.user?.uid === id) {
-      throw new ValidationError('você não pode remover seu próprio papel de admin');
+      throw new ValidationError(t('backend-api:admin.cannot_remove_own_admin'));
     }
     const target = await prisma.user.findUnique({ where: { id }, select: { id: true } });
-    if (!target) throw new ValidationError('usuário não encontrado');
+    if (!target) throw new ValidationError(t('backend-api:common.user_not_found'));
     await prisma.user.update({ where: { id }, data: parsed.data });
     res.json({ ok: true });
   } catch (err) {
@@ -1317,15 +1318,15 @@ router.patch('/users/:id', async (req: Request, res: Response, next: NextFunctio
 router.delete('/users/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id) || id <= 0) throw new ValidationError('id inválido');
+    if (!Number.isFinite(id) || id <= 0) throw new ValidationError(t('backend-api:common.invalid_id'));
     if (req.user?.uid === id) {
-      throw new ValidationError('você não pode excluir sua própria conta');
+      throw new ValidationError(t('backend-api:admin.cannot_delete_self'));
     }
     const target = await prisma.user.findUnique({
       where: { id },
       select: { id: true, role: true, workspaceId: true },
     });
-    if (!target) throw new ValidationError('usuário não encontrado');
+    if (!target) throw new ValidationError(t('backend-api:common.user_not_found'));
 
     // Owner = dono do workspace. Como cada conta normalmente é 1 user =
     // 1 workspace, "excluir o owner" significa desativar a conta inteira:
@@ -1334,7 +1335,7 @@ router.delete('/users/:id', async (req: Request, res: Response, next: NextFuncti
     // é protegido.
     if (target.role === 'owner') {
       if (target.workspaceId === 1) {
-        throw new ValidationError('o workspace interno não pode ser desativado');
+        throw new ValidationError(t('backend-api:admin.internal_workspace_protected'));
       }
       await prisma.workspace.update({
         where: { id: target.workspaceId },
@@ -1361,18 +1362,18 @@ const userPlanSchema = z.object({ planCode: z.string().trim().min(2).max(40) });
 router.patch('/users/:id/plan', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id) || id <= 0) throw new ValidationError('id inválido');
+    if (!Number.isFinite(id) || id <= 0) throw new ValidationError(t('backend-api:common.invalid_id'));
     const parsed = userPlanSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
 
     const user = await prisma.user.findUnique({
       where: { id },
       select: { id: true, workspaceId: true },
     });
-    if (!user) throw new ValidationError('usuário não encontrado');
+    if (!user) throw new ValidationError(t('backend-api:common.user_not_found'));
 
     const plan = await prisma.plan.findUnique({ where: { code: parsed.data.planCode } });
-    if (!plan || !plan.active) throw new ValidationError('plano não disponível');
+    if (!plan || !plan.active) throw new ValidationError(t('backend-api:common.plan_unavailable'));
     const isFounder = plan.code === 'founder';
 
     await prisma.$transaction(async (tx) => {
@@ -1420,20 +1421,20 @@ const cancelPlanSchema = z.object({ mode: z.enum(['immediate', 'period_end']) })
 router.post('/users/:id/plan/cancel', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id) || id <= 0) throw new ValidationError('id inválido');
+    if (!Number.isFinite(id) || id <= 0) throw new ValidationError(t('backend-api:common.invalid_id'));
     const parsed = cancelPlanSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
 
     const user = await prisma.user.findUnique({ where: { id }, select: { workspaceId: true } });
-    if (!user) throw new ValidationError('usuário não encontrado');
+    if (!user) throw new ValidationError(t('backend-api:common.user_not_found'));
 
     const sub = await prisma.workspaceSubscription.findUnique({
       where: { workspaceId: user.workspaceId },
       include: { plan: { select: { code: true } } },
     });
-    if (!sub) throw new ValidationError('workspace não tem assinatura');
-    if (sub.lifetime) throw new ValidationError('assinatura lifetime/founder não é cancelável por aqui');
-    if (sub.plan.code === 'free') throw new ValidationError('workspace já está no plano Free');
+    if (!sub) throw new ValidationError(t('backend-api:admin.workspace_no_subscription'));
+    if (sub.lifetime) throw new ValidationError(t('backend-api:admin.lifetime_not_cancelable'));
+    if (sub.plan.code === 'free') throw new ValidationError(t('backend-api:admin.already_free'));
 
     const now = new Date();
     // period_end só faz sentido com período futuro; senão vira immediate.
@@ -1461,7 +1462,7 @@ router.post('/users/:id/plan/cancel', async (req: Request, res: Response, next: 
     let effectiveUntil: string | null = null;
     if (mode === 'immediate') {
       const freePlan = await prisma.plan.findUnique({ where: { code: 'free' } });
-      if (!freePlan) throw new HttpError(500, 'catálogo de planos não inicializado');
+      if (!freePlan) throw new HttpError(500, t('backend-api:common.plan_catalog_not_initialized'));
       await prisma.$transaction([
         prisma.workspaceSubscription.update({
           where: { id: sub.id },
@@ -1580,7 +1581,7 @@ router.get('/plans', async (_req: Request, res: Response, next: NextFunction) =>
     const plans = rows.map((p) =>
       toPlanDTO(p, p._count.subscriptions, p.prices[0]?.amountCents ?? null),
     );
-    const features: FeatureCatalogEntry[] = FEATURE_CATALOG.map((f) => ({ ...f }));
+    const features: FeatureCatalogEntry[] = localizedFeatureCatalog();
     const response: AdminPlansResponse = { plans, features };
     res.json(response);
   } catch (err) {
@@ -1592,10 +1593,10 @@ const featuresSchema = z
   .array(z.string().max(80))
   .max(50)
   .refine((arr) => arr.every(isValidFeature), {
-    message: 'feature code inválido — use o catálogo (`/api/admin/plans` retorna a lista).',
+    message: 'backend-api:validation.invalid_feature_code',
   })
   .refine((arr) => !(arr.includes(WILDCARD_FEATURE) && arr.length > 1), {
-    message: '`*` (wildcard) não pode coexistir com outros codes — use só ele ou só os codes.',
+    message: 'backend-api:validation.wildcard_exclusive',
   });
 
 const planCreateSchema = z.object({
@@ -1604,7 +1605,7 @@ const planCreateSchema = z.object({
     .trim()
     .min(2)
     .max(40)
-    .regex(/^[a-z][a-z0-9-]*$/, 'code só aceita lowercase, dígitos e hífen, começando com letra'),
+    .regex(/^[a-z][a-z0-9-]*$/, 'backend-api:validation.invalid_plan_code'),
   name: z.string().trim().min(2).max(120),
   maxServers: z.number().int().nonnegative().max(100000).nullable(),
   features: featuresSchema,
@@ -1617,10 +1618,10 @@ const planCreateSchema = z.object({
 router.post('/plans', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = planCreateSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const { code } = parsed.data;
     const existing = await prisma.plan.findUnique({ where: { code } });
-    if (existing) throw new ValidationError(`já existe plano com code "${code}"`);
+    if (existing) throw new ValidationError(t('backend-api:admin.plan_code_exists', { code }));
     const created = await prisma.plan.create({
       data: {
         code,
@@ -1654,17 +1655,17 @@ const planPatchSchema = z.object({
 router.patch('/plans/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id) || id <= 0) throw new ValidationError('id inválido');
+    if (!Number.isFinite(id) || id <= 0) throw new ValidationError(t('backend-api:common.invalid_id'));
     const parsed = planPatchSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const existing = await prisma.plan.findUnique({
       where: { id },
       include: { _count: { select: { subscriptions: true } } },
     });
-    if (!existing) throw new ValidationError('plano não encontrado');
+    if (!existing) throw new ValidationError(t('backend-api:admin.plan_not_found'));
     // Core não pode ser inativado — quebraria signup/free flow.
     if (CORE_PLAN_CODES.has(existing.code) && parsed.data.active === false) {
-      throw new ValidationError(`plano core "${existing.code}" não pode ser inativado`);
+      throw new ValidationError(t('backend-api:admin.core_plan_no_deactivate', { code: existing.code }));
     }
     // usdPriceCents não é coluna de Plan — vai pra PlanPrice.
     const { usdPriceCents, ...planData } = parsed.data;
@@ -1679,18 +1680,18 @@ router.patch('/plans/:id', async (req: Request, res: Response, next: NextFunctio
 router.delete('/plans/:id', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const id = Number.parseInt(req.params.id ?? '', 10);
-    if (!Number.isFinite(id) || id <= 0) throw new ValidationError('id inválido');
+    if (!Number.isFinite(id) || id <= 0) throw new ValidationError(t('backend-api:common.invalid_id'));
     const existing = await prisma.plan.findUnique({
       where: { id },
       include: { _count: { select: { subscriptions: true } } },
     });
-    if (!existing) throw new ValidationError('plano não encontrado');
+    if (!existing) throw new ValidationError(t('backend-api:admin.plan_not_found'));
     if (CORE_PLAN_CODES.has(existing.code)) {
-      throw new ValidationError(`plano core "${existing.code}" não pode ser deletado`);
+      throw new ValidationError(t('backend-api:admin.core_plan_no_delete', { code: existing.code }));
     }
     if (existing._count.subscriptions > 0) {
       throw new ValidationError(
-        `plano em uso por ${existing._count.subscriptions} workspace(s) — migre antes de deletar`,
+        t('backend-api:admin.plan_in_use', { workspaces: existing._count.subscriptions }),
       );
     }
     await prisma.plan.delete({ where: { id } });
@@ -1802,7 +1803,7 @@ function applySecret(data: Record<string, unknown>, key: string, value: string |
 router.put('/billing-settings', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = billingPatchSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const provider = parsed.data.provider;
 
     const data: Record<string, unknown> = {};
@@ -1837,7 +1838,7 @@ const billingTrialSchema = z.object({
 router.put('/billing-settings/trial', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = billingTrialSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const data: Record<string, unknown> = {};
     if (parsed.data.trialEnabled !== undefined) data.trialEnabled = parsed.data.trialEnabled;
     if (parsed.data.trialDays !== undefined) data.trialDays = parsed.data.trialDays;
@@ -1863,15 +1864,15 @@ const registerWebhookSchema = z.object({ provider: z.enum(['abacatepay', 'stripe
 router.post('/billing-settings/register-webhook', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = registerWebhookSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const provider = parsed.data.provider;
 
     const row = await prisma.billingSettings.findUnique({ where: { provider } });
-    if (!row?.apiKey) throw new ValidationError('apiKey precisa estar configurada antes');
+    if (!row?.apiKey) throw new ValidationError(t('backend-api:admin.api_key_required_first'));
 
     const base = webhookUrlFor(req, provider);
     if (!base.startsWith('https://')) {
-      throw new ValidationError('webhook endpoint precisa ser HTTPS — configure PUBLIC_API_URL');
+      throw new ValidationError(t('backend-api:admin.webhook_https_required'));
     }
 
     try {
@@ -1898,7 +1899,7 @@ router.post('/billing-settings/register-webhook', async (req: Request, res: Resp
         // AbacatePay: o webhookSecret vai na query-string do endpoint
         // (camada 1 de autenticação). Precisa estar setado antes.
         if (!row.webhookSecret) {
-          throw new ValidationError('webhookSecret precisa estar configurado antes');
+          throw new ValidationError(t('backend-api:admin.webhook_secret_required_first'));
         }
         const endpoint = `${base}?webhookSecret=${encodeURIComponent(row.webhookSecret)}`;
         const created = await abacate.webhooks.register({
@@ -1924,10 +1925,10 @@ router.post('/billing-settings/register-webhook', async (req: Request, res: Resp
       res.json(await loadBillingResponse(req));
     } catch (err) {
       if (err instanceof BillingNotConfigured) {
-        throw new HttpError(503, 'billing inativo — ative antes de registrar webhook');
+        throw new HttpError(503, t('backend-api:admin.billing_inactive'));
       }
       if (err instanceof GatewayApiError) {
-        throw new HttpError(502, `gateway: ${err.message}`);
+        throw new HttpError(502, t('backend-api:billing.gateway_error', { message: err.message }));
       }
       throw err;
     }
@@ -2063,7 +2064,7 @@ router.get('/billing-events', async (req: Request, res: Response, next: NextFunc
 router.get('/billing-events/:publicId', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const publicId = (req.params.publicId ?? '').trim();
-    if (!publicId) throw new ValidationError('publicId obrigatório');
+    if (!publicId) throw new ValidationError(t('backend-api:admin.public_id_required'));
     // Tenta nos dois logs — só um vai bater.
     const [webhook, outgoing] = await Promise.all([
       prisma.billingWebhookEvent.findUnique({ where: { publicId } }),
@@ -2096,7 +2097,7 @@ router.get('/billing-events/:publicId', async (req: Request, res: Response, next
       });
       return;
     }
-    res.status(404).json({ error: 'evento não encontrado' });
+    res.status(404).json({ error: t('backend-api:admin.event_not_found') });
   } catch (err) {
     next(err);
   }
@@ -2127,7 +2128,7 @@ const googleOAuthPatchSchema = z.object({
 router.patch('/google-oauth', async (req: Request, res: Response, next: NextFunction) => {
   try {
     const parsed = googleOAuthPatchSchema.safeParse(req.body);
-    if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
+    if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     // Bloqueio defensivo: ligar `active` sem clientId é incoerente — falhamos
     // cedo em vez de deixar o front renderizar um botão quebrado.
     if (parsed.data.active === true) {
@@ -2137,7 +2138,7 @@ router.patch('/google-oauth', async (req: Request, res: Response, next: NextFunc
           ? (parsed.data.clientId.trim() || null)
           : current.clientId;
       if (!nextClientId) {
-        throw new ValidationError('clientId é obrigatório quando active=true');
+        throw new ValidationError(t('backend-api:admin.client_id_required'));
       }
     }
     const s = await upsertGoogleSettings(parsed.data, req.user!.email);
@@ -2308,7 +2309,7 @@ router.get(
   async (req: Request, res: Response, next: NextFunction) => {
     try {
       const data = await loadInvoicePdfData(req.params.publicId!);
-      if (!data) throw new HttpError(404, 'fatura não encontrada');
+      if (!data) throw new HttpError(404, t('backend-api:billing.invoice_not_found'));
       const pdf = await buildInvoicePdf(data);
       res.setHeader('Content-Type', 'application/pdf');
       res.setHeader('Content-Disposition', `attachment; filename="fatura-${data.number}.pdf"`);

@@ -1,0 +1,175 @@
+{
+  "alert_rules": {
+    "rules": {
+      "disk_critical": {
+        "label": "Disco principal casi lleno",
+        "description": "Se activa cuando el sistema de archivos principal (/) supera el límite crítico. Un disco lleno detiene los servicios que escriben en él (cPanel, MySQL, logs). Severidad: crítica."
+      },
+      "disk_high": {
+        "label": "Disco principal con uso elevado",
+        "description": "Aviso anticipado cuando el sistema de archivos principal supera el límite alto (75% por defecto). Te da tiempo para limpiar o ampliar antes de que se vuelva crítico."
+      },
+      "disk_other_critical": {
+        "label": "Partición secundaria casi llena",
+        "description": "La misma lógica de disk_critical, pero para las particiones distintas de / (p. ej.: /home, /var, /data). Un servidor con / libre pero /home lleno puede romper las subidas de archivos."
+      },
+      "disk_other_high": {
+        "label": "Partición secundaria con uso elevado",
+        "description": "Aviso anticipado para las particiones distintas de /."
+      },
+      "ram_high": {
+        "label": "RAM con uso elevado",
+        "description": "Se activa cuando la RAM usada / total supera el límite. Considera investigar los procesos pesados o aumentar el swap."
+      },
+      "load_high": {
+        "label": "Carga (load average) alta",
+        "description": "Compara loadAvg1 con el número de núcleos. Por defecto 2× (carga 8 en un servidor de 4 núcleos). Indica saturación de CPU/IO."
+      },
+      "agent_offline": {
+        "label": "Agent sin conexión",
+        "description": "Se activa cuando el agent no envía heartbeat desde hace más tiempo que el límite (5 min por defecto). Señala un problema de red o que el proceso del agent está detenido."
+      },
+      "security_fail": {
+        "label": "Fallas de seguridad críticas",
+        "description": "Se activa cuando la lista de hardening tiene ≥1 elemento de severidad \"high\" en estado \"fail\" (p. ej.: PermitRootLogin yes, PasswordAuthentication yes)."
+      },
+      "security_warn": {
+        "label": "Avisos de seguridad",
+        "description": "Se activa cuando la lista de hardening tiene elementos en \"warn\" o fallas de severidad media/baja. Menos urgente que security_fail, pero requiere atención."
+      },
+      "updates_security": {
+        "label": "Actualizaciones de seguridad pendientes",
+        "description": "Se activa cuando hay ≥1 paquete marcado como de seguridad esperando ser aplicado (apt/dnf). Las CVE específicas se convierten en hallazgos en la pestaña \"Vulnerabilidades\"; esta regla cubre el conteo general."
+      },
+      "updates_stale": {
+        "label": "Servidor sin actualizaciones desde hace mucho tiempo",
+        "description": "Se activa cuando hay paquetes pendientes Y la última actualización de los metadatos es más antigua que el límite (30 días por defecto). Señala un servidor \"olvidado\"."
+      },
+      "reboot_required": {
+        "label": "El servidor necesita reiniciarse",
+        "description": "Se actualizó el kernel o una biblioteca central y está esperando un reinicio para aplicarse. Ubuntu lo detecta con /var/run/reboot-required; RHEL con needs-restarting -r."
+      },
+      "cpanel_outdated": {
+        "label": "Nueva versión patch de cPanel disponible",
+        "description": "Se activa cuando el cPanel instalado tiene una versión patch más nueva publicada dentro del mismo major. Aplícala desde WHM > Upgrade o con /scripts/upcp."
+      }
+    },
+    "params": {
+      "thresholdPct": "Límite (%)",
+      "thresholdRatio": "Multiplicador de núcleos",
+      "thresholdMin": "Tiempo sin conexión",
+      "thresholdDays": "Días sin actualizar"
+    },
+    "units": {
+      "percent": "%",
+      "ratio": "×",
+      "minutes": "min",
+      "days": "días"
+    }
+  },
+  "features": {
+    "agent_read": "Ver los datos recopilados por el agent (CPU/RAM/disco/procesos).",
+    "agent_install": "Instalar el agent en un servidor.",
+    "agent_shell": "Ejecutar comandos shell ad hoc a través del agent.",
+    "agent_shell_schedule": "Programar comandos shell recurrentes con el cron de sCenter.",
+    "monitoring_read": "Ver métricas históricas (load, CPU, RAM, disco).",
+    "monitoring_probes": "Proxy probes externos (ICMP/HTTP) con ventana y uptime.",
+    "alerts_read": "Alertas/umbrales (load, RAM, disco, ping, agent sin conexión).",
+    "security_read": "Auditoría de hardening + vulnerabilidades (CVE) por servidor.",
+    "backups_read": "Vista consolidada de backups (cPanel/JetBackup, retención, jobs).",
+    "cpanel_whm": "WHM API: versión, cuentas, certificados SSL, DNS, IPs.",
+    "cpanel_upgrade": "Botón \"Actualizar cPanel\" (upcp a través del agent).",
+    "cpanel_backups": "Recopilación de backups de JetBackup + nativos de cPanel.",
+    "plesk_api": "Plesk REST API: dominios, cuentas, enlace SSO.",
+    "plesk_upgrade": "Actualización de Plesk a través del agent.",
+    "plesk_backups": "Recopilación de backups de Plesk.",
+    "directadmin_api": "DirectAdmin API: dominios, cuentas, SSL.",
+    "directadmin_upgrade": "Actualizar DirectAdmin a través del agent.",
+    "directadmin_backups": "Recopilación de backups de DirectAdmin."
+  },
+  "landing_keys": {
+    "hero_badge_new": {
+      "label": "Badge — etiqueta",
+      "hint": "Etiqueta pequeña a la izquierda del badge (p. ej.: \"nuevo\")"
+    },
+    "hero_badge_text": {
+      "label": "Badge — texto principal",
+      "hint": "Texto que califica al ICP en el badge (p. ej.: \"Para SysAdmins...\")"
+    },
+    "hero_headline_l1": {
+      "label": "Titular — parte 1 (blanca)",
+      "hint": "Primera parte del titular, sin resaltar"
+    },
+    "hero_headline_l2_prefix": {
+      "label": "Titular — palabra resaltada (azul)",
+      "hint": "Palabra o frase que recibe el color de resaltado"
+    },
+    "hero_headline_l2_suffix": {
+      "label": "Titular — parte 3 (blanca)",
+      "hint": "Última parte del titular (normalmente termina con punto)"
+    },
+    "hero_subline": {
+      "label": "Subtítulo (párrafo debajo del titular)",
+      "hint": "Promesa concreta + pruebas. 1-2 frases."
+    },
+    "hero_cta_create": {
+      "label": "CTA — botón primario (crear cuenta)"
+    },
+    "hero_cta_signin": {
+      "label": "CTA — botón secundario (iniciar sesión)"
+    },
+    "hero_modules_label": {
+      "label": "Etiqueta de los módulos opcionales",
+      "hint": "Texto pequeño encima de los logos de cPanel/Plesk/DirectAdmin"
+    },
+    "hero_install_cmd_label": {
+      "label": "Etiqueta del curl de instalación",
+      "hint": "Texto pequeño encima del bloque del comando curl"
+    },
+    "seo_title": {
+      "label": "Title (pestaña del navegador + SERP)",
+      "hint": "Google lo corta en ~60 caracteres. Empieza con la palabra clave principal."
+    },
+    "seo_description": {
+      "label": "Description (meta description + SERP)",
+      "hint": "Google lo corta en ~155-160 caracteres. Incluye un CTA y un beneficio."
+    }
+  },
+  "alerts": {
+    "masked_title": "🔒 Problema de seguridad detectado",
+    "masked_message": "Encontramos un problema de seguridad en este servidor, pero los detalles no se muestran en el plan Free. Mejora tu plan para ver exactamente qué es y cómo corregirlo.",
+    "masked_resolved_title": "🔒 Problema de seguridad resuelto"
+  },
+  "signup": {
+    "no_pending": "no hay ningún registro pendiente para este email",
+    "already_confirmed": "el registro ya fue confirmado",
+    "resend_limit": "límite de reenvíos alcanzado ({{max}}). Inténtalo de nuevo en un rato.",
+    "code_not_found": "código no encontrado",
+    "code_expired": "código vencido — pide uno nuevo",
+    "too_many_attempts": "demasiados intentos fallidos — pide un código nuevo",
+    "code_invalid_remaining_one": "código inválido — queda {{count}} intento",
+    "code_invalid_remaining_other": "código inválido — quedan {{count}} intentos",
+    "code_invalid": "código inválido — pide uno nuevo"
+  },
+  "roadmap": {
+    "ai_not_configured": "IA no configurada — activa un proveedor en Admin → IA para traducir.",
+    "translation_no_json": "traducción: la respuesta de la IA no tiene JSON",
+    "translation_invalid_json": "traducción: JSON inválido de la IA",
+    "translation_none_valid": "traducción: ninguna traducción válida en la respuesta",
+    "describe_disabled": "la generación de descripciones con IA está desactivada — actívala en Admin → Sistema.",
+    "describe_empty": "descripción: respuesta vacía de la IA"
+  },
+  "tenant": {
+    "workspace_missing": "falta el workspaceId — token de autenticación inválido"
+  },
+  "object_storage": {
+    "not_configured": "object storage no configurado",
+    "disabled": "object storage desactivado o ausente",
+    "missing_credentials": "faltan el endpoint o las credenciales del object storage",
+    "no_bucket_tickets": "ningún bucket de adjuntos de tickets configurado (define el bucket en el admin de Object Storage)",
+    "no_bucket_backups": "ningún bucket de backups configurado (define el bucket en el admin de Object Storage)"
+  },
+  "cron": {
+    "invalid": "Cron inválido: {{expr}} ({{detail}})"
+  }
+}

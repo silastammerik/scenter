@@ -12,8 +12,11 @@
  */
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import type { AddonDTO, BillingMeResponse, PlanDTO } from '@repo/types';
 import { api } from '@/lib/api';
+import { fmtCurrency } from '@/lib/intl';
 
 type Currency = 'BRL' | 'USD';
 
@@ -23,6 +26,7 @@ function planPriceCents(p: PlanDTO, currency: Currency): number | null {
 }
 
 export function BillingScreen() {
+  const { t } = useTranslation('billing');
   const [me, setMe] = useState<BillingMeResponse | null>(null);
   const [plans, setPlans] = useState<PlanDTO[]>([]);
   const [addons, setAddons] = useState<AddonDTO[]>([]);
@@ -53,7 +57,7 @@ export function BillingScreen() {
   }, []);
 
   if (loading) {
-    return <div className="p-6 text-zinc-500 font-mono text-[12.5px]">carregando…</div>;
+    return <div className="p-6 text-zinc-500 font-mono text-[12.5px]">{t('loading')}</div>;
   }
   if (error) {
     return (
@@ -78,9 +82,9 @@ export function BillingScreen() {
     <div className="p-5 space-y-5 max-w-[1100px]">
       <div className="flex items-start justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-[22px] font-medium tracking-tight">Plano e cobrança</h1>
+          <h1 className="text-[22px] font-medium tracking-tight">{t('screen.title')}</h1>
           <p className="text-[13px] text-zinc-500 mt-0.5">
-            Detalhes da sua assinatura, uso atual e opções de upgrade.
+            {t('screen.subtitle')}
           </p>
         </div>
         {activeCurrencies.length > 1 && (
@@ -92,7 +96,7 @@ export function BillingScreen() {
       <div className="rounded-xl border hairline surface-1 p-5">
         <div className="flex items-start justify-between flex-wrap gap-3">
           <div>
-            <div className="text-[11px] uppercase tracking-wider text-zinc-500">plano atual</div>
+            <div className="text-[11px] uppercase tracking-wider text-zinc-500">{t('screen.current_plan')}</div>
             <div className="flex items-center gap-2 mt-1">
               <span className="text-[24px] font-medium">{currentPlan.name}</span>
               {isLifetime && (
@@ -107,42 +111,42 @@ export function BillingScreen() {
               )}
               {me.subscription?.status === 'past_due' && (
                 <span className="text-[10px] px-2 py-0.5 rounded bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/30 font-mono uppercase tracking-wider">
-                  pagamento pendente
+                  {t('screen.badge_past_due')}
                 </span>
               )}
               {me.subscription?.status === 'canceled' && (
                 <span className="text-[10px] px-2 py-0.5 rounded bg-zinc-500/15 text-zinc-300 ring-1 ring-zinc-500/30 font-mono uppercase tracking-wider">
-                  cancelado
+                  {t('screen.badge_canceled')}
                 </span>
               )}
             </div>
             <div className="text-[12px] text-zinc-500 mt-1 font-mono">
               {ent.plan.maxServers != null
-                ? `até ${ent.plan.maxServers} servidor${ent.plan.maxServers === 1 ? '' : 'es'}`
-                : 'servidores ilimitados'}
+                ? t('screen.max_servers', { count: ent.plan.maxServers })
+                : t('screen.unlimited_servers')}
               {' · '}
               {currentPlan.monthlyPriceCents > 0
-                ? `${formatBRL(currentPlan.monthlyPriceCents)}/mês`
-                : 'grátis'}
+                ? t('screen.price_per_month', { price: formatBRL(currentPlan.monthlyPriceCents) })
+                : t('screen.free_lower')}
             </div>
             {trialDaysLeft != null && trialDaysLeft >= 0 && (
               <div className="text-[12px] text-amber-300 mt-2 font-mono">
-                trial expira em {trialDaysLeft} dia{trialDaysLeft === 1 ? '' : 's'}
+                {t('screen.trial_expires', { count: trialDaysLeft })}
               </div>
             )}
           </div>
 
           {/* Uso */}
           <div className="text-right">
-            <div className="text-[11px] uppercase tracking-wider text-zinc-500">uso</div>
+            <div className="text-[11px] uppercase tracking-wider text-zinc-500">{t('screen.usage')}</div>
             <div className="text-[18px] font-mono mt-1">
               {me.usage.servers}{' '}
               <span className="text-zinc-500 text-[14px]">
-                / {me.usage.maxServers ?? '∞'} servidores
+                {t('screen.usage_of_servers', { max: me.usage.maxServers ?? '∞' })}
               </span>
             </div>
             {me.usage.maxServers != null && me.usage.servers >= me.usage.maxServers && (
-              <div className="text-[11px] text-rose-300 mt-1 font-mono">limite atingido</div>
+              <div className="text-[11px] text-rose-300 mt-1 font-mono">{t('screen.limit_reached')}</div>
             )}
           </div>
         </div>
@@ -150,7 +154,7 @@ export function BillingScreen() {
 
       {/* Catálogo de planos — cards de preço + matriz de comparação */}
       <div>
-        <h2 className="text-[15px] font-medium mb-3">Planos disponíveis</h2>
+        <h2 className="text-[15px] font-medium mb-3">{t('screen.available_plans')}</h2>
 
         {/* Cards de preço (3 colunas) */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -178,29 +182,29 @@ export function BillingScreen() {
                   <div className="text-[16px] font-medium">{p.name}</div>
                   {isCurrent && (
                     <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30 font-mono uppercase tracking-wider">
-                      atual
+                      {t('screen.badge_current')}
                     </span>
                   )}
                 </div>
 
                 <div className="mt-3">
                   {p.monthlyPriceCents <= 0 ? (
-                    <div className="text-[28px] font-medium tracking-tight">Grátis</div>
+                    <div className="text-[28px] font-medium tracking-tight">{t('screen.free')}</div>
                   ) : planPriceCents(p, currency) != null ? (
                     <div className="flex items-baseline gap-1">
                       <span className="text-[28px] font-medium tracking-tight">
                         {formatMoney(planPriceCents(p, currency)!, currency)}
                       </span>
-                      <span className="text-[12px] text-zinc-500 font-mono">/mês</span>
+                      <span className="text-[12px] text-zinc-500 font-mono">{t('screen.per_month')}</span>
                     </div>
                   ) : (
-                    <div className="text-[14px] text-zinc-500 font-mono">indisponível em {currency}</div>
+                    <div className="text-[14px] text-zinc-500 font-mono">{t('screen.unavailable_in', { currency })}</div>
                   )}
                 </div>
                 <div className="text-[12px] text-zinc-500 mt-1 font-mono">
                   {p.maxServers != null
-                    ? `até ${p.maxServers} servidor${p.maxServers === 1 ? '' : 'es'}`
-                    : 'servidores ilimitados'}
+                    ? t('screen.max_servers', { count: p.maxServers })
+                    : t('screen.unlimited_servers')}
                 </div>
 
                 <div className="mt-auto pt-5">
@@ -222,7 +226,7 @@ export function BillingScreen() {
       {/* Catálogo de addons */}
       {addons.length > 0 && (
         <div>
-          <h2 className="text-[15px] font-medium mb-3">Addons</h2>
+          <h2 className="text-[15px] font-medium mb-3">{t('screen.addons_title')}</h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {addons.map((a) => {
               const isActive = ent.activeAddonCodes.includes(a.code);
@@ -232,12 +236,12 @@ export function BillingScreen() {
                     <div>
                       <div className="text-[15px] font-medium">{a.name}</div>
                       <div className="text-[11px] text-zinc-500 mt-0.5 font-mono uppercase tracking-wider">
-                        {a.scope === 'per_server' ? 'por servidor' : 'workspace'}
+                        {a.scope === 'per_server' ? t('screen.addon_scope_per_server') : t('screen.addon_scope_workspace')}
                       </div>
                     </div>
                     {isActive && (
                       <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 ring-1 ring-emerald-500/30 font-mono uppercase tracking-wider">
-                        ativo
+                        {t('screen.badge_active')}
                       </span>
                     )}
                   </div>
@@ -245,7 +249,7 @@ export function BillingScreen() {
                     {a.features.map((f) => (
                       <li key={f} className="flex items-baseline gap-2 text-zinc-400 font-mono text-[11.5px]">
                         <span className="text-zinc-600">·</span>
-                        {prettifyFeature(f)}
+                        {prettifyFeature(f, t)}
                       </li>
                     ))}
                   </ul>
@@ -253,12 +257,12 @@ export function BillingScreen() {
                     <button
                       type="button"
                       disabled
-                      title="ativação de addon em breve"
+                      title={t('screen.addon_soon_title')}
                       className="w-full h-8 rounded-md border hairline bg-white/[.02] text-zinc-500 text-[12px] font-mono cursor-not-allowed"
                     >
                       {a.monthlyPriceCents > 0
-                        ? `${formatBRL(a.monthlyPriceCents)}/mês · em breve`
-                        : 'em breve'}
+                        ? t('screen.addon_price_soon', { price: formatBRL(a.monthlyPriceCents) })
+                        : t('screen.soon')}
                     </button>
                   </div>
                 </div>
@@ -340,6 +344,7 @@ function PlanCTA({
   isCurrent: boolean;
   currency: Currency;
 }) {
+  const { t } = useTranslation('billing');
   const isFree = p.monthlyPriceCents <= 0;
   const isLifetime = !!me.subscription?.lifetime;
   const subStatus = me.subscription?.status;
@@ -355,28 +360,30 @@ function PlanCTA({
       subStatus === 'none');
 
   if (isFree) {
-    return <DisabledCTA>{isCurrent ? 'plano atual' : 'plano gratuito'}</DisabledCTA>;
+    return <DisabledCTA>{isCurrent ? t('screen.cta.current_plan') : t('screen.cta.free_plan')}</DisabledCTA>;
   }
   if (isLifetime) {
     return (
-      <DisabledCTA title="seu workspace já tem assinatura lifetime — checkout não é necessário">
-        lifetime ativo
+      <DisabledCTA title={t('screen.cta.lifetime_title')}>
+        {t('screen.cta.lifetime_active')}
       </DisabledCTA>
     );
   }
   if (isCurrent && !needsCheckout) {
-    return <DisabledCTA>plano atual</DisabledCTA>;
+    return <DisabledCTA>{t('screen.cta.current_plan')}</DisabledCTA>;
   }
   // Plano pago sem preço na moeda atual → não dá pra cobrar nesse gateway.
   if (planPriceCents(p, currency) == null) {
-    return <DisabledCTA title={`plano sem preço em ${currency}`}>indisponível em {currency}</DisabledCTA>;
+    return <DisabledCTA title={t('screen.cta.no_price_title', { currency })}>
+        {t('screen.unavailable_in', { currency })}
+      </DisabledCTA>;
   }
 
   const label = needsCheckout
     ? subStatus === 'trialing'
-      ? `Assinar ${p.name} agora`
-      : `Concluir assinatura ${p.name}`
-    : `Assinar ${p.name}`;
+      ? t('screen.cta.subscribe_now', { name: p.name })
+      : t('screen.cta.finish_subscription', { name: p.name })
+    : t('screen.cta.subscribe', { name: p.name });
   // Oferta de trial Pro: só no card Pro, pra quem está no Free e é
   // elegível (admin habilitou + nunca usou).
   const showTrial = p.code === 'pro' && me.trial.available;
@@ -398,6 +405,7 @@ function PlanCTA({
  * inclui o que algum plano oferece. `*` (founder) liga tudo.
  */
 function ComparisonMatrix({ plans, currentCode }: { plans: PlanDTO[]; currentCode: string }) {
+  const { t } = useTranslation('billing');
   const ORDER = [
     'monitoring.read',
     'agent.read',
@@ -423,7 +431,7 @@ function ComparisonMatrix({ plans, currentCode }: { plans: PlanDTO[]; currentCod
       <table className="w-full text-[12.5px] border-collapse">
         <thead>
           <tr className="border-b border-white/[.08]">
-            <th className="text-left font-medium text-zinc-400 px-4 py-2.5">Comparar recursos</th>
+            <th className="text-left font-medium text-zinc-400 px-4 py-2.5">{t('screen.compare_features')}</th>
             {plans.map((p) => (
               <th
                 key={p.code}
@@ -438,7 +446,7 @@ function ComparisonMatrix({ plans, currentCode }: { plans: PlanDTO[]; currentCod
         </thead>
         <tbody>
           <tr className="border-b border-white/[.05]">
-            <td className="px-4 py-2 text-zinc-300">Servidores</td>
+            <td className="px-4 py-2 text-zinc-300">{t('screen.servers')}</td>
             {plans.map((p) => (
               <td key={p.code} className="px-4 py-2 text-center font-mono text-zinc-200">
                 {p.maxServers ?? '∞'}
@@ -447,7 +455,7 @@ function ComparisonMatrix({ plans, currentCode }: { plans: PlanDTO[]; currentCod
           </tr>
           {rows.map((f) => (
             <tr key={f} className="border-b border-white/[.05] last:border-0">
-              <td className="px-4 py-2 text-zinc-300">{prettifyFeature(f)}</td>
+              <td className="px-4 py-2 text-zinc-300">{prettifyFeature(f, t)}</td>
               {plans.map((p) => (
                 <td key={p.code} className="px-4 py-2 text-center">
                   {has(p, f) ? (
@@ -466,12 +474,11 @@ function ComparisonMatrix({ plans, currentCode }: { plans: PlanDTO[]; currentCod
 }
 
 function formatBRL(cents: number): string {
-  return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  return fmtCurrency(cents / 100, 'BRL');
 }
 
 function formatMoney(cents: number, currency: Currency): string {
-  const locale = currency === 'BRL' ? 'pt-BR' : 'en-US';
-  return (cents / 100).toLocaleString(locale, { style: 'currency', currency });
+  return fmtCurrency(cents / 100, currency);
 }
 
 function daysUntil(iso: string): number {
@@ -480,29 +487,11 @@ function daysUntil(iso: string): number {
 }
 
 /** Traduz feature code pra label legível no card de plano. */
-function prettifyFeature(code: string): string {
-  const map: Record<string, string> = {
-    'monitoring.read': 'Monitoramento (CPU/RAM/Disco)',
-    'agent.read': 'Agent (instalação + métricas)',
-    'agent.install': 'Instalação automática do agent',
-    'agent.shell': 'Comandos shell custom',
-    'agent.shell.schedule': 'Agendamento de comandos (cron)',
-    'alerts.read': 'Alertas e thresholds',
-    'security.read': 'Audit de segurança',
-    'backups.read': 'Backups consolidados',
-    'monitoring.probes': 'Ping/HTTP probes',
-    'cpanel.whm': 'WHM API (contas, IPs, certs, DNS)',
-    'cpanel.upgrade': 'Atualização de cPanel',
-    'cpanel.backups': 'Backups cPanel + JetBackup',
-    'plesk.api': 'Plesk API',
-    'plesk.upgrade': 'Atualização de Plesk',
-    'plesk.backups': 'Backups Plesk',
-    'directadmin.api': 'DirectAdmin API',
-    'directadmin.upgrade': 'Atualização de DirectAdmin',
-    'directadmin.backups': 'Backups DirectAdmin',
-    '*': 'Tudo incluso',
-  };
-  return map[code] ?? code;
+// Os textos vivem em `billing:screen.features.<code com _ no lugar de .>`
+// (`*` → `all`). Code desconhecido aparece cru.
+function prettifyFeature(code: string, t: TFunction<'billing'>): string {
+  const key = code === '*' ? 'all' : code.replace(/\./g, '_');
+  return t(`screen.features.${key}`, { defaultValue: code });
 }
 
 /**
@@ -511,6 +500,7 @@ function prettifyFeature(code: string): string {
  * concluir pra refletir o novo plano/uso.
  */
 function TrialButton({ days }: { days: number }) {
+  const { t } = useTranslation('billing');
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -534,7 +524,7 @@ function TrialButton({ days }: { days: number }) {
         disabled={loading}
         className="w-full h-9 rounded-md bg-accent text-accent-foreground text-[12.5px] font-medium hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
       >
-        {loading ? 'ativando trial…' : `Iniciar trial Pro de ${days} dias`}
+        {loading ? t('screen.cta.activating_trial') : t('screen.cta.start_trial', { days })}
       </button>
       {err && <div className="mt-2 text-[11.5px] text-rose-300 font-mono">{err}</div>}
     </div>
@@ -558,6 +548,7 @@ function SubscribeButton({
   label?: string;
   currency: Currency;
 }) {
+  const { t } = useTranslation('billing');
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -590,7 +581,7 @@ function SubscribeButton({
         disabled={loading}
         className="w-full h-9 rounded-md bg-accent text-accent-foreground text-[12.5px] font-medium hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition-opacity"
       >
-        {loading ? 'preparando checkout…' : (label ?? `Assinar ${planName}`)}
+        {loading ? t('screen.cta.preparing_checkout') : (label ?? t('screen.cta.subscribe', { name: planName }))}
       </button>
       {err && (
         <div className="mt-2 text-[11.5px] text-rose-300 font-mono">{err}</div>

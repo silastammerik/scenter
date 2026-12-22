@@ -57,7 +57,10 @@
     "empty": "—",
     "search": "Buscar",
     "filter": "Filtrar",
-    "all": "Todos"
+    "all": "Todos",
+    "loading_lower": "carregando…",
+    "no_data": "sem dados",
+    "help": "Ajuda"
   },
   "language": {
     "label": "Idioma",
@@ -89,7 +92,8 @@
     "submitting": "Adicionando…",
     "success_title": "Servidor adicionado",
     "success_body": "O agent terminou a instalação e já está enviando dados. Abra o servidor pra ver.",
-    "success_cta": "Abrir servidor"
+    "success_cta": "Abrir servidor",
+    "field_source_ip": "ip origem:"
   },
   "changelog": {
     "title": "Changelog",
@@ -98,5 +102,38 @@
     "empty": "Nenhuma novidade ainda.",
     "latest": "atual",
     "view_on_github": "Ver no GitHub ↗"
+  },
+  "help_link": {
+    "title": "{{label}} — abre a seção #{{anchor}} da documentação"
+  },
+  "theme": {
+    "toggle": "Alternar tema"
+  },
+  "time": {
+    "never": "nunca",
+    "now": "agora"
+  },
+  "service_state": {
+    "ok": "rodando",
+    "down": "parado",
+    "na": "não instalado"
+  },
+  "security_status": {
+    "pass": "ok",
+    "fail": "vulnerável",
+    "warn": "aviso",
+    "unknown": "n/d"
+  },
+  "accent": {
+    "orange": "Laranja",
+    "emerald": "Esmeralda",
+    "cyan": "Ciano",
+    "lime": "Lima",
+    "violet": "Violeta"
+  },
+  "api_errors": {
+    "download_failed": "download falhou (HTTP {{status}})",
+    "upload_failed": "upload falhou (HTTP {{status}})",
+    "unauthorized": "não autorizado"
   }
 }

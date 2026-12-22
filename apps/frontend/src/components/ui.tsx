@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { I } from '@/components/icons';
 import type { MockActivityTone, BackupTimelinePoint, ServerStatus } from '@repo/types';
 
@@ -363,12 +364,13 @@ export function Btn({
 export type Theme = 'dark' | 'light';
 
 export function ThemeToggle({ theme, setTheme }: { theme: Theme; setTheme: (t: Theme) => void }) {
+  const { t } = useTranslation('common');
   return (
     <button
       type="button"
       onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
       className="ring-accent h-8 w-8 grid place-items-center rounded-md border hairline hover:bg-white/[.04] text-zinc-500 dark:text-zinc-300"
-      aria-label="Alternar tema"
+      aria-label={t('theme.toggle')}
     >
       {theme === 'dark' ? <I.Sun size={14} /> : <I.Moon size={14} />}
     </button>

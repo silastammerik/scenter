@@ -16,6 +16,7 @@
  * incluí-las direto no plano.
  */
 import type { FeatureCatalogEntry } from '@repo/types';
+import { currentLocale, tr } from '@/lib/i18n';
 
 export const FEATURE_CATALOG: readonly FeatureCatalogEntry[] = [
   // ── Agent / coleta base ─────────────────────────────────────────
@@ -142,6 +143,24 @@ export const FEATURE_CATALOG: readonly FeatureCatalogEntry[] = [
     fromAddon: true,
   },
 ];
+
+/** Key de tradução de uma feature: `agent.shell.schedule` → `agent_shell_schedule`. */
+export function featureI18nKey(code: string): string {
+  return `backend-core:features.${code.replace(/\./g, '_')}`;
+}
+
+/**
+ * Catálogo com as descrições no idioma pedido (default: o do request atual).
+ * Textos em `backend-core.json` → `features.*`; o catálogo acima é a origem
+ * pt-BR e o fallback.
+ */
+export function localizedFeatureCatalog(locale: string = currentLocale()): FeatureCatalogEntry[] {
+  return FEATURE_CATALOG.map((f) => {
+    const key = featureI18nKey(f.code);
+    const text = tr(locale, key);
+    return { ...f, description: text === key ? f.description : text };
+  });
+}
 
 /** Wildcard especial — não consta no catálogo mas é válido em planos. */
 export const WILDCARD_FEATURE = '*';

@@ -14,6 +14,7 @@
 
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { fmtDateTime, fmtNumber } from '@/lib/intl';
 import type { ServerDTO } from '@repo/types';
 import { Card } from '@/components/ui';
 import { Row } from '@/components/Row';
@@ -293,7 +294,7 @@ export function ServerOverviewTab({ dto }: { dto: ServerDTO }) {
                   </span>
                   <span className="text-zinc-500 text-[11px] whitespace-nowrap">
                     {s.tty}
-                    {s.loginAt ? ` · ${new Date(s.loginAt).toLocaleString()}` : ''}
+                    {s.loginAt ? ` · ${fmtDateTime(s.loginAt)}` : ''}
                   </span>
                 </div>
               ))}
@@ -531,16 +532,16 @@ export function ServerOverviewTab({ dto }: { dto: ServerDTO }) {
                       <tr key={d.device} className="border-b hairline last:border-b-0">
                         <td className="px-3 py-1.5 font-mono text-zinc-200">{d.device}</td>
                         <td className="px-3 py-1.5 font-mono text-zinc-300 tabnum">
-                          {d.readsCompleted.toLocaleString()}
+                          {fmtNumber(d.readsCompleted)}
                         </td>
                         <td className="px-3 py-1.5 font-mono text-zinc-300 tabnum">
-                          {d.writesCompleted.toLocaleString()}
+                          {fmtNumber(d.writesCompleted)}
                         </td>
                         <td className="px-3 py-1.5 font-mono text-zinc-400 tabnum">
-                          {d.sectorsRead.toLocaleString()}
+                          {fmtNumber(d.sectorsRead)}
                         </td>
                         <td className="px-3 py-1.5 font-mono text-zinc-400 tabnum">
-                          {d.sectorsWritten.toLocaleString()}
+                          {fmtNumber(d.sectorsWritten)}
                         </td>
                       </tr>
                     ))}

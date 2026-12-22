@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AdminUserDTO, AdminUsersQuery, UserRole } from '@repo/types';
 import { api } from '@/lib/api';
+import { activeIntlTag, fmtDate } from '@/lib/intl';
 import { useAuth } from '@/lib/AuthContext';
 import { I } from '@/components/icons';
 
@@ -127,7 +128,7 @@ export function AdminUsersScreen() {
         const msg =
           r.mode === 'period_end' && r.effectiveUntil
             ? t('actions.cancel_done_period_end', {
-                date: new Date(r.effectiveUntil).toLocaleDateString(),
+                date: fmtDate(r.effectiveUntil),
                 count: r.voidedInvoices,
               })
             : t('actions.cancel_done_immediate', { count: r.voidedInvoices });
@@ -188,7 +189,7 @@ export function AdminUsersScreen() {
 
   const dateFmt = useMemo(
     () =>
-      new Intl.DateTimeFormat(i18n.language || 'pt-BR', {
+      new Intl.DateTimeFormat(activeIntlTag(), {
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',
