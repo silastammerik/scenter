@@ -99,6 +99,25 @@
     "target_invalid_ssl": "Invalid target (use a hostname for SSL)",
     "ssl_port_invalid": "ssl_expiry: invalid port (1-65535)"
   },
+  "workspace_ai": {
+    "forbidden": "only workspace managers can change the AI keys",
+    "unknown_provider": "unknown AI provider",
+    "invalid_key_format": "invalid key: use 8 to 512 characters, no spaces",
+    "invalid_model": "invalid model name",
+    "not_configured": "no {{provider}} key saved in this workspace",
+    "inactive": "the {{provider}} key is disabled in this workspace",
+    "no_default": "no active AI provider in this workspace",
+    "rate_limited": "too many tests in a short time; try again in {{seconds}}s",
+    "upstream_failed": "call to {{provider}} failed: {{detail}}",
+    "test_error": {
+      "invalid_key": "{{provider}} rejected the key: check that it is correct and active",
+      "rate_limited": "{{provider}} reported a usage limit or exhausted quota for this key",
+      "provider_unavailable": "{{provider}} is unavailable right now; try again later",
+      "timeout": "{{provider}} took too long to respond",
+      "network": "could not connect to {{provider}}",
+      "unknown": "{{provider}} returned an unexpected error"
+    }
+  },
   "validation": {
     "invalid_hostname": "Invalid hostname",
     "empty_message": "The message is empty",
