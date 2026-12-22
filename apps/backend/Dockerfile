@@ -11,7 +11,7 @@
 # DATABASE_URL / REDIS_URL vão na env, sem hardcode no Dockerfile.
 
 # ── Stage 1: builder ─────────────────────────────────────────────────
-FROM node:22-alpine AS builder
+FROM node:26-alpine AS builder
 
 # pnpm via corepack — mesma versão que engines.pnpm >=9 do repo pede.
 RUN corepack enable && corepack prepare pnpm@latest --activate
@@ -48,7 +48,7 @@ RUN cd apps/backend && pnpm build
 RUN cd apps/backend && pnpm deploy --legacy --filter=backend --prod /deploy
 
 # ── Stage 2: runtime ─────────────────────────────────────────────────
-FROM node:22-alpine AS runtime
+FROM node:26-alpine AS runtime
 
 # Prisma engine no Alpine precisa do openssl + libstdc++ pra rodar.
 RUN apk add --no-cache openssl libstdc++
