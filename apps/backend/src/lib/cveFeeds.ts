@@ -25,7 +25,8 @@
  *   • 429/503 → retry do MESMO URL após Retry-After. Nunca avança
  *     `since` em walk falho/partial.
  *   • `since_too_old` (400) → re-base no `max_since` que a API devolve.
- *   • Sem key: janela de 3 dias. Com `CVE_NOW_API_KEY` (free): 30 dias.
+ *   • Sem key: janela de 3 dias. Com chave (free) — campo no admin ou
+ *     env `CVE_NOW_API_KEY` —: 30 dias.
  *
  * Ordem: NVD primeiro (popula a tabela), depois KEV (marca a flag nos
  * existentes; cria stubs pros CVEs que não vieram do NVD ainda), depois
@@ -35,7 +36,8 @@
  */
 
 import { prisma } from '@/lib/prisma';
-import { getCveSettings, recordLastSync } from '@/lib/cveSettings';
+import { getCveSettings, recordLastSync, resolveCveNowApiKey } from '@/lib/cveSettings';
+import { politeFetch } from '@/lib/vuln/http';
 
 const NVD_BASE = 'https://services.nvd.nist.gov/rest/json/cves/2.0';
 const CISA_KEV_URL =
@@ -181,7 +183,12 @@ async function fetchNvdPage(
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (opts.apiKey) headers.apiKey = opts.apiKey;
 
-  const res = await fetch(url.toString(), { headers });
+  // NVD pede ~6s entre chamadas sem chave: o backoff parte daí.
+  const res = await politeFetch(
+    url.toString(),
+    { headers },
+    { timeoutMs: 60_000, retries: 2, baseDelayMs: 6000 },
+  );
   if (!res.ok) {
     // NVD coloca a mensagem de erro no HEADER `message`, não no body
     // (body fica vazio). Ex: HTTP 404 + message="Invalid apiKey."
@@ -335,9 +342,11 @@ async function upsertNvdItem(
  * ocasionalmente quando o vendor admite que não é mais explorável).
  */
 export async function ingestCisaKev(): Promise<IngestStats> {
-  const res = await fetch(CISA_KEV_URL, {
-    headers: { Accept: 'application/json' },
-  });
+  const res = await politeFetch(
+    CISA_KEV_URL,
+    { headers: { Accept: 'application/json' } },
+    { timeoutMs: 60_000 },
+  );
   if (!res.ok) {
     throw new Error(`CISA KEV HTTP ${res.status}`);
   }
@@ -451,7 +460,9 @@ async function fetchCveNowPage(
   url.searchParams.set('limit', String(CVE_NOW_PAGE_SIZE));
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-  const res = await fetch(url.toString(), { headers });
+  // Sem retry aqui: `syncCveNow` já repete a MESMA página respeitando
+  // o Retry-After e o orçamento de tentativas.
+  const res = await politeFetch(url.toString(), { headers }, { retries: 0 });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     throw Object.assign(new Error(`cve.now HTTP ${res.status}: ${text.slice(0, 300) || res.statusText}`), {
@@ -631,7 +642,7 @@ export async function testNvdApiKey(apiKey: string | null): Promise<{
   if (apiKey && apiKey.trim()) headers.apiKey = apiKey.trim();
 
   try {
-    const res = await fetch(url.toString(), { headers });
+    const res = await politeFetch(url.toString(), { headers }, { retries: 0, timeoutMs: 20_000 });
     const latencyMs = Date.now() - t0;
     if (!res.ok) {
       // NVD coloca o motivo no header `message` (body vazio). Sem isso
@@ -711,7 +722,7 @@ export async function syncCisaKev(): Promise<void> {
  * da história fica com o NVD (janela de 120 dias por slice).
  */
 export async function syncCveNow(): Promise<void> {
-  const apiKey = process.env.CVE_NOW_API_KEY?.trim() || undefined;
+  const apiKey = resolveCveNowApiKey(await getCveSettings())?.trim() || undefined;
   const windowDays = apiKey ? CVE_NOW_KEY_WINDOW_DAYS : CVE_NOW_ANON_WINDOW_DAYS;
 
   const log = await prisma.cveIngestLog.create({

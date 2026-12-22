@@ -1554,8 +1554,22 @@ export interface EmailLogsQuery {
 
 // ─── CVE settings + sync status (admin) ──────────────────────────────
 
+/** Fontes de vulnerabilidade que o admin liga/desliga. */
+export type VulnSourceKey = 'nvd' | 'cisa-kev' | 'cve-now' | 'osv' | 'ghsa' | 'distro';
+
 export interface CveSettingsDTO {
+  /** Chave do NVD configurada. Segredos nunca voltam pela API — só o `has*`. */
   hasApiKey: boolean;
+  hasGithubToken: boolean;
+  hasCveNowApiKey: boolean;
+  nvdEnabled: boolean;
+  kevEnabled: boolean;
+  cveNowEnabled: boolean;
+  osvEnabled: boolean;
+  ghsaEnabled: boolean;
+  distroEnabled: boolean;
+  /** OSV: também abrir achado sem correção disponível na distro. */
+  osvIncludeUnfixed: boolean;
   syncEnabled: boolean;
   syncIntervalMin: number;
   initialBackfillDays: number;
@@ -1567,9 +1581,34 @@ export interface CveSettingsDTO {
 export interface CveSettingsUpdateInput {
   /** Vazio = limpar. Omitido = não alterar. */
   nvdApiKey?: string | null;
+  /** Vazio = limpar. Omitido = não alterar. */
+  githubToken?: string | null;
+  /** Vazio = limpar. Omitido = não alterar. */
+  cveNowApiKey?: string | null;
+  nvdEnabled?: boolean;
+  kevEnabled?: boolean;
+  cveNowEnabled?: boolean;
+  osvEnabled?: boolean;
+  ghsaEnabled?: boolean;
+  distroEnabled?: boolean;
+  osvIncludeUnfixed?: boolean;
   syncEnabled?: boolean;
   syncIntervalMin?: number;
   initialBackfillDays?: number;
+}
+
+/** Estado de uma fonte na tela de admin. */
+export interface VulnSourceStatusDTO {
+  key: VulnSourceKey;
+  enabled: boolean;
+  /** Intervalo efetivo entre sincronizações, em minutos. */
+  intervalMin: number;
+  /** Início da última execução (com ou sem erro). */
+  lastRunAt: string | null;
+  /** Última execução que terminou bem. */
+  lastOkAt: string | null;
+  /** Erro da última execução; null quando ela terminou bem. */
+  lastError: string | null;
 }
 
 export interface CveTestResult {
@@ -1644,7 +1683,7 @@ export interface AdminStatsDTO {
 }
 
 export interface CveIngestLogDTO {
-  source: 'nvd' | 'cisa-kev' | 'cve-now' | string;
+  source: 'nvd' | 'cisa-kev' | 'cve-now' | 'ghsa' | 'osv' | 'ubuntu' | 'rhel' | 'debian' | string;
   startedAt: string;
   finishedAt: string | null;
   ok: boolean;
@@ -1691,6 +1730,8 @@ export interface SecurityFindingDTO {
   fixedVersion: string | null;
   advisorySource: string | null;
   advisoryId: string | null;
+  /** Fontes que confirmam o achado: "distro" (advisory da distro) e/ou "osv". */
+  sources: string[];
   status: 'open' | 'resolved' | 'ignored' | string;
   firstSeenAt: string;
   lastSeenAt: string;
