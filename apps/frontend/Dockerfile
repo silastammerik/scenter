@@ -47,7 +47,7 @@ ENV VITE_APP_URL=${VITE_APP_URL}
 RUN cd apps/frontend && pnpm build
 
 # ── Stage 2: nginx ───────────────────────────────────────────────────
-FROM nginx:1.27-alpine AS runtime
+FROM nginx:1.31-alpine AS runtime
 
 # Default config do nginx serve /usr/share/nginx/html — sobrescreve com
 # nossa config que faz SPA fallback (qualquer rota desconhecida → index.html)
