@@ -64,10 +64,15 @@
     "apply_fail": "✗ falló (exit {{code}})",
     "task_ended_with": "terminó con estado {{status}}",
     "first_seen": "primera vez visto:",
-    "last_seen": "última recolección:"
+    "last_seen": "última recolección:",
+    "label_sources": "Confirmado por"
   },
   "upgrade_cmd": {
     "ubuntu_debian": "# como root, o con sudo\napt-get update\napt-get install --only-upgrade {{pkg}}",
     "rhel": "# como root\ndnf upgrade {{pkg}}\n# si el paquete es el kernel, reinicia después:\n#   reboot"
+  },
+  "sources": {
+    "distro": "Advisory de la distro",
+    "osv": "OSV.dev"
   }
 }

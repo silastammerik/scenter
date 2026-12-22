@@ -590,6 +590,24 @@ function FindingDrawer({
             </div>
           )}
 
+          {finding.sources.length > 0 && (
+            <div>
+              <div className="text-[10px] uppercase tracking-wider text-zinc-500 font-mono mb-1">
+                {t('drawer.label_sources')}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {finding.sources.map((s) => (
+                  <span
+                    key={s}
+                    className="text-[10.5px] px-1.5 py-0.5 rounded bg-white/[.05] text-zinc-300 ring-1 ring-white/[.08] font-mono"
+                  >
+                    {sourceLabel(s, t)}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {upgradeCmd && (
             <div>
               <div className="flex items-center justify-between mb-1">
@@ -697,8 +715,18 @@ function DetailRow({
   );
 }
 
+function sourceLabel(
+  source: string,
+  t: (key: string, params?: Record<string, unknown>) => string,
+): string {
+  if (source === 'distro') return t('sources.distro');
+  if (source === 'osv') return t('sources.osv');
+  return source;
+}
+
 function makeAdvisoryUrl(source: string | null, id: string | null): string | null {
   if (!source || !id) return null;
+  if (source === 'osv') return `https://osv.dev/vulnerability/${encodeURIComponent(id)}`;
   if (source === 'ubuntu') return `https://ubuntu.com/security/notices/${id}`;
   if (source === 'rhel') return `https://access.redhat.com/errata/${id}`;
   if (source === 'debian') {

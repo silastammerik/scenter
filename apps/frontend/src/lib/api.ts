@@ -48,6 +48,7 @@ import type {
   CveSettingsDTO,
   CveSettingsUpdateInput,
   CveTestResult,
+  VulnSourceStatusDTO,
   SecurityFindingDTO,
   SecurityFindingsSummary,
   AdminUsersQuery,
@@ -582,9 +583,14 @@ export const api = {
       body: JSON.stringify({ email }),
     }),
 
-  // Admin · CVE feeds (NVD + CISA KEV)
+  // Admin · CVE feeds (NVD, CISA KEV, cve.now, OSV, GHSA, advisories de distro)
   adminGetCve: () =>
-    request<{ settings: CveSettingsDTO; summary: CveCatalogSummary }>('/api/admin/cve'),
+    request<{
+      settings: CveSettingsDTO;
+      summary: CveCatalogSummary;
+      sources: VulnSourceStatusDTO[];
+      syncRunning: boolean;
+    }>('/api/admin/cve'),
   adminUpdateCve: (patch: CveSettingsUpdateInput) =>
     request<CveSettingsDTO>('/api/admin/cve', {
       method: 'PATCH',
