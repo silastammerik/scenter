@@ -83,6 +83,7 @@
     "toggle": "Toggle theme"
   },
   "time": {
+    "in": "in {{age}}",
     "never": "never",
     "now": "now"
   },

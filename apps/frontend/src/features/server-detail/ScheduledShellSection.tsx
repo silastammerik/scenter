@@ -15,7 +15,7 @@ import { Btn, Card } from '@/components/ui';
 import { I } from '@/components/icons';
 import { HelpLink } from '@/components/HelpLink';
 import { Modal } from '@/components/Modal';
-import { formatAge, useNowTick } from '@/hooks/useServers';
+import { formatAge, formatUntil, useNowTick } from '@/hooks/useServers';
 
 export function ScheduledShellSection({
   dto,
@@ -143,7 +143,7 @@ export function ScheduledShellSection({
                       <span>
                         {t('next_label')}{' '}
                         <span className="text-zinc-300">
-                          {it.enabled ? t('next_in', { age: formatAge(nextMs, now) }) : '—'}
+                          {it.enabled ? formatUntil(nextMs, now) : '—'}
                         </span>
                       </span>
                       {lastMs && (

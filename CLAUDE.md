@@ -7,7 +7,7 @@ Monorepo **pnpm + Turborepo**. Backend Express + Prisma + Postgres + Redis (`app
 O sCenter roda em **containers** na VM (`docker-compose.yml` na raiz):
 
 - `scenter-frontend` — nginx servindo o build estático do Vite, em `127.0.0.1:8080`.
-- `scenter-backend` — `network_mode: host`, escuta `:3010`; migrations via `prisma migrate deploy` no entrypoint.
+- `scenter-backend` — `network_mode: host`, escuta `:3010`; schema aplicado com `prisma db push` (sem migration files; no self-hosted, pelo serviço `db-init`).
 - Cloudflare Tunnel: `app.scenter.cloud` → `:8080`, `api.scenter.cloud` → `:3010`.
 
 **O build real acontece DENTRO da imagem** — o Dockerfile do frontend é multi-stage e roda `pnpm build` no estágio builder. O `dist/` gerado no host **não é servido por ninguém**. Portanto:
@@ -29,5 +29,5 @@ Detalhes (e o truque de `git worktree` pra publicar um subconjunto sem arrastar 
 
 ## Contexto rápido
 
-- Planos: **Free** (20 servidores + teaser de segurança) / **Pro** (R$99,90, 50 servidores) / **Founder** (interno).
+- Só self-hosted: sem planos, limites nem cobrança (o módulo de billing foi removido).
 - Arquitetura/modelos/rotas completos: ver a memória `PROJECT_OVERVIEW.md`.

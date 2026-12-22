@@ -14,6 +14,7 @@ describe('frequência por fonte', () => {
       ghsa: 360,
       distro: 180,
       osv: 360,
+      msrc: 360,
     });
   });
 

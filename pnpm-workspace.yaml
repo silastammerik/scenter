@@ -8,3 +8,11 @@ onlyBuiltDependencies:
   - prisma
   - esbuild
   - msgpackr-extract
+
+# Correções de segurança em dependências indiretas, cujo pacote pai ainda pede
+# uma versão vulnerável. Remova a linha quando o pai atualizar sozinho.
+overrides:
+  '@prisma/config>deepmerge-ts': ^8.0.3
+  '@prisma/config>effect': ^3.22.1
+  bullmq>semver: ^7.8.6
+  tsup>esbuild: ^0.28.2

@@ -21,7 +21,7 @@ import { I } from '@/components/icons';
 import { HelpLink } from '@/components/HelpLink';
 import { Modal } from '@/components/Modal';
 import { LineChart } from '@/components/LineChart';
-import { formatAge, useNowTick } from '@/hooks/useServers';
+import { formatAge, formatUntil, useNowTick } from '@/hooks/useServers';
 
 export function ServerProxyProbesTab({ dto }: { dto: ServerDTO }) {
   const { t } = useTranslation('server', { keyPrefix: 'probes_tab' });
@@ -272,7 +272,7 @@ function ProxyProbeCard({
           <div className="flex justify-between gap-2">
             <dt className="text-zinc-500">{t('label_next')}</dt>
             <dd className="text-zinc-200">
-              {probe.enabled ? t('next_in', { age: formatAge(nextMs, now) }) : '—'}
+              {probe.enabled ? formatUntil(nextMs, now) : '—'}
             </dd>
           </div>
           <div className="flex justify-between gap-2 pt-1 border-t hairline">

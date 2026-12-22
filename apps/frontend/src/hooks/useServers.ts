@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ActivityDTO, AlertDTO, SecurityFindingsSummary, ServerDTO } from '@repo/types';
 import i18n from '@/i18n';
 import { api } from '@/lib/api';
-import { getStoredToken } from '@/lib/auth';
+import { subscribeLive } from '@/lib/liveEvents';
 import { isRefreshPaused, onRefreshResume } from '@/lib/refreshGuard';
 
 interface UseServersResult {
@@ -15,15 +15,10 @@ interface UseServersResult {
   reload: () => Promise<void>;
 }
 
-// SSE base — same resolution as agentInstallCommand.
-const API_BASE = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '');
-
-function eventsUrl(token: string): string {
-  let base = API_BASE;
-  if (!base && typeof location !== 'undefined') {
-    base = location.origin;
-  }
-  return `${base}/api/events?token=${encodeURIComponent(token)}`;
+/** Textos que o backend traduz (alertas, atividades): recarrega ao trocar o idioma. */
+function onLanguageChange(cb: () => void): () => void {
+  i18n.on('languageChanged', cb);
+  return () => i18n.off('languageChanged', cb);
 }
 
 /**
@@ -80,21 +75,16 @@ export function useServers(fallbackPollMs: number = 30_000): UseServersResult {
   // First load + SSE subscription
   useEffect(() => {
     void reload();
-    const token = getStoredToken();
-    if (!token) return;
-    const es = new EventSource(eventsUrl(token));
-    es.onopen = () => setLiveConnected(true);
-    es.onerror = () => {
-      // EventSource auto-reconnects in the background. We just flip the
-      // indicator to "not connected"; reload polling kicks in.
-      setLiveConnected(false);
-    };
-    es.addEventListener('snapshot:created', () => {
-      scheduleReload();
-    });
-    es.addEventListener('server:created', () => scheduleReload(0));
-    es.addEventListener('server:updated', () => scheduleReload(0));
-    es.addEventListener('server:deleted', () => scheduleReload(0));
+    const unsubLive = subscribeLive(
+      {
+        'snapshot:created': () => scheduleReload(),
+        'server:created': () => scheduleReload(0),
+        'server:updated': () => scheduleReload(0),
+        'server:deleted': () => scheduleReload(0),
+      },
+      // Sem conexão ao vivo o indicador muda e o polling cobre.
+      setLiveConnected,
+    );
     // Refetch on focus / visibility regain too — covers laptop sleep / wifi switch.
     // Também respeita o guard de modal: adia em vez de re-renderizar por baixo.
     const onFocus = () => {
@@ -122,7 +112,7 @@ export function useServers(fallbackPollMs: number = 30_000): UseServersResult {
       }
     });
     return () => {
-      es.close();
+      unsubLive();
       window.removeEventListener('focus', onFocus);
       document.removeEventListener('visibilitychange', onVisible);
       unsubResume();
@@ -180,9 +170,6 @@ export function useAlerts(): {
 
   useEffect(() => {
     void reload();
-    const token = getStoredToken();
-    if (!token) return;
-    const es = new EventSource(eventsUrl(token));
     const debounceTimer = { current: null as number | null };
     const schedule = () => {
       if (debounceTimer.current != null) return;
@@ -191,13 +178,14 @@ export function useAlerts(): {
         void reload();
       }, 300);
     };
-    es.addEventListener('alerts:changed', schedule);
     // Snapshot novo também pode mudar alertas (regra disco/ram/load reavalia
     // em todo heartbeat). Recarrega com debounce maior pra coalescer N
     // servidores tickando juntos.
-    es.addEventListener('snapshot:created', schedule);
+    const unsubLive = subscribeLive({ 'alerts:changed': schedule, 'snapshot:created': schedule });
+    const unsubLanguage = onLanguageChange(() => void reload());
     return () => {
-      es.close();
+      unsubLive();
+      unsubLanguage();
       if (debounceTimer.current != null) clearTimeout(debounceTimer.current);
     };
   }, [reload]);
@@ -234,9 +222,6 @@ export function useFindingsSummary(): {
 
   useEffect(() => {
     void reload();
-    const token = getStoredToken();
-    if (!token) return;
-    const es = new EventSource(eventsUrl(token));
     const debounceTimer = { current: null as number | null };
     const schedule = () => {
       if (debounceTimer.current != null) return;
@@ -245,12 +230,12 @@ export function useFindingsSummary(): {
         void reload();
       }, 500);
     };
-    es.addEventListener('snapshot:created', schedule);
+    const unsubLive = subscribeLive({ 'snapshot:created': schedule });
     // Polling fallback (matcher do CVE sync roda em 60min — mas heartbeat
     // do agent dispara também; isso é só safety net).
     const poll = window.setInterval(() => void reload(), 60_000);
     return () => {
-      es.close();
+      unsubLive();
       window.clearInterval(poll);
       if (debounceTimer.current != null) clearTimeout(debounceTimer.current);
     };
@@ -291,9 +276,6 @@ export function useActivities(
 
   useEffect(() => {
     void reload();
-    const token = getStoredToken();
-    if (!token) return;
-    const es = new EventSource(eventsUrl(token));
     const debounce = { current: null as number | null };
     const schedule = () => {
       if (debounce.current != null) return;
@@ -302,9 +284,11 @@ export function useActivities(
         void reload();
       }, 200);
     };
-    es.addEventListener('activity:created', schedule);
+    const unsubLive = subscribeLive({ 'activity:created': schedule });
+    const unsubLanguage = onLanguageChange(() => void reload());
     return () => {
-      es.close();
+      unsubLive();
+      unsubLanguage();
       if (debounce.current != null) clearTimeout(debounce.current);
     };
   }, [reload]);
@@ -323,8 +307,18 @@ export function useNowTick(tickMs: number = 1_000): number {
 
 export function formatAge(epochMs: number | null | undefined, now: number): string {
   if (epochMs == null) return i18n.t('common:time.never');
-  const sec = Math.max(0, Math.floor((now - epochMs) / 1000));
-  if (sec < 5) return i18n.t('common:time.now');
+  return shortDuration(now - epochMs);
+}
+
+/** Tempo que falta até um instante futuro, já com a preposição ("em 5m"); "agora" se já venceu. */
+export function formatUntil(epochMs: number, now: number): string {
+  const left = epochMs - now;
+  if (left < 1000) return i18n.t('common:time.now');
+  return i18n.t('common:time.in', { age: shortDuration(left) });
+}
+
+function shortDuration(ms: number): string {
+  const sec = Math.max(0, Math.floor(ms / 1000));
   if (sec < 60) return `${sec}s`;
   if (sec < 3600) return `${Math.floor(sec / 60)}m`;
   if (sec < 86400) return `${Math.floor(sec / 3600)}h`;

@@ -15,9 +15,9 @@
     "security": "bash scripts/security-scan.sh"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "turbo": "^2.0.0",
-    "typescript": "^5.3.0"
+    "@types/node": "^22.20.8",
+    "turbo": "^2.11.17",
+    "typescript": "^5.9.3"
   },
   "engines": {
     "node": ">=22.0.0",

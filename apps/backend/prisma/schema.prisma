@@ -1306,6 +1306,8 @@ model Alert {
   title       String
   message     String
   found       String?
+  /// Refs de tradução (chave + variáveis) — ver src/lib/storedText.ts
+  textJson    String?
   triggeredAt DateTime  @default(now())
   resolvedAt  DateTime?
 
@@ -1385,6 +1387,8 @@ model Activity {
   title       String
   detail      String?
   dataJson    String?
+  /// Refs de tradução (chave + variáveis) — ver src/lib/storedText.ts
+  textJson    String?
   occurredAt  DateTime  @default(now())
 
   @@index([workspaceId, occurredAt])
