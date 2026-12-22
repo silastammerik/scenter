@@ -466,14 +466,26 @@ function FindingDrawer({
 
   const advisoryUrl = makeAdvisoryUrl(finding.advisorySource, finding.advisoryId);
   const nvdUrl = `https://nvd.nist.gov/vuln/detail/${finding.cveId}`;
-  const upgradeCmd = makeUpgradeCmd(finding.advisorySource, finding.packageName, t);
+  // MSRC (Windows): o "pacote" é o próprio sistema e o fix é um KB — é ele
+  // que o agent instala (package_apply_one recebe o KB em `name`).
+  const msrcKb =
+    finding.advisorySource === 'msrc' && /^KB\d{6,8}$/.test(finding.advisoryId ?? '')
+      ? (finding.advisoryId as string)
+      : null;
+  const applyName = finding.advisorySource === 'msrc' ? msrcKb : finding.packageName;
+  const upgradeCmd =
+    finding.advisorySource === 'msrc'
+      ? msrcKb
+        ? t('upgrade_cmd.msrc', { kb: msrcKb })
+        : null
+      : makeUpgradeCmd(finding.advisorySource, finding.packageName, t);
 
   const [applying, setApplying] = useState(false);
   const [applyLog, setApplyLog] = useState('');
   const [applyResult, setApplyResult] = useState<{ ok: boolean; exitCode: number; tail: string } | null>(null);
   const [applyError, setApplyError] = useState<string | null>(null);
 
-  const canApply = !!finding.advisorySource && !!finding.packageName;
+  const canApply = !!finding.advisorySource && !!applyName;
 
   const applyFix = async () => {
     if (applying || !canApply) return;
@@ -484,7 +496,7 @@ function FindingDrawer({
     try {
       const task = await api.enqueueTask(finding.server.publicId, {
         tool: 'package_apply_one',
-        params: { name: finding.packageName },
+        params: { name: applyName },
       });
       const deadline = Date.now() + 20 * 60_000;
       let tk = task;
@@ -717,6 +729,9 @@ function makeAdvisoryUrl(source: string | null, id: string | null): string | nul
   if (!source || !id) return null;
   if (source === 'ubuntu') return `https://ubuntu.com/security/notices/${id}`;
   if (source === 'rhel') return `https://access.redhat.com/errata/${id}`;
+  if (source === 'msrc') {
+    return `https://support.microsoft.com/help/${id.replace(/^KB/i, '')}`;
+  }
   if (source === 'debian') {
     const year = new Date().getFullYear();
     return `https://www.debian.org/security/${year}/${id.toLowerCase()}`;

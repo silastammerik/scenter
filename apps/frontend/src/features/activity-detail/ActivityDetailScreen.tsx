@@ -483,6 +483,9 @@ function ActivityContext({
     const via = String(activity.data?.via ?? '?');
     const from = String(activity.data?.from ?? '');
     const status = String(activity.data?.status ?? '?');
+    // Agent Windows: login de administrador (console/RDP), com o usuário.
+    const isWindows = activity.data?.osFamily === 'windows';
+    const user = activity.data?.user ? String(activity.data.user) : '';
     return (
       <Card className="p-5 space-y-3">
         <h2 className="text-[14px] font-medium">{t('root_login.title')}</h2>
@@ -494,6 +497,12 @@ function ActivityContext({
                 {fmtDateTime(at)}
               </td>
             </tr>
+            {user && (
+              <tr>
+                <td>{t('root_login.user')}</td>
+                <td className="font-mono text-zinc-200">{user}</td>
+              </tr>
+            )}
             <tr>
               <td>{t('root_login.channel')}</td>
               <td className="font-mono text-zinc-200">{via}</td>
@@ -512,7 +521,13 @@ function ActivityContext({
           {t('root_login.if_not_you')}
         </div>
         <pre className="rounded-md border hairline bg-[#070709] p-3 text-[12px] font-mono text-zinc-200 overflow-x-auto">
-          {`${t('root_login.cmd_kill_sessions')}
+          {isWindows
+            ? `${t('root_login.cmd_win_list_sessions')}
+quser
+logoff <ID>
+${t('root_login.cmd_win_review_log')}
+Get-WinEvent -FilterHashtable @{ LogName = 'Security'; Id = 4624; StartTime = (Get-Date).AddHours(-1) } -MaxEvents 50`
+            : `${t('root_login.cmd_kill_sessions')}
 sudo who -u  &&  sudo pkill -KILL -u root --signal HUP
 ${t('root_login.cmd_review_log')}
 sudo journalctl -u sshd --since "1 hour ago"`}
