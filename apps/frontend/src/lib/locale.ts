@@ -4,7 +4,7 @@
  * **Convenção de URL** — o idioma NÃO aparece na URL. URLs ficam puras:
  *
  *   /servers          → mesma URL pros 3 idiomas
- *   /admin/plans      → idem
+ *   /admin/users      → idem
  *
  * O locale ativo é puro estado client-side: localStorage > pref do user
  * (server-side, vem via /me/preferences) > navigator.language > default.

@@ -2,11 +2,10 @@
  * Administração → Usuários.
  *
  * Lista global de TODOS os usuários (admin enxerga todos os workspaces).
- * Filtros: busca livre, role, status da subscription, ativo/excluído.
+ * Filtros: busca livre, role, ativo/excluído.
  *
  * Mutations disponíveis:
  *   • promover/rebaixar role (admin ↔ user)
- *   • trocar plano do workspace (admin override, sem cobrança)
  *   • excluir: owner → soft-delete do workspace (conta); membro → remove user
  *     (self-delete sempre bloqueado)
  */
@@ -15,11 +14,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { AdminUserDTO, AdminUsersQuery, UserRole } from '@repo/types';
 import { api } from '@/lib/api';
-import { activeIntlTag, fmtDate } from '@/lib/intl';
+import { activeIntlTag } from '@/lib/intl';
 import { useAuth } from '@/lib/AuthContext';
 import { I } from '@/components/icons';
 
-type StatusFilter = '' | 'trialing' | 'active' | 'past_due' | 'canceled' | 'none';
 type WorkspaceFilter = '' | 'active' | 'deleted';
 
 export function AdminUsersScreen() {
@@ -31,13 +29,9 @@ export function AdminUsersScreen() {
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
   const [role, setRole] = useState<'' | UserRole>('');
-  const [status, setStatus] = useState<StatusFilter>('');
   const [wsFilter, setWsFilter] = useState<WorkspaceFilter>('');
   const [savingId, setSavingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
-  const [planSavingId, setPlanSavingId] = useState<number | null>(null);
-  // Catálogo de planos (inclui founder/não-listados) pro dropdown de troca.
-  const [planOptions, setPlanOptions] = useState<{ code: string; name: string }[]>([]);
 
   // Debounce simples na busca — evita refetch a cada tecla.
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -50,11 +44,10 @@ export function AdminUsersScreen() {
     const q: AdminUsersQuery = { limit: 500 };
     if (debouncedSearch) q.q = debouncedSearch;
     if (role) q.role = role;
-    if (status) q.subscriptionStatus = status;
     if (wsFilter === 'active') q.activeOnly = true;
     if (wsFilter === 'deleted') q.activeOnly = false;
     return q;
-  }, [debouncedSearch, role, status, wsFilter]);
+  }, [debouncedSearch, role, wsFilter]);
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -73,74 +66,6 @@ export function AdminUsersScreen() {
   useEffect(() => {
     void reload();
   }, [reload]);
-
-  // Carrega o catálogo de planos 1x pro dropdown de troca de plano.
-  useEffect(() => {
-    let cancelled = false;
-    void api
-      .adminListPlans()
-      .then((res) => {
-        if (cancelled) return;
-        setPlanOptions(res.plans.map((p) => ({ code: p.code, name: p.name })));
-      })
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  const handlePlanChange = useCallback(
-    async (u: AdminUserDTO, planCode: string) => {
-      const current = u.subscription?.planCode ?? u.workspace.planCode;
-      if (planCode === current) return;
-      const planName = planOptions.find((p) => p.code === planCode)?.name ?? planCode;
-      const confirmed = window.confirm(
-        t('actions.plan_change_confirm', { name: u.name, plan: planName }),
-      );
-      if (!confirmed) return;
-      setPlanSavingId(u.id);
-      setError(null);
-      try {
-        await api.adminUpdateUserPlan(u.id, planCode);
-        await reload();
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-      } finally {
-        setPlanSavingId(null);
-      }
-    },
-    [planOptions, reload, t],
-  );
-
-  const handleCancelPlan = useCallback(
-    async (u: AdminUserDTO, mode: 'immediate' | 'period_end') => {
-      const confirmed = window.confirm(
-        mode === 'immediate'
-          ? t('actions.cancel_immediate_confirm', { name: u.name })
-          : t('actions.cancel_period_end_confirm', { name: u.name }),
-      );
-      if (!confirmed) return;
-      setPlanSavingId(u.id);
-      setError(null);
-      try {
-        const r = await api.adminCancelUserPlan(u.id, mode);
-        await reload();
-        const msg =
-          r.mode === 'period_end' && r.effectiveUntil
-            ? t('actions.cancel_done_period_end', {
-                date: fmtDate(r.effectiveUntil),
-                count: r.voidedInvoices,
-              })
-            : t('actions.cancel_done_immediate', { count: r.voidedInvoices });
-        window.alert(msg);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-      } finally {
-        setPlanSavingId(null);
-      }
-    },
-    [reload, t],
-  );
 
   const handleRoleToggle = useCallback(
     async (u: AdminUserDTO) => {
@@ -240,18 +165,6 @@ export function AdminUsersScreen() {
           <option value="user">{t('filter_role')}: {t('filter_role_user')}</option>
         </select>
         <select
-          value={status}
-          onChange={(e) => setStatus(e.target.value as StatusFilter)}
-          className="h-9 rounded-md border hairline bg-[#070709] text-zinc-100 px-2 text-[12.5px] outline-none focus:ring-1 focus:ring-amber-500/40"
-        >
-          <option value="">{t('filter_status')}: {t('filter_status_all')}</option>
-          <option value="trialing">{t('filter_status_trialing')}</option>
-          <option value="active">{t('filter_status_active')}</option>
-          <option value="past_due">{t('filter_status_past_due')}</option>
-          <option value="canceled">{t('filter_status_canceled')}</option>
-          <option value="none">{t('filter_status_none')}</option>
-        </select>
-        <select
           value={wsFilter}
           onChange={(e) => setWsFilter(e.target.value as WorkspaceFilter)}
           className="h-9 rounded-md border hairline bg-[#070709] text-zinc-100 px-2 text-[12.5px] outline-none focus:ring-1 focus:ring-amber-500/40 md:col-span-1"
@@ -279,8 +192,6 @@ export function AdminUsersScreen() {
             <tr>
               <th className="text-left font-medium px-3 py-2 border-b hairline">{t('table.user')}</th>
               <th className="text-left font-medium px-3 py-2 border-b hairline">{t('table.workspace')}</th>
-              <th className="text-left font-medium px-3 py-2 border-b hairline">{t('table.plan')}</th>
-              <th className="text-left font-medium px-3 py-2 border-b hairline">{t('table.subscription')}</th>
               <th className="text-left font-medium px-3 py-2 border-b hairline">{t('table.role')}</th>
               <th className="text-right font-medium px-3 py-2 border-b hairline">{t('table.servers')}</th>
               <th className="text-left font-medium px-3 py-2 border-b hairline">{t('table.locale')}</th>
@@ -291,14 +202,13 @@ export function AdminUsersScreen() {
           <tbody>
             {rows && rows.length === 0 && (
               <tr>
-                <td colSpan={9} className="px-3 py-8 text-center text-zinc-500">
+                <td colSpan={7} className="px-3 py-8 text-center text-zinc-500">
                   {t('empty')}
                 </td>
               </tr>
             )}
             {rows?.map((u) => {
               const isSelf = auth.user?.id === u.id;
-              const subStatus = u.subscription?.status ?? 'none';
               return (
                 <tr key={u.id} className="border-b hairline last:border-b-0 hover:bg-white/[.02]">
                   <td className="px-3 py-2">
@@ -328,83 +238,6 @@ export function AdminUsersScreen() {
                         </span>
                       )}
                     </div>
-                  </td>
-                  <td className="px-3 py-2">
-                    <select
-                      value={u.subscription?.planCode ?? u.workspace.planCode}
-                      disabled={planSavingId === u.id}
-                      onChange={(e) => void handlePlanChange(u, e.target.value)}
-                      title={t('actions.plan_change_title')}
-                      className="h-7 rounded border hairline bg-[#070709] text-zinc-200 px-1.5 text-[11.5px] font-mono outline-none focus:ring-1 focus:ring-amber-500/40 disabled:opacity-40"
-                    >
-                      {/* Garante que o plano atual apareça mesmo se sumir do catálogo. */}
-                      {!planOptions.some((p) => p.code === (u.subscription?.planCode ?? u.workspace.planCode)) && (
-                        <option value={u.subscription?.planCode ?? u.workspace.planCode}>
-                          {u.subscription?.planCode ?? u.workspace.planCode}
-                        </option>
-                      )}
-                      {planOptions.map((p) => (
-                        <option key={p.code} value={p.code}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
-                    {planSavingId === u.id && (
-                      <span className="ml-2 text-[10.5px] text-zinc-500 font-mono">{t('saving')}</span>
-                    )}
-                    {(u.subscription?.planCode ?? u.workspace.planCode) !== 'free' &&
-                      !u.subscription?.lifetime && (
-                        <div className="mt-1 flex gap-1.5">
-                          <button
-                            type="button"
-                            disabled={planSavingId === u.id}
-                            onClick={() => void handleCancelPlan(u, 'immediate')}
-                            title={t('actions.cancel_immediate_title')}
-                            className="text-[10.5px] px-1.5 py-0.5 rounded border border-rose-500/40 text-rose-300 hover:bg-rose-500/10 disabled:opacity-40 font-mono"
-                          >
-                            {t('actions.cancel_now')}
-                          </button>
-                          <button
-                            type="button"
-                            disabled={planSavingId === u.id}
-                            onClick={() => void handleCancelPlan(u, 'period_end')}
-                            title={t('actions.cancel_period_end_title')}
-                            className="text-[10.5px] px-1.5 py-0.5 rounded border hairline text-zinc-300 hover:bg-white/[.04] disabled:opacity-40 font-mono"
-                          >
-                            {t('actions.cancel_period_end')}
-                          </button>
-                        </div>
-                      )}
-                  </td>
-                  <td className="px-3 py-2 text-[11.5px]">
-                    <span
-                      className={
-                        subStatus === 'active'
-                          ? 'text-emerald-300'
-                          : subStatus === 'trialing'
-                            ? 'text-amber-300'
-                            : subStatus === 'past_due'
-                              ? 'text-rose-300'
-                              : 'text-zinc-500'
-                      }
-                    >
-                      {subStatus}
-                    </span>
-                    {u.subscription?.lifetime && (
-                      <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-200 ring-1 ring-amber-500/30">
-                        {t('lifetime')}
-                      </span>
-                    )}
-                    {u.subscription?.trialEndsAt && subStatus === 'trialing' && (
-                      <div className="text-[10.5px] text-zinc-500 mt-0.5">
-                        {t('trial_until', { date: dateFmt.format(new Date(u.subscription.trialEndsAt)) })}
-                      </div>
-                    )}
-                    {u.subscription?.currentPeriodEnd && subStatus === 'active' && !u.subscription.lifetime && (
-                      <div className="text-[10.5px] text-zinc-500 mt-0.5">
-                        {t('until', { date: dateFmt.format(new Date(u.subscription.currentPeriodEnd)) })}
-                      </div>
-                    )}
                   </td>
                   <td className="px-3 py-2 text-[11.5px]">
                     <span

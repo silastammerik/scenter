@@ -20,18 +20,9 @@ import { Badge, Btn, Card } from '@/components/ui';
 import { I } from '@/components/icons';
 import { Modal } from '@/components/Modal';
 import { TerminalModal } from '@/components/TerminalModal';
-import { useEntitlements } from '@/lib/EntitlementsContext';
 
 export function ServerUpdatesTab({ serverId }: { serverId: string }) {
   const { t: tk } = useTranslation('server', { keyPrefix: 'updates_tab' });
-  // Detalhes de segurança (quais updates são de segurança, KPI, badge,
-  // destaque) só pra quem tem security.read (Pro+). Free vê só a lista +
-  // a contagem de pendentes, sem rótulos de segurança.
-  const { has } = useEntitlements();
-  const showSecurity = has('security.read');
-  // Aplicar updates pelo sCenter exige plano pago (mesma feature que o backend
-  // cobra em package_apply_*). Free vê os updates mas não aplica.
-  const canApply = has('agent.shell');
   const [report, setReport] = useState<PackageUpdatesReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -217,11 +208,9 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
       u.available.toLowerCase().includes(q)
     );
   });
-  // Ordenação: security primeiro (só quando os detalhes de segurança são
-  // visíveis), depois alfabético por nome. No Free, alfabético puro pra não
-  // revelar quais updates são de segurança pela ordem.
+  // Ordenação: security primeiro, depois alfabético por nome.
   const sorted = [...filtered].sort((a, b) => {
-    if (showSecurity && a.security !== b.security) return a.security ? -1 : 1;
+    if (a.security !== b.security) return a.security ? -1 : 1;
     return a.name.localeCompare(b.name);
   });
 
@@ -247,7 +236,7 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
           <Btn variant="outline" size="sm" onClick={() => void refresh()} disabled={refreshing || applying}>
             <I.Refresh size={11} /> {refreshing ? tk('refreshing') : tk('refresh_list')}
           </Btn>
-          {canApply && report.updates.length > 0 && (
+          {report.updates.length > 0 && (
             <Btn
               variant="primary"
               size="sm"
@@ -260,9 +249,6 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
               {applying ? tk('applying') : tk('apply_n', { count: report.updates.length })}
             </Btn>
           )}
-          {!canApply && report.updates.length > 0 && (
-            <span className="text-[11.5px] text-zinc-500">{tk('apply_paid_only')}</span>
-          )}
         </div>
       </div>
 
@@ -272,31 +258,29 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
         </div>
       )}
 
-      <div className={`grid ${showSecurity ? 'grid-cols-2' : 'grid-cols-1'} gap-2 max-w-md`}>
+      <div className="grid grid-cols-2 gap-2 max-w-md">
         <div className="rounded-md border hairline bg-white/[.02] px-3 py-2">
           <div className="text-[10.5px] uppercase tracking-wider text-zinc-400">{tk('kpi_pending')}</div>
           <div className="text-[22px] font-semibold tabnum mt-0.5 text-zinc-100">
             {report.updates.length}
           </div>
         </div>
-        {showSecurity && (
+        <div
+          className={`rounded-md border px-3 py-2 ${
+            securityCount > 0
+              ? 'border-rose-500/30 bg-rose-500/10'
+              : 'border-emerald-500/30 bg-emerald-500/10'
+          }`}
+        >
+          <div className="text-[10.5px] uppercase tracking-wider text-zinc-400">{tk('kpi_security')}</div>
           <div
-            className={`rounded-md border px-3 py-2 ${
-              securityCount > 0
-                ? 'border-rose-500/30 bg-rose-500/10'
-                : 'border-emerald-500/30 bg-emerald-500/10'
+            className={`text-[22px] font-semibold tabnum mt-0.5 ${
+              securityCount > 0 ? 'text-rose-200' : 'text-emerald-200'
             }`}
           >
-            <div className="text-[10.5px] uppercase tracking-wider text-zinc-400">{tk('kpi_security')}</div>
-            <div
-              className={`text-[22px] font-semibold tabnum mt-0.5 ${
-                securityCount > 0 ? 'text-rose-200' : 'text-emerald-200'
-              }`}
-            >
-              {securityCount}
-            </div>
+            {securityCount}
           </div>
-        )}
+        </div>
       </div>
 
       {report.updates.length === 0 ? (
@@ -336,9 +320,8 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
                   <PackageUpdateRow
                     key={u.name}
                     pkg={u}
-                    showSecurity={showSecurity}
                     disabled={applying || refreshing}
-                    onApply={canApply ? () => setApplyOneTarget(u) : undefined}
+                    onApply={() => setApplyOneTarget(u)}
                   />
                 ))}
               </tbody>
@@ -469,19 +452,15 @@ export function ServerUpdatesTab({ serverId }: { serverId: string }) {
 
 function PackageUpdateRow({
   pkg,
-  showSecurity,
   disabled,
   onApply,
 }: {
   pkg: PackageUpdate;
-  /** Free não vê rótulos de segurança — badge/destaque ficam ocultos. */
-  showSecurity: boolean;
   disabled: boolean;
-  /** undefined = plano sem permissão de aplicar (Free) → sem botão. */
-  onApply?: () => void;
+  onApply: () => void;
 }) {
   const { t: tk } = useTranslation('server', { keyPrefix: 'updates_tab' });
-  const isSecurity = showSecurity && pkg.security;
+  const isSecurity = pkg.security;
   return (
     <tr className="border-b hairline last:border-b-0 hover:bg-white/[.02] group">
       <td className="px-3 py-2">
@@ -500,17 +479,15 @@ function PackageUpdateRow({
       <td className="px-3 py-2 font-mono text-[11.5px] text-zinc-300 break-all">{pkg.available}</td>
       <td className="px-3 py-2 font-mono text-[11.5px] text-zinc-400">{pkg.repo ?? '—'}</td>
       <td className="px-3 py-2 text-right">
-        {onApply && (
-          <Btn
-            variant={isSecurity ? 'primary' : 'outline'}
-            size="sm"
-            disabled={disabled}
-            onClick={onApply}
-            title={tk('apply_one_title', { name: pkg.name })}
-          >
-            {tk('apply_one')}
-          </Btn>
-        )}
+        <Btn
+          variant={isSecurity ? 'primary' : 'outline'}
+          size="sm"
+          disabled={disabled}
+          onClick={onApply}
+          title={tk('apply_one_title', { name: pkg.name })}
+        >
+          {tk('apply_one')}
+        </Btn>
       </td>
     </tr>
   );

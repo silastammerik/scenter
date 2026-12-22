@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
-// Landing fica EAGER — é o first paint do marketing host (scenter.cloud),
+// Landing fica EAGER — é o first paint do host de marketing (o domínio raiz),
 // onde o LCP importa. As demais páginas são code-split: só baixam quando
 // o usuário entra no fluxo do app (dashboard/login/signup/install) ou na
 // PoC. Isso tira o Dashboard inteiro (+admin +feature screens) do bundle
@@ -24,18 +24,17 @@ const InstallApprove = lazy(() =>
 const HeroPoc = lazy(() => import('@/pages/HeroPoc').then((m) => ({ default: m.HeroPoc })));
 import { ToastProvider } from '@/components/Toast';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
-import { EntitlementsProvider } from '@/lib/EntitlementsContext';
 import { usePreferences, applyBrand } from '@/lib/preferences';
 import { api } from '@/lib/api';
 import type { Theme } from '@/components/ui';
 
 type View = 'landing' | 'dashboard';
 
-// URL do app (dashboard + login + signup). Default canônico aponta pra
-// app.scenter.cloud — se o VITE_APP_URL estiver setado em dev/staging,
-// honra ele. Marketing hosts (scenter.cloud etc.) sempre
-// mandam o user pra essa URL ao clicar em Entrar/Criar conta.
-const APP_URL = (import.meta.env.VITE_APP_URL ?? 'https://app.scenter.cloud').replace(/\/$/, '');
+// URL do app (dashboard + login + signup). Vazio por padrão: landing e app
+// vivem na mesma origem. Só quem separa a landing (domínio raiz) do app
+// (subdomínio `app.`) define VITE_APP_URL no build; aí Entrar/Criar conta
+// na landing redirecionam pra essa URL.
+const APP_URL = (import.meta.env.VITE_APP_URL ?? '').replace(/\/$/, '');
 
 function isAppHost(): boolean {
   if (typeof location === 'undefined') return false;
@@ -52,7 +51,7 @@ function defaultView(): View {
   if (isAppHost()) return 'dashboard';
   // Pathname diferente de "/" = link permanente pra dentro do dashboard
   // (ex.: /servers/42). Faz o link direto funcionar mesmo em hosts que
-  // não são app.scenter.cloud (dev local, domínio próprio, etc.).
+  // não começam com `app.` (dev local, domínio único, etc.).
   if (location.pathname && location.pathname !== '/') return 'dashboard';
   if (location.hash === '#dashboard') return 'dashboard';
   return 'landing';
@@ -155,7 +154,7 @@ function Shell() {
   };
   /**
    * "Criar conta" — sempre leva pro app, no path /signup. Em marketing
-   * host (scenter.cloud) faz redirect pleno; em dev/app vai pro view
+   * host com VITE_APP_URL definido faz redirect pleno; senão vai pro view
    * interno + força `authMode=signup`.
    */
   const goSignup = () => {
@@ -284,16 +283,14 @@ function ChunkLoading() {
 export function App() {
   return (
     <AuthProvider>
-      <EntitlementsProvider>
-        <ToastProvider>
-          {/* Boundary única cobre todos os componentes lazy renderizados
-              dentro do Shell. Landing é eager, então o marketing host não
-              suspende — só o app (dashboard/login) baixa chunk sob demanda. */}
-          <Suspense fallback={<ChunkLoading />}>
-            <Shell />
-          </Suspense>
-        </ToastProvider>
-      </EntitlementsProvider>
+      <ToastProvider>
+        {/* Boundary única cobre todos os componentes lazy renderizados
+            dentro do Shell. Landing é eager, então o marketing host não
+            suspende — só o app (dashboard/login) baixa chunk sob demanda. */}
+        <Suspense fallback={<ChunkLoading />}>
+          <Shell />
+        </Suspense>
+      </ToastProvider>
     </AuthProvider>
   );
 }

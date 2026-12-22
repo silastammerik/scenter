@@ -38,7 +38,6 @@ export const TICKET_STATUSES: TicketStatus[] = [
 export const TICKET_PRIORITIES: TicketPriority[] = ['low', 'normal', 'high', 'urgent'];
 export const TICKET_CATEGORIES: TicketCategory[] = [
   'technical',
-  'billing',
   'question',
   'other',
 ];
