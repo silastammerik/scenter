@@ -214,6 +214,19 @@ model EmailLog {
 model CveSettings {
   id                  Int       @id @default(1)
   nvdApiKey           String?
+  /// Token do GitHub (opcional) pro feed GHSA — só escrita, a API devolve `hasGithubToken`.
+  githubToken         String?
+  /// Chave do cve.now (opcional) — só escrita, a API devolve `hasCveNowApiKey`.
+  cveNowApiKey        String?
+  /// Liga/desliga por fonte. Fonte desligada não faz nenhuma chamada externa.
+  nvdEnabled          Boolean   @default(true)
+  kevEnabled          Boolean   @default(true)
+  cveNowEnabled       Boolean   @default(true)
+  osvEnabled          Boolean   @default(true)
+  ghsaEnabled         Boolean   @default(true)
+  distroEnabled       Boolean   @default(true)
+  /// OSV: também abrir achado de vulnerabilidade que a distro ainda não corrigiu.
+  osvIncludeUnfixed   Boolean   @default(false)
   syncEnabled         Boolean   @default(true)
   syncIntervalMin     Int       @default(60)
   initialBackfillDays Int       @default(365)
@@ -300,6 +313,10 @@ model SecurityFinding {
   fixedVersion     String?
   advisorySource   String?
   advisoryId       String?
+  /// Fontes que confirmam o achado AGORA: "distro" (USN/DSA/RHSA) e/ou "osv".
+  /// Vazio em linhas antigas = "distro". O achado só é resolvido quando
+  /// nenhuma fonte o confirma mais.
+  sources          String[]  @default([])
   status           String    @default("open")
   firstSeenAt      DateTime  @default(now())
   lastSeenAt       DateTime  @default(now())
@@ -389,6 +406,8 @@ model Cve {
    * ("apareceu no NVD e no CISA KEV" > "só no NVD").
    */
   sources            String[]
+  /// Ids GHSA (GitHub Advisory Database) que apontam pra este CVE.
+  ghsaIds            String[]  @default([])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -410,7 +429,7 @@ model Cve {
 model CveIngestLog {
   id             Int       @id @default(autoincrement())
   /**
-   * "nvd" | "cisa-kev" | "cve-now" — qual feed.
+   * "nvd" | "cisa-kev" | "cve-now" | "ghsa" | "osv" | "ubuntu" | "rhel" | "debian" — qual feed.
    */
   source         String
   startedAt      DateTime  @default(now())
@@ -427,6 +446,62 @@ model CveIngestLog {
   error          String?
 
   @@index([source, startedAt])
+}
+
+/// Inventário completo de pacotes instalados, enviado pelo agent em
+/// POST /api/agent/inventory só quando muda. 1 linha por servidor.
+model ServerPackageInventory {
+  id             Int       @id @default(autoincrement())
+  server         Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  serverId       Int       @unique
+  /// sha256 da lista calculado pelo agent — detecta mudança.
+  hash           String
+  /// "dpkg" | "rpm" | "apk"
+  manager        String
+  /// Campos do /etc/os-release (ID, VERSION_ID, PRETTY_NAME).
+  osId           String?
+  osVersionId    String?
+  osPrettyName   String?
+  packageCount   Int       @default(0)
+  /// JSON: [[nome, versão, arch, pacoteFonte?, versãoFonte?], ...]
+  packagesJson   String
+  collectedAt    DateTime  @default(now())
+  /// Última checagem no OSV e o hash que ela cobriu.
+  osvCheckedAt   DateTime?
+  osvCheckedHash String?
+  updatedAt      DateTime  @updatedAt
+}
+
+/// Cache de consulta ao OSV por (ecossistema, pacote, versão): pacotes
+/// iguais em vários servidores custam uma consulta só até o TTL vencer.
+model OsvQueryCache {
+  id        Int      @id @default(autoincrement())
+  ecosystem String
+  name      String
+  version   String
+  /// Ids OSV que afetam essa versão (pode ser vazio).
+  vulnIds   String[]
+  checkedAt DateTime @default(now())
+
+  @@unique([ecosystem, name, version])
+  @@index([checkedAt])
+}
+
+/// Detalhe resumido de um registro OSV (GET /v1/vulns/{id}). Só é buscado
+/// de novo quando o `modified` devolvido pelo querybatch muda.
+model OsvVuln {
+  osvId        String   @id
+  modified     String
+  cveIds       String[]
+  aliases      String[]
+  summary      String?
+  /// Severidade textual derivada (critical/high/medium/low) e score CVSS v3.
+  severity     String?
+  cvss3Score   Float?
+  withdrawn    Boolean  @default(false)
+  /// JSON: [{ e: ecossistema, n: pacote, introduced: [...], fixed: [...], binaries?: [...] }]
+  affectedJson String
+  fetchedAt    DateTime @default(now())
 }
 
 // ─── Globais (singletons) ─────────────────────────────────────────────
@@ -779,6 +854,7 @@ model Server {
   proxyProbeResults    ProxyProbeResult[]
   backupRuns           BackupRun[]
   backupDestinations   BackupDestination[]
+  packageInventory     ServerPackageInventory?
   securityFindings     SecurityFinding[]
   alertRuleOverrides   ServerAlertRuleConfig[]
   tickets              Ticket[]
