@@ -146,7 +146,7 @@
     "testing": "probando…",
     "remove_key_title": "Eliminar la key guardada",
     "confirm_remove_key": "¿Eliminar la API key guardada? El sync seguirá funcionando, pero con un rate limit bajo (5 req/30s).",
-    "key_help": "Se guarda cifrada en la base de datos · la API nunca la devuelve · obtén una gratis en <link>nvd.nist.gov/developers</link>. Sin key: 5 req/30s. Con key: 50 req/30s (10x más rápido).",
+    "key_help": "Se guarda en la base de datos · la API nunca la devuelve · obtén una gratis en <link>nvd.nist.gov/developers</link>. Sin key: 5 req/30s. Con key: 50 req/30s (10x más rápido).",
     "test_ok": "NVD respondió en {{latency}}ms · {{rateLimit}} · {{total}} CVE(s) en la ventana de 24h",
     "test_fail": "falló: {{error}}",
     "auto_sync": "sync automático",
