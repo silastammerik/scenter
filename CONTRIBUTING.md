@@ -50,9 +50,9 @@ sua branch  ──PR──▶  develop  ──merge──▶  main  ──▶  r
 
 - Crie sua branch a partir da `develop` (`feat/minha-feature`, `fix/meu-bug`).
 - Abra o PR **para a `develop`**, nunca direto para a `main`.
-- A `main` só recebe merges da `develop`. As versões e o `CHANGELOG.md` são
-  gerados automaticamente pelo release-please, então **não edite a versão
-  nem o CHANGELOG à mão**.
+- A `main` só recebe merges da `develop`. A versão e o `CHANGELOG.md` são
+  atualizados pelo mantenedor na hora da release, então **não altere a
+  versão nem o CHANGELOG no seu PR**.
 
 ## Commits
 

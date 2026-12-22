@@ -25,7 +25,7 @@ Detalhes (e o truque de `git worktree` pra publicar um subconjunto sem arrastar 
 - Responda ao usuário em **pt-BR**.
 - **Não edite código por conta própria**: pesquise, apresente o plano, espere aprovação.
 - Toda string user-facing via i18n: `t('namespace:key')` — nunca hardcode pt-BR inline. Source-of-truth é `pt-BR`; ao adicionar uma key, traduza `en` e `es` no mesmo PR.
-- Gitflow: `develop` (default) → `main`; release-please cuida de bump/CHANGELOG/tag.
+- Gitflow: `develop` (default) → `main`; release manual: bump de versão nos 4 `package.json`, seção nova no `CHANGELOG.md` (mesmo formato das anteriores, é o que a tela "Novidades" lê) e tag `vX.Y.Z`.
 
 ## Contexto rápido
 
