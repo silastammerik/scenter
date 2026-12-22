@@ -1,0 +1,125 @@
+{
+  "ago": {
+    "minutes": "hace {{n}} min",
+    "hours": "hace {{n}} h",
+    "days_one": "hace {{count}} día",
+    "days_other": "hace {{count}} días"
+  },
+  "alert": {
+    "disk_critical": {
+      "title": "Disco casi lleno",
+      "message": "El sistema de archivos principal ({{mount}}) está al {{pct}}% de uso (límite: {{limit}}%). Elimina archivos o amplía el disco antes de que los servicios dejen de poder escribir."
+    },
+    "disk_high": {
+      "title": "Uso de disco elevado",
+      "message": "El sistema de archivos principal ({{mount}}) está al {{pct}}% de uso (límite: {{limit}}%)."
+    },
+    "disk_other_critical": {
+      "title": "Partición secundaria casi llena",
+      "message": "La partición {{mount}} está al {{pct}}% de uso (límite: {{limit}}%). Los servicios que escriben en ella (subidas, logs, base de datos) pueden detenerse aunque {{root}} tenga espacio libre.",
+      "message_also": "La partición {{mount}} está al {{pct}}% de uso (también: {{also}}) (límite: {{limit}}%). Los servicios que escriben en ella (subidas, logs, base de datos) pueden detenerse aunque {{root}} tenga espacio libre."
+    },
+    "disk_other_high": {
+      "title": "Uso elevado en partición secundaria",
+      "message": "La partición {{mount}} está al {{pct}}% de uso (límite: {{limit}}%)."
+    },
+    "agent_offline": {
+      "title": "Agente sin conexión",
+      "message": "El agente dejó de enviar heartbeats {{ago}}. Verifica el servicio scenter-tick.timer y la conectividad.",
+      "message_windows": "El agente dejó de enviar heartbeats {{ago}}. Verifica la tarea programada \"sCenter Agent Tick\" (Programador de tareas > sCenter) y la conectividad."
+    },
+    "security_fail": {
+      "title": "Fallos críticos de seguridad",
+      "message_one": "{{count}} verificación de seguridad de severidad alta falló: {{items}}.",
+      "message_other": "{{count}} verificaciones de seguridad de severidad alta fallaron: {{items}}.",
+      "found_one": "{{count}} fallo",
+      "found_other": "{{count}} fallos"
+    },
+    "security_warn": {
+      "title": "Avisos de seguridad",
+      "message_one": "{{count}} elemento de seguridad necesita atención: {{items}}.",
+      "message_other": "{{count}} elementos de seguridad necesitan atención: {{items}}.",
+      "found_one": "{{count}} aviso",
+      "found_other": "{{count}} avisos"
+    },
+    "updates_security": {
+      "title": "Actualizaciones de seguridad pendientes",
+      "message_one": "{{count}} paquete con corrección de seguridad pendiente de aplicar ({{manager}}).",
+      "message_other": "{{count}} paquetes con correcciones de seguridad pendientes de aplicar ({{manager}}).",
+      "message_windows_one": "{{count}} actualización de seguridad de Windows pendiente de instalar (Windows Update).",
+      "message_windows_other": "{{count}} actualizaciones de seguridad de Windows pendientes de instalar (Windows Update)."
+    },
+    "updates_stale": {
+      "title": "Servidor sin actualizaciones desde hace mucho tiempo",
+      "message_one": "{{count}} paquete pendiente; la última comprobación fue hace {{days}} días.",
+      "message_other": "{{count}} paquetes pendientes; la última comprobación fue hace {{days}} días.",
+      "found": "{{days}}d sin actualizar"
+    },
+    "ram_high": {
+      "title": "Uso de RAM elevado",
+      "message": "Memoria al {{pct}}% (límite: {{limit}}%) — considera investigar los procesos que más consumen o aumentar el swap."
+    },
+    "reboot_required": {
+      "title": "El servidor necesita reiniciarse",
+      "message": "Se instaló una actualización (kernel o biblioteca del sistema) que necesita un reinicio para aplicarse. Programa un reinicio en una ventana de mantenimiento.",
+      "message_pkgs": "Se instaló una actualización (kernel o biblioteca del sistema) que necesita un reinicio para aplicarse. Paquetes que lo pidieron: {{items}}. Programa un reinicio en una ventana de mantenimiento.",
+      "message_windows": "Windows tiene un reinicio pendiente. Programa un reinicio en una ventana de mantenimiento.",
+      "message_windows_why": "Windows tiene un reinicio pendiente. Motivo: {{items}}. Programa un reinicio en una ventana de mantenimiento.",
+      "pending": "pendiente"
+    },
+    "cpanel_outdated": {
+      "title": "Nueva versión de cPanel disponible",
+      "message": "El cPanel instalado ({{current}}) tiene una versión de parche más reciente: {{latest}}. Considera aplicarla desde WHM > \"Upgrade to Latest Version\" o con /scripts/upcp."
+    },
+    "load_high": {
+      "title": "Carga alta",
+      "message_one": "Carga 1m de {{load}} para {{count}} núcleo ({{ratio}}× núcleos, límite {{limit}}×). El servidor puede estar saturado.",
+      "message_other": "Carga 1m de {{load}} para {{count}} núcleos ({{ratio}}× núcleos, límite {{limit}}×). El servidor puede estar saturado."
+    }
+  },
+  "activity": {
+    "alert_resolved": "Resuelto: {{title}}",
+    "snapshot_first": {
+      "title": "Agente conectado — primer informe recibido",
+      "detail": "SO detectado: {{os}}"
+    },
+    "agent_online": {
+      "title": "El agente volvió a informar",
+      "detail": "Estuvo {{n}} min sin enviar heartbeat"
+    },
+    "root_login": {
+      "title": "Inicio de sesión de root vía {{via}}",
+      "title_from": "Inicio de sesión de root vía {{via}} desde {{from}}"
+    },
+    "admin_login": {
+      "title": "Inicio de sesión de administrador{{user}} vía {{via}}",
+      "title_from": "Inicio de sesión de administrador{{user}} vía {{via}} desde {{from}}"
+    },
+    "package_noop": {
+      "title": "Paquete ya actualizado: {{pkg}}",
+      "title_unknown": "Paquete ya actualizado",
+      "detail": "El gestor no tenía nada que aplicar en {{pkg}} (\"Nothing to do\") — el paquete ya está en la versión corregida. El CVE correspondiente se marcará como resuelto en el próximo escaneo.",
+      "detail_unknown": "El gestor no tenía nada que aplicar en este paquete (\"Nothing to do\") — ya está en la versión corregida. El CVE correspondiente se marcará como resuelto en el próximo escaneo."
+    },
+    "autoapply_stale": {
+      "title": "Auto-update en pausa: escaneo de paquetes desactualizado",
+      "detail": "El último escaneo de paquetes de este servidor fue hace {{hours}}h. sCenter no aplica correcciones de CVE con datos obsoletos (evita reintentar actualizaciones ya aplicadas). Verifica el agente — el auto-update se reanuda solo cuando se actualice el escaneo.",
+      "detail_never": "Los paquetes de este servidor nunca se escanearon. sCenter no aplica correcciones de CVE sin datos actuales. Verifica el agente — el auto-update se reanuda solo cuando llegue el primer escaneo."
+    },
+    "autoapply_reboot": {
+      "title_one": "{{count}} paquete de kernel/sistema con CVE requiere reinicio",
+      "title_other": "{{count}} paquetes de kernel/sistema con CVE requieren reinicio",
+      "detail": "Estos paquetes solo quedan protegidos tras reiniciar el servidor, por eso sCenter no los aplica automáticamente: {{packages}}. Programa un reinicio (o aplícalos manualmente en la pestaña Actualizaciones) para cerrarlos."
+    },
+    "autoapply_dryrun": {
+      "title_one": "Auto-update de CVE: simulación de {{count}} paquete",
+      "title_other": "Auto-update de CVE: simulación de {{count}} paquetes",
+      "detail": "Simulación técnica (1ª pasada) — no se cambió nada. Paquetes: {{packages}}. El resultado de cada uno aparece en el feed; después sCenter los aplica de verdad (revalidando antes). Desactiva la política si no lo deseas."
+    },
+    "autoapply_applied": {
+      "title_one": "Auto-update de CVE: {{count}} paquete aplicado",
+      "title_other": "Auto-update de CVE: {{count}} paquetes aplicados",
+      "detail": "Paquetes: {{packages}}."
+    }
+  }
+}

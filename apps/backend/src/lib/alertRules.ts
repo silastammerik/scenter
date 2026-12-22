@@ -18,13 +18,14 @@ import type {
   SecurityAuditReport,
 } from '@repo/types';
 import { ALERT_RULE_REGISTRY, resolveRuleParams } from '@/lib/alertRuleRegistry';
+import { ref, type StorableText } from '@/lib/storedText';
 
 export interface RuleViolation {
   ruleId: AlertRuleId;
   severity: AlertSeverity;
-  title: string;
-  message: string;
-  found: string | null;
+  title: StorableText;
+  message: StorableText;
+  found: StorableText;
 }
 
 /**
@@ -103,8 +104,8 @@ function evaluateDisk(ctx: RuleContext): RuleViolation | null {
       return {
         ruleId: 'disk_critical',
         severity: 'critical',
-        title: 'Disco quase cheio',
-        message: `O filesystem principal (${main.mount}) está a ${pct}% usado (limite: ${crit}%). Limpe arquivos ou expanda o disco antes que serviços parem de escrever.`,
+        title: ref('alert.disk_critical.title'),
+        message: ref('alert.disk_critical.message', { mount: main.mount, pct, limit: crit }),
         found: `${pct}% (${main.mount})`,
       };
     }
@@ -115,8 +116,8 @@ function evaluateDisk(ctx: RuleContext): RuleViolation | null {
       return {
         ruleId: 'disk_high',
         severity: 'warning',
-        title: 'Disco em uso elevado',
-        message: `O filesystem principal (${main.mount}) está a ${pct}% usado (limite: ${high}%).`,
+        title: ref('alert.disk_high.title'),
+        message: ref('alert.disk_high.message', { mount: main.mount, pct, limit: high }),
         found: `${pct}% (${main.mount})`,
       };
     }
@@ -149,15 +150,17 @@ function evaluateOtherDisks(ctx: RuleContext): RuleViolation | null {
     const crit = paramsFor(ctx, 'disk_other_critical').thresholdPct;
     if (worst.pct >= crit) {
       const extras = others.filter((o) => o.pct >= crit).slice(1);
-      const extraLabel =
-        extras.length > 0
-          ? ` (também: ${extras.map((o) => `${o.mount} ${o.pct}%`).join(', ')})`
-          : '';
       return {
         ruleId: 'disk_other_critical',
         severity: 'critical',
-        title: 'Partição secundária quase cheia',
-        message: `A partição ${worst.mount} está a ${worst.pct}% usado${extraLabel} (limite: ${crit}%). Pode parar serviços que escrevem nela (uploads, logs, banco) mesmo com ${ctx.osFamily === 'windows' ? 'C:' : '/'} livre.`,
+        title: ref('alert.disk_other_critical.title'),
+        message: ref(extras.length > 0 ? 'alert.disk_other_critical.message_also' : 'alert.disk_other_critical.message', {
+          mount: worst.mount,
+          pct: worst.pct,
+          limit: crit,
+          also: extras.map((o) => `${o.mount} ${o.pct}%`).join(', '),
+          root: ctx.osFamily === 'windows' ? 'C:' : '/',
+        }),
         found: `${worst.pct}% (${worst.mount})`,
       };
     }
@@ -168,8 +171,8 @@ function evaluateOtherDisks(ctx: RuleContext): RuleViolation | null {
       return {
         ruleId: 'disk_other_high',
         severity: 'warning',
-        title: 'Partição secundária em uso elevado',
-        message: `A partição ${worst.mount} está a ${worst.pct}% usado (limite: ${high}%).`,
+        title: ref('alert.disk_other_high.title'),
+        message: ref('alert.disk_other_high.message', { mount: worst.mount, pct: worst.pct, limit: high }),
         found: `${worst.pct}% (${worst.mount})`,
       };
     }
@@ -184,21 +187,18 @@ export function evaluateAgentOffline(ctx: RuleContext): RuleViolation | null {
   const thresholdMs = paramsFor(ctx, 'agent_offline').thresholdMin * 60 * 1000;
   if (elapsedMs < thresholdMs) return null;
   const minutes = Math.round(elapsedMs / 60_000);
-  const label =
+  const ago =
     minutes < 60
-      ? `há ${minutes} min`
+      ? ref('ago.minutes', { n: minutes })
       : minutes < 60 * 24
-        ? `há ${Math.round(minutes / 60)} h`
-        : `há ${Math.round(minutes / 60 / 24)} dias`;
+        ? ref('ago.hours', { n: Math.round(minutes / 60) })
+        : ref('ago.days', { count: Math.round(minutes / 60 / 24) });
   return {
     ruleId: 'agent_offline',
     severity: 'critical',
-    title: 'Agent offline',
-    message:
-      ctx.osFamily === 'windows'
-        ? `O agent parou de mandar heartbeat ${label}. Verifique a tarefa agendada "sCenter Agent Tick" (Agendador de Tarefas > sCenter) e a conectividade.`
-        : `O agent parou de mandar heartbeat ${label}. Verifique o serviço scenter-tick.timer e a conectividade.`,
-    found: label,
+    title: ref('alert.agent_offline.title'),
+    message: ref(ctx.osFamily === 'windows' ? 'alert.agent_offline.message_windows' : 'alert.agent_offline.message', { ago }),
+    found: ago,
   };
 }
 
@@ -211,11 +211,12 @@ function evaluateSecurity(ctx: RuleContext): RuleViolation | null {
       return {
         ruleId: 'security_fail',
         severity: 'critical',
-        title: 'Falhas críticas de segurança',
-        message: `${highFails.length} verificação${highFails.length === 1 ? '' : 'ões'} de segurança alta falhou${
-          highFails.length === 1 ? '' : 'ram'
-        }: ${highFails.map((c) => c.label).join(', ')}.`,
-        found: `${highFails.length} fails`,
+        title: ref('alert.security_fail.title'),
+        message: ref('alert.security_fail.message', {
+          count: highFails.length,
+          items: highFails.map((c) => c.label).join(', '),
+        }),
+        found: ref('alert.security_fail.found', { count: highFails.length }),
       };
     }
   }
@@ -227,11 +228,12 @@ function evaluateSecurity(ctx: RuleContext): RuleViolation | null {
       return {
         ruleId: 'security_warn',
         severity: 'warning',
-        title: 'Avisos de segurança',
-        message: `${warns.length} item${warns.length === 1 ? '' : 's'} de segurança precisam de atenção: ${warns
-          .map((c) => c.label)
-          .join(', ')}.`,
-        found: `${warns.length} avisos`,
+        title: ref('alert.security_warn.title'),
+        message: ref('alert.security_warn.message', {
+          count: warns.length,
+          items: warns.map((c) => c.label).join(', '),
+        }),
+        found: ref('alert.security_warn.found', { count: warns.length }),
       };
     }
   }
@@ -247,11 +249,10 @@ function evaluatePackageUpdates(ctx: RuleContext): RuleViolation | null {
     return {
       ruleId: 'updates_security',
       severity: 'warning',
-      title: 'Atualizações de segurança pendentes',
-      message:
-        report.manager === 'windows-update'
-          ? `${securityPkgs.length} atualizaç${securityPkgs.length === 1 ? 'ão' : 'ões'} de segurança do Windows aguardando instalação (Windows Update).`
-          : `${securityPkgs.length} pacote${securityPkgs.length === 1 ? '' : 's'} com correção de segurança aguardando aplicação (${report.manager}).`,
+      title: ref('alert.updates_security.title'),
+      message: report.manager === 'windows-update'
+          ? ref('alert.updates_security.message_windows', { count: securityPkgs.length })
+          : ref('alert.updates_security.message', { count: securityPkgs.length, manager: report.manager }),
       found: `${securityPkgs.length} sec`,
     };
   }
@@ -271,11 +272,9 @@ function evaluateUpdatesStale(ctx: RuleContext): RuleViolation | null {
   return {
     ruleId: 'updates_stale',
     severity: 'info',
-    title: 'Servidor sem atualizações há muito tempo',
-    message: `${report.updates.length} pacote${
-      report.updates.length === 1 ? '' : 's'
-    } pendente${report.updates.length === 1 ? '' : 's'} e o último refresh foi há ${days} dias.`,
-    found: `${days}d sem update`,
+    title: ref('alert.updates_stale.title'),
+    message: ref('alert.updates_stale.message', { count: report.updates.length, days }),
+    found: ref('alert.updates_stale.found', { days }),
   };
 }
 
@@ -289,8 +288,8 @@ function evaluateRam(ctx: RuleContext): RuleViolation | null {
     return {
       ruleId: 'ram_high',
       severity: 'warning',
-      title: 'RAM em uso elevado',
-      message: `Memória a ${pct}% (limite: ${threshold}%) — considere investigar processos que consomem muito ou aumentar swap.`,
+      title: ref('alert.ram_high.title'),
+      message: ref('alert.ram_high.message', { pct, limit: threshold }),
       found: `${pct}%`,
     };
   }
@@ -305,25 +304,26 @@ function evaluateRebootRequired(ctx: RuleContext): RuleViolation | null {
   if (ctx.osFamily === 'windows') {
     // No Windows a lista traz os motivos (Windows Update, Component Based
     // Servicing, troca de arquivos pendente), não nomes de pacote.
-    const why = pkgs.length > 0 ? ` Motivo: ${pkgs.slice(0, 5).join(', ')}.` : '';
     return {
       ruleId: 'reboot_required',
       severity: 'warning',
-      title: 'Servidor precisa de reboot',
-      message: `O Windows está com um reinício pendente.${why} Programe um reboot em janela de manutenção.`,
-      found: pkgs.length > 0 ? pkgs.slice(0, 3).join(', ').slice(0, 80) : 'pending',
+      title: ref('alert.reboot_required.title'),
+      message: pkgs.length > 0
+          ? ref('alert.reboot_required.message_windows_why', { items: pkgs.slice(0, 5).join(', ') })
+          : ref('alert.reboot_required.message_windows'),
+      found: pkgs.length > 0 ? pkgs.slice(0, 3).join(', ').slice(0, 80) : ref('alert.reboot_required.pending'),
     };
   }
-  const pkgsLabel =
-    pkgs.length > 0
-      ? ` Pacotes que pediram: ${pkgs.slice(0, 5).join(', ')}${pkgs.length > 5 ? `, +${pkgs.length - 5}` : ''}.`
-      : '';
   return {
     ruleId: 'reboot_required',
     severity: 'warning',
-    title: 'Servidor precisa de reboot',
-    message: `Uma atualização (kernel ou lib core) foi instalada e está aguardando reinício pra ser aplicada.${pkgsLabel} Programe um reboot em janela de manutenção.`,
-    found: pkgs.length > 0 ? `${pkgs.length} pkg` : 'pending',
+    title: ref('alert.reboot_required.title'),
+    message: pkgs.length > 0
+        ? ref('alert.reboot_required.message_pkgs', {
+            items: `${pkgs.slice(0, 5).join(', ')}${pkgs.length > 5 ? `, +${pkgs.length - 5}` : ''}`,
+          })
+        : ref('alert.reboot_required.message'),
+    found: pkgs.length > 0 ? `${pkgs.length} pkg` : ref('alert.reboot_required.pending'),
   };
 }
 
@@ -336,8 +336,8 @@ function evaluateCpanelOutdated(ctx: RuleContext): RuleViolation | null {
   return {
     ruleId: 'cpanel_outdated',
     severity: 'info',
-    title: 'Nova versão do cPanel disponível',
-    message: `O cPanel instalado (${s.cpanelVersion}) tem uma versão patch mais nova publicada: ${s.latestCpanelVersion}. Considere aplicar via WHM > "Upgrade to Latest Version" ou /scripts/upcp.`,
+    title: ref('alert.cpanel_outdated.title'),
+    message: ref('alert.cpanel_outdated.message', { current: s.cpanelVersion, latest: s.latestCpanelVersion }),
     found: `${s.cpanelVersion} → ${s.latestCpanelVersion}`,
   };
 }
@@ -352,10 +352,13 @@ function evaluateLoad(ctx: RuleContext): RuleViolation | null {
     return {
       ruleId: 'load_high',
       severity: 'warning',
-      title: 'Carga alta',
-      message: `Load 1m de ${s.loadAvg1.toFixed(2)} pra ${s.cpuCores} core${
-        s.cpuCores === 1 ? '' : 's'
-      } (${ratio.toFixed(1)}× cores, limite ${threshold}×). Servidor pode estar saturado.`,
+      title: ref('alert.load_high.title'),
+      message: ref('alert.load_high.message', {
+        load: s.loadAvg1.toFixed(2),
+        count: s.cpuCores,
+        ratio: ratio.toFixed(1),
+        limit: threshold,
+      }),
       found: `${s.loadAvg1.toFixed(2)} (${ratio.toFixed(1)}× cores)`,
     };
   }

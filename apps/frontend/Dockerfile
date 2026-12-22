@@ -49,6 +49,9 @@ RUN cd apps/frontend && pnpm build
 # ── Stage 2: nginx ───────────────────────────────────────────────────
 FROM nginx:1.31-alpine AS runtime
 
+# Correções do Alpine que a imagem base ainda não trouxe.
+RUN apk upgrade --no-cache
+
 # Default config do nginx serve /usr/share/nginx/html — sobrescreve com
 # nossa config que faz SPA fallback (qualquer rota desconhecida → index.html)
 # e ativa gzip pros assets. `NGINX_CONF` seleciona a variante (VM vs

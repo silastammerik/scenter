@@ -47,7 +47,8 @@ export async function pingHost(
     // -W: timeout por pacote em segundos
     // -q: quiet — só mostra header e summary (menos output pra parsear)
     const child = spawn(
-      '/usr/bin/ping',
+      // Pelo PATH: o caminho muda entre distros (/bin no Alpine, /usr/bin no Debian).
+      'ping',
       ['-n', '-q', '-c', String(count), '-W', String(Math.max(1, Math.floor(timeoutSec / count))), host],
       { stdio: ['ignore', 'pipe', 'pipe'] },
     );
@@ -73,7 +74,7 @@ export async function pingHost(
         resolve({ ok: false, latencyMs: null, lossPct: 100, error: 'dns' });
         return;
       }
-      if (/(Operation not permitted|permission denied)/i.test(out)) {
+      if (/(Operation not permitted|permission denied|are you root)/i.test(out)) {
         resolve({
           ok: false,
           latencyMs: null,

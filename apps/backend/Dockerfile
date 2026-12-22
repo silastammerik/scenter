@@ -43,7 +43,7 @@ RUN cd apps/backend && pnpm build
 # `pnpm deploy` resolve symlinks do .pnpm/ e produz um diretório auto-contido
 # com node_modules de PROD only. É o que o k8s/docker precisa — sem
 # referências cross-workspace.
-# `--legacy`: pnpm v10 (vem do corepack pnpm@latest) mudou o default de deploy
+# `--legacy`: pnpm v10 mudou o default de deploy
 # pra exigir inject-workspace-packages. --legacy mantém o comportamento antigo
 # (deploy sem injeção), que é o que precisamos aqui.
 RUN cd apps/backend && pnpm deploy --legacy --filter=backend --prod /deploy
@@ -52,7 +52,9 @@ RUN cd apps/backend && pnpm deploy --legacy --filter=backend --prod /deploy
 FROM node:22-alpine AS runtime
 
 # Prisma engine no Alpine precisa do openssl + libstdc++ pra rodar.
-RUN apk add --no-cache openssl libstdc++
+# `apk upgrade`: correções do Alpine que a imagem base ainda não trouxe.
+RUN apk upgrade --no-cache && apk add --no-cache openssl libstdc++ iputils-ping \
+  && ping -V | grep -q iputils
 
 # Runtime só executa `node`: sem npm, corepack e yarn da imagem base, que
 # trazem dependências próprias (ex.: tar) com CVEs que não são nossas.

@@ -17,6 +17,7 @@ import { parsePleskRaw, type PleskRawBag } from '@/lib/pleskParsers';
 import { evaluateAllRules, loadAlertRuleConfigs, type RuleContext } from '@/lib/alertRules';
 import { reconcileAlerts } from '@/lib/alerts';
 import { createActivity } from '@/lib/activities';
+import { ref } from '@/lib/storedText';
 import { findLatestInMajor, getLatestCpanelVersions } from '@/lib/cpanelVersion';
 import { NotFoundError, ValidationError } from '@/lib/errors';
 import { publicAppUrl } from '@/lib/publicUrl';
@@ -677,7 +678,7 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
             serverId: server.id,
             kind: 'cpanel_update_available',
             severity: 'info',
-            title: 'Nova versão do cPanel disponível',
+            title: a.title,
             detail: a.message,
             data: {
               ruleId: a.ruleId,
@@ -705,7 +706,7 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
           serverId: server.id,
           kind: 'alert_resolved',
           severity: 'ok',
-          title: `Resolvido: ${a.title}`,
+          title: ref('activity.alert_resolved', { title: a.title }),
           data: { ruleId: a.ruleId },
           occurredAt: now,
         });
@@ -725,8 +726,8 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
           serverId: server.id,
           kind: 'snapshot_first',
           severity: 'ok',
-          title: 'Agent conectado — 1ª coleta recebida',
-          detail: h.osRelease ? `OS detectado: ${h.osRelease}` : null,
+          title: ref('activity.snapshot_first.title'),
+          detail: h.osRelease ? ref('activity.snapshot_first.detail', { os: h.osRelease }) : null,
           occurredAt: now,
         });
       } else if (prevAgentLastSeen) {
@@ -740,8 +741,8 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
           serverId: server.id,
             kind: 'agent_online',
             severity: 'ok',
-            title: 'Agent voltou a reportar',
-            detail: `Ficou ${gapMin}min sem enviar heartbeat`,
+            title: ref('activity.agent_online.title'),
+            detail: ref('activity.agent_online.detail', { n: gapMin }),
             occurredAt: now,
           });
         }
@@ -752,13 +753,19 @@ router.post('/heartbeat', async (req: Request, res: Response, next: NextFunction
           const t = Date.parse(login.at);
           return Number.isFinite(t) ? new Date(t) : now;
         })();
-        const fromLabel = login.from ? ` de ${login.from}` : '';
         // Windows não tem root: o agente manda os logons de administradores
         // (evento 4624, console ou RDP) com o nome de quem entrou.
         const title =
           osFamily === 'windows'
-            ? `Login de administrador${login.user ? ` (${login.user})` : ''} via ${login.via}${fromLabel}`
-            : `Login do root via ${login.via}${fromLabel}`;
+            ? ref(login.from ? 'activity.admin_login.title_from' : 'activity.admin_login.title', {
+                user: login.user ? ` (${login.user})` : '',
+                via: login.via,
+                from: login.from ?? '',
+              })
+            : ref(login.from ? 'activity.root_login.title_from' : 'activity.root_login.title', {
+                via: login.via,
+                from: login.from ?? '',
+              });
         await createActivity({
           workspaceId: server.workspaceId,
           serverId: server.id,
@@ -993,8 +1000,12 @@ router.post('/tasks/:id/complete', async (req: Request, res: Response, next: Nex
           serverId: task.serverId,
           kind: 'package_apply_noop',
           severity: 'info',
-          title: `Pacote já atualizado: ${pkg ?? 'pacote'}`,
-          detail: `O gerenciador não tinha o que aplicar em ${pkg ?? 'este pacote'} ("Nothing to do") — o pacote já está na versão corrigida. O CVE correspondente será marcado como resolvido no próximo scan.`,
+          title: pkg
+            ? ref('activity.package_noop.title', { pkg })
+            : ref('activity.package_noop.title_unknown'),
+          detail: pkg
+            ? ref('activity.package_noop.detail', { pkg })
+            : ref('activity.package_noop.detail_unknown'),
           data: { package: pkg, noop: true },
         });
       }

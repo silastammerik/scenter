@@ -1,14 +1,15 @@
 import type { ActivityDTO, ActivityKind, ActivitySeverity } from '@repo/types';
 import { prisma } from '@/lib/prisma';
 import { eventBus } from '@/lib/eventBus';
+import { packTexts, readText, sourceText, type StorableText } from '@/lib/storedText';
 
 export interface CreateActivityInput {
   workspaceId: number;
   serverId: number;
   kind: ActivityKind;
   severity?: ActivitySeverity;
-  title: string;
-  detail?: string | null;
+  title: StorableText;
+  detail?: StorableText | null;
   data?: unknown;
   occurredAt?: Date;
 }
@@ -26,8 +27,9 @@ export async function createActivity(input: CreateActivityInput): Promise<void> 
         serverId: input.serverId,
         kind: input.kind,
         severity: input.severity ?? 'info',
-        title: input.title,
-        detail: input.detail ?? null,
+        title: sourceText(input.title),
+        detail: input.detail == null ? null : sourceText(input.detail),
+        textJson: packTexts({ title: input.title, detail: input.detail }),
         dataJson: input.data ? JSON.stringify(input.data) : null,
         occurredAt: input.occurredAt ?? new Date(),
       },
@@ -59,6 +61,7 @@ export function toActivityDTO(
     title: string;
     detail: string | null;
     dataJson?: string | null;
+    textJson?: string | null;
     occurredAt: Date;
   },
   serverLabel: string,
@@ -80,8 +83,8 @@ export function toActivityDTO(
     serverLabel,
     kind: row.kind as ActivityKind,
     severity: row.severity as ActivitySeverity,
-    title: row.title,
-    detail: row.detail,
+    title: readText(row.textJson, 'title', row.title),
+    detail: readText(row.textJson, 'detail', row.detail),
     data,
     occurredAt: row.occurredAt.toISOString(),
   };

@@ -83,6 +83,7 @@
     "toggle": "Cambiar tema"
   },
   "time": {
+    "in": "en {{age}}",
     "never": "nunca",
     "now": "ahora"
   },
