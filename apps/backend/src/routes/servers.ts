@@ -777,7 +777,7 @@ const taskCreateSchema = z.object({
   // Derivado de SUPPORTED_TOOLS pra ser fonte única — adicionar tool lá já
   // libera a validação aqui (evita o drift que quebrou o `security_refresh`).
   tool: z.enum(SUPPORTED_TOOLS as [AgentToolName, ...AgentToolName[]]),
-  params: z.record(z.unknown()).optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
 });
 
 router.post('/:id/tasks', async (req: Request, res: Response, next: NextFunction) => {

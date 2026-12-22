@@ -41,8 +41,8 @@ jobs:
     name: pnpm audit (deps)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       # corepack ativa o pnpm@10.16.1 declarado em package.json#packageManager.
@@ -57,7 +57,7 @@ jobs:
     name: OSV-Scanner (lockfile)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Imagem oficial pinada por digest (tag de referência: v2.3.0).
       - name: OSV-Scanner
         continue-on-error: true # FASE 1: reporta, não bloqueia
@@ -78,7 +78,7 @@ jobs:
           - name: frontend
             dockerfile: apps/frontend/Dockerfile
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Builda o mesmo Dockerfile do deploy (estágios builder+runtime). Não
       # precisa de segredo: DATABASE_URL/REDIS_URL só entram em runtime.
       - name: Build da imagem (${{ matrix.name }})

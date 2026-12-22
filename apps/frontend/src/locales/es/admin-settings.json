@@ -85,7 +85,7 @@
       "copy": "copiar",
       "js_origins_hint": "Agrega cada uno como una URI separada. Sin barra al final. Incluye el origen que estás usando ahora ({{origin}}) y el dominio público de sCenter.",
       "redirect_uris": "URIs de redireccionamiento autorizados",
-      "redirect_hint": "Déjalo vacío. El flujo \"Sign in with Google\" (GIS) que usa sCenter devuelve el ID token mediante un callback de JavaScript en el propio frontend — no hay redirect server-side."
+      "redirect_hint": "Déjalo vacío. El flujo \"Iniciar sesión con Google\" (GIS) que usa sCenter devuelve el ID token mediante un callback de JavaScript en el propio frontend — no hay redirect server-side."
     }
   },
   "proxy": {

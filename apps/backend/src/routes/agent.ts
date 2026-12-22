@@ -291,10 +291,10 @@ const heartbeatSchema = z.object({
   // Raw whmapi1 outputs the agent collected locally. We accept any unknown
   // payload — parsers handle malformed responses gracefully. Agent sends null
   // when cPanel isn't installed locally.
-  whmRaw: z.record(z.unknown()).nullable().optional(),
+  whmRaw: z.record(z.string(), z.unknown()).nullable().optional(),
   // Saída de `plesk db` que o agent coleta localmente. Mesmo formato do
   // whmRaw — backend reparseia. Null quando o host não é Plesk.
-  pleskRaw: z.record(z.unknown()).nullable().optional(),
+  pleskRaw: z.record(z.string(), z.unknown()).nullable().optional(),
   // Resultado do checklist de segurança. Agent só emite a cada ~10min — nos
   // heartbeats intermediários vem null e mantemos o último armazenado.
   securityAudit: z
