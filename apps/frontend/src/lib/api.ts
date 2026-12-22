@@ -1,4 +1,11 @@
 import type {
+  WorkspaceAiKeyDTO,
+  WorkspaceAiKeySaveInput,
+  WorkspaceAiKeyTestResult,
+  WorkspaceAiKeyUpdateInput,
+  WorkspaceAiKeysResponse,
+  WorkspaceAiModelsResult,
+  WorkspaceAiProvider,
   ActivityDTO,
   AdminStatsDTO,
   AIChatInput,
@@ -642,6 +649,28 @@ export const api = {
     }),
   revokeApiKey: (id: string) =>
     request<void>(`/api/account/api-keys/${id}`, { method: 'DELETE' }),
+
+  // Workspace: chaves de IA por provedor. A chave é write-only — nenhuma
+  // resposta devolve o valor, só o estado ("tem chave", último teste).
+  listWorkspaceAiKeys: () => request<WorkspaceAiKeysResponse>('/api/workspace/ai-keys'),
+  saveWorkspaceAiKey: (provider: WorkspaceAiProvider, input: WorkspaceAiKeySaveInput) =>
+    request<WorkspaceAiKeyDTO>(`/api/workspace/ai-keys/${provider}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    }),
+  updateWorkspaceAiKey: (provider: WorkspaceAiProvider, patch: WorkspaceAiKeyUpdateInput) =>
+    request<WorkspaceAiKeyDTO>(`/api/workspace/ai-keys/${provider}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  deleteWorkspaceAiKey: (provider: WorkspaceAiProvider) =>
+    request<void>(`/api/workspace/ai-keys/${provider}`, { method: 'DELETE' }),
+  testWorkspaceAiKey: (provider: WorkspaceAiProvider) =>
+    request<WorkspaceAiKeyTestResult>(`/api/workspace/ai-keys/${provider}/test`, {
+      method: 'POST',
+    }),
+  listWorkspaceAiModels: (provider: WorkspaceAiProvider) =>
+    request<WorkspaceAiModelsResult>(`/api/workspace/ai-keys/${provider}/models`),
 
   // Admin: AI
   // Admin: System settings (retenção de atividades, etc)
