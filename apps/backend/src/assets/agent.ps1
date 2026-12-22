@@ -1958,7 +1958,9 @@ function Invoke-ScApplyUpdates {
     $package = $null
     $simulate = $false
     if ($One) {
-        $package = "$(Get-ScTaskParam $Params 'package')"
+        # Same contract as the Linux agent: the panel sends { name: "<id>" }.
+        $package = "$(Get-ScTaskParam $Params 'name')"
+        if (-not $package) { $package = "$(Get-ScTaskParam $Params 'package')" }
         if ($package -notmatch '^(KB\d{4,8}|[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})$') {
             return @{ ok = $false; error = 'pacote invalido' }
         }

@@ -591,6 +591,6 @@ Describe 'run_shell tool' {
 
     It 'validates the update id of package_apply_one' {
         $log = New-ScTaskLog -Config $script:RunCfg -TaskId 't5'
-        (Invoke-ScApplyUpdates -TaskLog $log -Params ([pscustomobject]@{ package = 'KB5031364; calc' }) -One).ok | Should -BeFalse
+        (Invoke-ScApplyUpdates -TaskLog $log -Params ([pscustomobject]@{ name = 'KB5031364; calc' }) -One).ok | Should -BeFalse
     }
 }
