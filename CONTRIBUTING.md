@@ -12,7 +12,7 @@ and bug reports are welcome.
 
 - **Bug or question:** open an [issue](https://github.com/silastammerik/scenter/issues)
   describing what happened, what you expected and how to reproduce it
-  (sCenter version, self-hosted or SaaS, OS of the monitored server).
+  (sCenter version, OS of the monitored server).
 - **Large change** (new feature, schema change, dependency swap): open an
   issue first to align on the idea. It avoids wasted work.
 - **Small change** (typo, text tweak, one-off fix): you can send the PR
@@ -40,9 +40,6 @@ pnpm dev
 
 The backend starts on `:3010` and the frontend on `:5174`. More details in
 the "Local setup (dev)" section of the [README](README.md).
-
-To test the self-hosted build (no billing screens), start the backend with
-`SELF_HOSTED=true` and the frontend with `VITE_SELF_HOSTED=true`.
 
 ## Branch flow
 

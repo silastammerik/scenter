@@ -12,7 +12,7 @@ relatos de bug são bem-vindos.
 
 - **Bug ou dúvida:** abra uma [issue](https://github.com/silastammerik/scenter/issues)
   descrevendo o que aconteceu, o que você esperava e como reproduzir
-  (versão do sCenter, self-hosted ou SaaS, sistema do servidor monitorado).
+  (versão do sCenter, sistema do servidor monitorado).
 - **Mudança grande** (feature nova, alteração de schema, troca de dependência):
   abra uma issue antes para alinhar a ideia. Evita trabalho jogado fora.
 - **Mudança pequena** (typo, ajuste de texto, correção pontual): pode mandar
@@ -40,9 +40,6 @@ pnpm dev
 
 O backend sobe em `:3010` e o frontend em `:5174`. Mais detalhes na seção
 "Setup local (dev)" do [README](README.md).
-
-Para testar o build self-hosted (sem telas de cobrança), suba o backend com
-`SELF_HOSTED=true` e o frontend com `VITE_SELF_HOSTED=true`.
 
 ## Fluxo de branches
 
