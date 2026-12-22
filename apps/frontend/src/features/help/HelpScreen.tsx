@@ -1361,7 +1361,7 @@ const CHANGELOG: ChangelogEntry[] = [
       'Migração SQLite → Postgres 17 com workspaceId em todos os modelos',
       'IDs públicos viraram cuid (URLs permanentes)',
       'Brand accent + favicon dinâmico configurável',
-      'SMTP integrado (mail.baby)',
+      'E-mail por SMTP, mail.baby ou Amazon SES',
     ],
   },
 ];

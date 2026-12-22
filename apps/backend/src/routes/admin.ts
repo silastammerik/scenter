@@ -522,9 +522,31 @@ router.get('/smtp', async (_req: Request, res: Response, next: NextFunction) => 
 });
 
 const smtpPatchSchema = z.object({
-  provider: z.enum(['mailbaby']).optional(),
-  apiKey: z.string().max(500).optional(),
+  provider: z.enum(['smtp', 'mailbaby', 'ses']).optional(),
+  // mail.baby
+  apiKey: z.string().min(1).max(500).optional(),
   baseUrl: z.string().url('URL inválida').max(500).optional(),
+  // SMTP genérico — host é hostname ou IP, sem esquema/porta/caminho.
+  smtpHost: z
+    .string()
+    .trim()
+    .min(1)
+    .max(255)
+    .regex(/^[A-Za-z0-9.\-:\[\]]+$/, 'host inválido (só hostname ou IP)')
+    .optional(),
+  smtpPort: z.number().int().min(1).max(65535).optional(),
+  smtpSecurity: z.enum(['starttls', 'tls', 'none']).optional(),
+  // String vazia = limpar usuário e senha (relay sem autenticação).
+  smtpUser: z.string().trim().max(255).optional(),
+  smtpPass: z.string().min(1).max(500).optional(),
+  // Amazon SES
+  sesRegion: z
+    .string()
+    .trim()
+    .regex(/^[a-z]{2}(-[a-z]+)+-\d$/, 'região inválida (ex.: us-east-1, sa-east-1)')
+    .optional(),
+  sesAccessKeyId: z.string().trim().min(16).max(128).regex(/^[A-Z0-9]+$/, 'access key inválida').optional(),
+  sesSecretAccessKey: z.string().trim().min(1).max(500).optional(),
   fromEmail: z.string().email('email inválido').max(255).optional(),
   fromName: z.string().max(120).optional(),
   active: z.boolean().optional(),

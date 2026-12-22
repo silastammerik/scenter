@@ -18,6 +18,7 @@
 //   • GoogleOAuthUrlsHelp (bloco de docs com URLs autorizadas)
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type {
   AIChatMessage,
   AIListModelsResult,
@@ -25,13 +26,16 @@ import type {
   AISettingsDTO,
   AISettingsUpdateInput,
   AITestResult,
+  EmailProvider,
   ObjectStorageSettingsDTO,
   ObjectStorageSettingsUpdateInput,
   ObjectStorageTestResult,
   ProxySettingsDTO,
   ProxySettingsUpdateInput,
   ProxyTestResult,
+  SmtpSecurity,
   SmtpSettingsDTO,
+  SmtpSettingsUpdateInput,
   SystemSettingsDTO,
   SystemSettingsUpdateInput,
 } from '@repo/types';
@@ -654,20 +658,41 @@ export function BrandSettingsScreen() {
 
 
 /**
- * Tela admin "SMTP" — credenciais do provider de email (mail.baby por
- * enquanto). Quando ativo, o sCenter pode disparar emails de alerta,
- * convites de workspace, welcome, etc.
+ * Tela admin "E-mail": escolhe por onde o sCenter envia emails (alertas,
+ * convites, verificação de conta). Três provedores, um ativo por vez:
+ * SMTP genérico, mail.baby (REST) e Amazon SES.
  *
- * Por segurança: a API key fica only-write — o backend nunca devolve
- * o valor, só `hasApiKey: boolean`. Pra trocar é só re-digitar.
+ * Segredos (senha SMTP, API key, secret do SES) são write-only: o backend
+ * nunca devolve o valor, só `has*: boolean`. Pra trocar é só redigitar.
  */
+const EMAIL_PROVIDERS: EmailProvider[] = ['smtp', 'mailbaby', 'ses'];
+const SMTP_SECURITY_PORT: Record<SmtpSecurity, number> = { starttls: 587, tls: 465, none: 25 };
+const MAILBABY_DEFAULT_URL = 'https://api.mailbaby.net';
+const EMAIL_INPUT =
+  'w-full h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] text-zinc-100 placeholder:text-zinc-600 ring-accent';
+const EMAIL_LABEL = 'text-[11px] uppercase tracking-wider text-zinc-500 mb-1';
+
 export function SmtpSettingsScreen() {
+  const { t } = useTranslation('admin');
   const [settings, setSettings] = useState<SmtpSettingsDTO | null>(null);
-  const [apiKey, setApiKey] = useState('');
-  const [baseUrl, setBaseUrl] = useState('');
+  const [provider, setProvider] = useState<EmailProvider>('smtp');
+  const [active, setActive] = useState(false);
   const [fromEmail, setFromEmail] = useState('');
   const [fromName, setFromName] = useState('');
-  const [active, setActive] = useState(false);
+  // SMTP
+  const [smtpHost, setSmtpHost] = useState('');
+  const [smtpPort, setSmtpPort] = useState('587');
+  const [smtpSecurity, setSmtpSecurity] = useState<SmtpSecurity>('starttls');
+  const [smtpUser, setSmtpUser] = useState('');
+  const [smtpPass, setSmtpPass] = useState('');
+  // mail.baby
+  const [apiKey, setApiKey] = useState('');
+  const [baseUrl, setBaseUrl] = useState('');
+  // Amazon SES
+  const [sesRegion, setSesRegion] = useState('');
+  const [sesAccessKeyId, setSesAccessKeyId] = useState('');
+  const [sesSecret, setSesSecret] = useState('');
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -681,48 +706,78 @@ export function SmtpSettingsScreen() {
     error?: string;
   } | null>(null);
 
+  const apply = useCallback((s: SmtpSettingsDTO) => {
+    setSettings(s);
+    setProvider(s.provider);
+    setActive(s.active);
+    setFromEmail(s.fromEmail ?? '');
+    setFromName(s.fromName ?? '');
+    setSmtpHost(s.smtpHost ?? '');
+    const security = s.smtpSecurity ?? 'starttls';
+    setSmtpSecurity(security);
+    setSmtpPort(String(s.smtpPort ?? SMTP_SECURITY_PORT[security]));
+    setSmtpUser(s.smtpUser ?? '');
+    setBaseUrl(s.baseUrl ?? MAILBABY_DEFAULT_URL);
+    setSesRegion(s.sesRegion ?? '');
+    setSesAccessKeyId(s.sesAccessKeyId ?? '');
+    setSmtpPass('');
+    setApiKey('');
+    setSesSecret('');
+  }, []);
+
   const load = useCallback(async () => {
     setError(null);
     try {
-      const s = await api.getSmtpSettings();
-      setSettings(s);
-      setBaseUrl(s.baseUrl ?? 'https://api.mailbaby.net');
-      setFromEmail(s.fromEmail ?? '');
-      setFromName(s.fromName ?? '');
-      setActive(s.active);
+      apply(await api.getSmtpSettings());
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [apply]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Trocar o modo de segurança sugere a porta padrão, sem atropelar uma
+  // porta customizada que o admin já digitou.
+  const changeSecurity = (next: SmtpSecurity) => {
+    const current = Number(smtpPort);
+    if (!smtpPort.trim() || Object.values(SMTP_SECURITY_PORT).includes(current)) {
+      setSmtpPort(String(SMTP_SECURITY_PORT[next]));
+    }
+    setSmtpSecurity(next);
+  };
 
   const save = async () => {
     setSaving(true);
     setError(null);
     setHint(null);
     try {
-      const patch: {
-        baseUrl?: string;
-        fromEmail?: string;
-        fromName?: string;
-        active?: boolean;
-        apiKey?: string;
-      } = {
-        baseUrl: baseUrl.trim() || undefined,
+      const patch: SmtpSettingsUpdateInput = {
+        provider,
+        active,
         fromEmail: fromEmail.trim() || undefined,
         fromName: fromName.trim() || undefined,
-        active,
       };
-      if (apiKey.trim()) patch.apiKey = apiKey.trim();
-      const s = await api.updateSmtpSettings(patch);
-      setSettings(s);
-      setApiKey(''); // limpa o input após salvar (segurança)
-      setHint('configuração salva');
+      if (provider === 'smtp') {
+        patch.smtpHost = smtpHost.trim() || undefined;
+        const port = Number(smtpPort);
+        if (smtpPort.trim() && Number.isInteger(port)) patch.smtpPort = port;
+        patch.smtpSecurity = smtpSecurity;
+        patch.smtpUser = smtpUser.trim(); // '' limpa usuário e senha (relay sem login)
+        if (smtpPass) patch.smtpPass = smtpPass;
+      } else if (provider === 'mailbaby') {
+        patch.baseUrl = baseUrl.trim() || undefined;
+        if (apiKey.trim()) patch.apiKey = apiKey.trim();
+      } else {
+        patch.sesRegion = sesRegion.trim() || undefined;
+        patch.sesAccessKeyId = sesAccessKeyId.trim() || undefined;
+        if (sesSecret.trim()) patch.sesSecretAccessKey = sesSecret.trim();
+      }
+      apply(await api.updateSmtpSettings(patch));
+      setHint(t('email.saved'));
       setTimeout(() => setHint(null), 2500);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -733,7 +788,7 @@ export function SmtpSettingsScreen() {
 
   const sendTest = async () => {
     if (!testTo.trim()) {
-      setError('preencha o email de destino');
+      setError(t('email.test.to_required'));
       return;
     }
     setTesting(true);
@@ -750,46 +805,42 @@ export function SmtpSettingsScreen() {
   };
 
   if (loading) {
-    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">carregando…</div>;
+    return <div className="p-5 text-zinc-500 font-mono text-[12.5px]">{t('email.loading')}</div>;
   }
+
+  // O teste usa o que está SALVO no servidor, não o que está no formulário.
+  const canTest = !!settings?.active && !!settings?.configured;
+  const secretSet = (
+    <span className="text-emerald-400 normal-case tracking-normal">{t('email.secret_set')}</span>
+  );
+  const secretPlaceholder = (has: boolean | undefined, empty: string) =>
+    has ? `••••••••••••••• (${t('email.secret_keep')})` : empty;
 
   return (
     <div className="p-5 max-w-3xl mx-auto w-full space-y-4">
       <div>
-        <h1 className="text-[22px] font-medium tracking-tight">SMTP</h1>
-        <p className="text-[13px] text-zinc-500 mt-0.5">
-          Provider de email transacional. Usado pra notificações de alerta, convites e onboarding.
-          Hoje suportamos{' '}
-          <a
-            href="https://www.mail.baby/apidoc.html"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[color:var(--accent)] hover:underline"
-          >
-            mail.baby
-          </a>
-          .
-        </p>
+        <h1 className="text-[22px] font-medium tracking-tight">{t('email.title')}</h1>
+        <p className="text-[13px] text-zinc-500 mt-0.5">{t('email.subtitle')}</p>
       </div>
 
       <Card className="p-5 space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-              Provider
-            </div>
+            <div className={EMAIL_LABEL}>{t('email.provider')}</div>
             <select
-              value={settings?.provider ?? 'mailbaby'}
-              disabled
-              className="w-full h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] text-zinc-100 ring-accent"
+              value={provider}
+              onChange={(e) => setProvider(e.target.value as EmailProvider)}
+              className={EMAIL_INPUT}
             >
-              <option value="mailbaby">mail.baby</option>
+              {EMAIL_PROVIDERS.map((p) => (
+                <option key={p} value={p}>
+                  {t(`email.providers.${p}`)}
+                </option>
+              ))}
             </select>
           </div>
           <div>
-            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-              Status
-            </div>
+            <div className={EMAIL_LABEL}>{t('email.status')}</div>
             <label className="flex items-center gap-2 h-9 px-2.5 rounded-md border hairline bg-black/20">
               <input
                 type="checkbox"
@@ -798,67 +849,177 @@ export function SmtpSettingsScreen() {
                 className="accent-[color:var(--accent)]"
               />
               <span className="text-[13px] text-zinc-200">
-                {active ? 'Ativo · emails serão enviados' : 'Inativo · send() vira no-op'}
+                {active ? t('email.status_active') : t('email.status_inactive')}
               </span>
             </label>
           </div>
         </div>
 
-        <div>
-          <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-            API key{' '}
-            {settings?.hasApiKey && (
-              <span className="text-emerald-400 normal-case tracking-normal">✓ configurada</span>
-            )}
-          </div>
-          <input
-            type="password"
-            value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
-            placeholder={settings?.hasApiKey ? '••••••••••••••• (deixe em branco pra não alterar)' : 'cole sua mail.baby API key'}
-            className="w-full h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] font-mono text-zinc-100 placeholder:text-zinc-600 ring-accent"
-          />
-          <div className="text-[11px] text-zinc-500 mt-1">
-            Salva criptografada no banco · nunca devolvida pra UI
-          </div>
-        </div>
+        {provider === 'smtp' && (
+          <>
+            <div className="grid grid-cols-3 gap-3">
+              <div className="col-span-2">
+                <div className={EMAIL_LABEL}>{t('email.smtp.host')}</div>
+                <input
+                  type="text"
+                  value={smtpHost}
+                  onChange={(e) => setSmtpHost(e.target.value)}
+                  placeholder="smtp.example.com"
+                  autoComplete="off"
+                  className={`${EMAIL_INPUT} font-mono`}
+                />
+              </div>
+              <div>
+                <div className={EMAIL_LABEL}>{t('email.smtp.port')}</div>
+                <input
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={smtpPort}
+                  onChange={(e) => setSmtpPort(e.target.value)}
+                  className={`${EMAIL_INPUT} font-mono`}
+                />
+              </div>
+            </div>
+            <div>
+              <div className={EMAIL_LABEL}>{t('email.smtp.security')}</div>
+              <select
+                value={smtpSecurity}
+                onChange={(e) => changeSecurity(e.target.value as SmtpSecurity)}
+                className={EMAIL_INPUT}
+              >
+                <option value="starttls">{t('email.smtp.security_starttls')}</option>
+                <option value="tls">{t('email.smtp.security_tls')}</option>
+                <option value="none">{t('email.smtp.security_none')}</option>
+              </select>
+              <div className="text-[11px] text-zinc-500 mt-1">
+                {smtpSecurity === 'none' ? t('email.smtp.none_note') : t('email.smtp.cert_note')}
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <div className={EMAIL_LABEL}>{t('email.smtp.user')}</div>
+                <input
+                  type="text"
+                  value={smtpUser}
+                  onChange={(e) => setSmtpUser(e.target.value)}
+                  autoComplete="off"
+                  className={`${EMAIL_INPUT} font-mono`}
+                />
+                <div className="text-[11px] text-zinc-500 mt-1">{t('email.smtp.user_hint')}</div>
+              </div>
+              <div>
+                <div className={EMAIL_LABEL}>
+                  {t('email.smtp.pass')} {settings?.hasSmtpPass && secretSet}
+                </div>
+                <input
+                  type="password"
+                  value={smtpPass}
+                  onChange={(e) => setSmtpPass(e.target.value)}
+                  placeholder={secretPlaceholder(settings?.hasSmtpPass, '')}
+                  autoComplete="new-password"
+                  className={`${EMAIL_INPUT} font-mono`}
+                />
+              </div>
+            </div>
+          </>
+        )}
 
-        <div>
-          <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-            Base URL
-          </div>
-          <input
-            type="text"
-            value={baseUrl}
-            onChange={(e) => setBaseUrl(e.target.value)}
-            placeholder="https://api.mailbaby.net"
-            className="w-full h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] font-mono text-zinc-100 placeholder:text-zinc-600 ring-accent"
-          />
-        </div>
+        {provider === 'mailbaby' && (
+          <>
+            <div>
+              <div className={EMAIL_LABEL}>
+                {t('email.mailbaby.api_key')} {settings?.hasApiKey && secretSet}
+              </div>
+              <input
+                type="password"
+                value={apiKey}
+                onChange={(e) => setApiKey(e.target.value)}
+                placeholder={secretPlaceholder(
+                  settings?.hasApiKey,
+                  t('email.mailbaby.api_key_placeholder'),
+                )}
+                autoComplete="new-password"
+                className={`${EMAIL_INPUT} font-mono`}
+              />
+            </div>
+            <div>
+              <div className={EMAIL_LABEL}>{t('email.mailbaby.base_url')}</div>
+              <input
+                type="text"
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+                placeholder={MAILBABY_DEFAULT_URL}
+                className={`${EMAIL_INPUT} font-mono`}
+              />
+            </div>
+          </>
+        )}
+
+        {provider === 'ses' && (
+          <>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <div className={EMAIL_LABEL}>{t('email.ses.region')}</div>
+                <input
+                  type="text"
+                  value={sesRegion}
+                  onChange={(e) => setSesRegion(e.target.value)}
+                  placeholder="sa-east-1"
+                  autoComplete="off"
+                  className={`${EMAIL_INPUT} font-mono`}
+                />
+              </div>
+              <div>
+                <div className={EMAIL_LABEL}>{t('email.ses.access_key_id')}</div>
+                <input
+                  type="text"
+                  value={sesAccessKeyId}
+                  onChange={(e) => setSesAccessKeyId(e.target.value)}
+                  placeholder="AKIA…"
+                  autoComplete="off"
+                  className={`${EMAIL_INPUT} font-mono`}
+                />
+              </div>
+            </div>
+            <div>
+              <div className={EMAIL_LABEL}>
+                {t('email.ses.secret_access_key')} {settings?.hasSesSecret && secretSet}
+              </div>
+              <input
+                type="password"
+                value={sesSecret}
+                onChange={(e) => setSesSecret(e.target.value)}
+                placeholder={secretPlaceholder(settings?.hasSesSecret, '')}
+                autoComplete="new-password"
+                className={`${EMAIL_INPUT} font-mono`}
+              />
+              <div className="text-[11px] text-zinc-500 mt-1">{t('email.ses.note')}</div>
+            </div>
+          </>
+        )}
+
+        <div className="text-[11px] text-zinc-500">{t('email.secret_note')}</div>
 
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-              From email
-            </div>
+            <div className={EMAIL_LABEL}>{t('email.from_email')}</div>
             <input
               type="email"
               value={fromEmail}
               onChange={(e) => setFromEmail(e.target.value)}
-              placeholder="noreply@scenter.cloud"
-              className="w-full h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] font-mono text-zinc-100 placeholder:text-zinc-600 ring-accent"
+              placeholder="noreply@example.com"
+              className={`${EMAIL_INPUT} font-mono`}
             />
           </div>
           <div>
-            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-1">
-              From name
-            </div>
+            <div className={EMAIL_LABEL}>{t('email.from_name')}</div>
             <input
               type="text"
               value={fromName}
               onChange={(e) => setFromName(e.target.value)}
               placeholder="sCenter"
-              className="w-full h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] text-zinc-100 placeholder:text-zinc-600 ring-accent"
+              className={EMAIL_INPUT}
             />
           </div>
         </div>
@@ -872,7 +1033,7 @@ export function SmtpSettingsScreen() {
         <div className="flex justify-end items-center gap-3 pt-3 border-t hairline">
           {hint && <span className="text-[12px] text-emerald-300 font-mono">✓ {hint}</span>}
           <Btn variant="primary" size="md" onClick={() => void save()} disabled={saving}>
-            {saving ? 'Salvando…' : 'Salvar'}
+            {saving ? t('email.saving') : t('email.save')}
           </Btn>
         </div>
       </Card>
@@ -880,32 +1041,28 @@ export function SmtpSettingsScreen() {
       {/* Teste de envio */}
       <Card className="p-5 space-y-3">
         <div className="flex items-baseline justify-between">
-          <h2 className="text-[15px] font-medium">Enviar teste</h2>
-          <span className="text-[11.5px] text-zinc-500">
-            confirma que credencial + from estão corretos
-          </span>
+          <h2 className="text-[15px] font-medium">{t('email.test.title')}</h2>
+          <span className="text-[11.5px] text-zinc-500">{t('email.test.hint')}</span>
         </div>
         <div className="flex gap-2">
           <input
             type="email"
             value={testTo}
             onChange={(e) => setTestTo(e.target.value)}
-            placeholder="seu@email.com"
-            className="flex-1 h-9 rounded-md border hairline bg-black/20 px-2.5 text-[13px] font-mono text-zinc-100 ring-accent"
+            placeholder={t('email.test.placeholder')}
+            className={`flex-1 ${EMAIL_INPUT} font-mono`}
           />
           <Btn
             variant="outline"
             size="md"
             onClick={() => void sendTest()}
-            disabled={testing || !settings?.active || !settings?.hasApiKey}
+            disabled={testing || !canTest}
           >
-            <I.Zap size={12} /> {testing ? 'Enviando…' : 'Enviar teste'}
+            <I.Zap size={12} /> {testing ? t('email.test.sending') : t('email.test.send')}
           </Btn>
         </div>
-        {(!settings?.active || !settings?.hasApiKey) && (
-          <div className="text-[11.5px] text-zinc-500">
-            Salve uma API key e ative o provider antes de testar.
-          </div>
+        {!canTest && (
+          <div className="text-[11.5px] text-zinc-500">{t('email.test.needs_setup')}</div>
         )}
         {testResult && (
           <div
@@ -917,7 +1074,7 @@ export function SmtpSettingsScreen() {
           >
             {testResult.ok ? (
               <>
-                ✓ enviado em {testResult.latencyMs}ms
+                ✓ {t('email.test.ok', { ms: testResult.latencyMs })}
                 {testResult.messageId && (
                   <>
                     {' '}· id <span className="text-emerald-100">{testResult.messageId}</span>
@@ -925,7 +1082,7 @@ export function SmtpSettingsScreen() {
                 )}
               </>
             ) : (
-              <>✗ falhou: {testResult.error}</>
+              <>✗ {t('email.test.failed', { error: testResult.error ?? '' })}</>
             )}
           </div>
         )}

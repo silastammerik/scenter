@@ -822,16 +822,29 @@ model SystemSettings {
 }
 
 /**
- * Configuração SMTP — usado pra enviar emails do sCenter (notificações
- * de alertas, convites, welcome). Provider-agnóstico mas iniciamos
- * suportando mail.baby (https://www.mail.baby/apidoc.html).
+ * Configuração de envio de email do sCenter (notificações de alertas,
+ * convites, welcome). Um provider ativo por vez, escolhido em `provider`:
+ *   • "smtp"     — qualquer servidor SMTP (campos smtp*)
+ *   • "mailbaby" — API REST do mail.baby (apiKey + baseUrl)
+ *   • "ses"      — Amazon SES via API (campos ses*)
  * Singleton (id=1) por enquanto; multi-tenant pode virar per-workspace.
  */
 model SmtpSettings {
   id        Int      @id @default(1)
   provider  String   @default("mailbaby")
+  /** mail.baby */
   apiKey    String?
   baseUrl   String?
+  /** SMTP genérico. smtpSecurity: "starttls" | "tls" | "none". */
+  smtpHost     String?
+  smtpPort     Int?
+  smtpSecurity String?
+  smtpUser     String?
+  smtpPass     String?
+  /** Amazon SES (API v2). */
+  sesRegion          String?
+  sesAccessKeyId     String?
+  sesSecretAccessKey String?
   fromEmail String?
   fromName  String?
   /**

@@ -210,5 +210,62 @@
     "stripe_webhook_secret_label": "Webhook signing secret (whsec_...)",
     "stripe_webhook_secret_hint": "Se completa automáticamente al registrar el webhook (botón abajo).",
     "trial_section_title": "Prueba Pro (post-registro)"
+  },
+  "email": {
+    "title": "Correo",
+    "subtitle": "Por dónde sCenter envía correos (alertas, invitaciones y verificación de cuenta). Elige un proveedor: tu servidor SMTP, mail.baby o Amazon SES.",
+    "provider": "Proveedor",
+    "status": "Estado",
+    "status_active": "Activo · se enviarán correos",
+    "status_inactive": "Inactivo · no se envía ningún correo",
+    "providers": {
+      "smtp": "SMTP (cualquier servidor)",
+      "mailbaby": "mail.baby",
+      "ses": "Amazon SES"
+    },
+    "secret_set": "✓ configurada",
+    "secret_keep": "déjalo en blanco para no cambiarla",
+    "secret_note": "Las contraseñas y claves se guardan en la base de datos de sCenter y nunca vuelven a esta pantalla.",
+    "smtp": {
+      "host": "Servidor (host)",
+      "port": "Puerto",
+      "security": "Seguridad de la conexión",
+      "security_starttls": "STARTTLS · puerto 587 (recomendado)",
+      "security_tls": "TLS/SSL · puerto 465",
+      "security_none": "Sin cifrado · puerto 25",
+      "cert_note": "El certificado del servidor debe ser válido. Los certificados autofirmados se rechazan.",
+      "none_note": "Sin cifrado, el usuario, la contraseña y los mensajes viajan en texto plano. Úsalo solo en una red interna.",
+      "user": "Usuario",
+      "user_hint": "Déjalo vacío si el servidor no pide inicio de sesión (relay interno).",
+      "pass": "Contraseña"
+    },
+    "mailbaby": {
+      "api_key": "API key",
+      "api_key_placeholder": "pega tu API key de mail.baby",
+      "base_url": "URL base"
+    },
+    "ses": {
+      "region": "Región",
+      "access_key_id": "Access key ID",
+      "secret_access_key": "Secret access key",
+      "note": "El usuario IAM necesita el permiso ses:SendEmail, y el remitente debe estar verificado en SES."
+    },
+    "from_email": "Correo del remitente",
+    "from_name": "Nombre del remitente",
+    "save": "Guardar",
+    "saving": "Guardando…",
+    "saved": "configuración guardada",
+    "loading": "cargando…",
+    "test": {
+      "title": "Enviar prueba",
+      "hint": "confirma que el proveedor guardado y el remitente funcionan",
+      "placeholder": "tu@ejemplo.com",
+      "send": "Enviar prueba",
+      "sending": "Enviando…",
+      "needs_setup": "Completa los datos del proveedor, actívalo y guarda antes de probar.",
+      "to_required": "indica el correo de destino",
+      "ok": "enviado en {{ms}} ms",
+      "failed": "falló: {{error}}"
+    }
   }
 }

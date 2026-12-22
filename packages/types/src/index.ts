@@ -444,13 +444,31 @@ export interface ReapplyDefaultProbesResult {
 
 // ── SMTP / Email ──────────────────────────────────────────────────────────
 
-export type EmailProvider = 'mailbaby';
+export type EmailProvider = 'smtp' | 'mailbaby' | 'ses';
+
+/** Como a conexão SMTP é protegida. */
+export type SmtpSecurity = 'starttls' | 'tls' | 'none';
 
 export interface SmtpSettingsDTO {
   provider: EmailProvider;
+  /** true quando o provider selecionado tem tudo que precisa pra enviar. */
+  configured: boolean;
+  // ── mail.baby ──
   /** Mascarado — backend só retorna se está preenchido, nunca o valor. */
   hasApiKey: boolean;
   baseUrl: string | null;
+  // ── SMTP genérico ──
+  smtpHost: string | null;
+  smtpPort: number | null;
+  smtpSecurity: SmtpSecurity | null;
+  smtpUser: string | null;
+  /** Mascarado — nunca devolvemos a senha. */
+  hasSmtpPass: boolean;
+  // ── Amazon SES ──
+  sesRegion: string | null;
+  sesAccessKeyId: string | null;
+  /** Mascarado — nunca devolvemos a secret. */
+  hasSesSecret: boolean;
   fromEmail: string | null;
   fromName: string | null;
   active: boolean;
@@ -462,6 +480,15 @@ export interface SmtpSettingsUpdateInput {
   provider?: EmailProvider;
   apiKey?: string;
   baseUrl?: string;
+  smtpHost?: string;
+  smtpPort?: number;
+  smtpSecurity?: SmtpSecurity;
+  /** String vazia limpa o usuário (SMTP sem autenticação). */
+  smtpUser?: string;
+  smtpPass?: string;
+  sesRegion?: string;
+  sesAccessKeyId?: string;
+  sesSecretAccessKey?: string;
   fromEmail?: string;
   fromName?: string;
   active?: boolean;
@@ -478,7 +505,7 @@ export interface SmtpTestResult {
   ok: boolean;
   /** Latência total da request ao provider em ms. */
   latencyMs: number;
-  /** ID/handle retornado pelo provider (mail.baby retorna message_id). */
+  /** ID/handle retornado pelo provider (message id do SMTP/SES ou transaction id do mail.baby). */
   messageId?: string | null;
   error?: string;
 }

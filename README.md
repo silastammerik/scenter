@@ -100,7 +100,7 @@ Depois é só apontar o domínio pra porta exposta (padrão `80`). Pronto:
 - O admin inicial vem do `.env` (acima).
 - Os demais usuários criam conta pelo cadastro na landing (senha). O código
   de verificação vai **por email**, então é preciso configurar um provedor de
-  email primeiro: tela **Admin → SMTP** (provider mail.baby). Sem SMTP, o
+  email primeiro: tela **Admin → E-mail** (SMTP próprio, mail.baby ou Amazon SES). Sem e-mail configurado, o
   cadastro devolve 503.
 - Alternativa: **Google OAuth** (tela **Admin → Login Google**) — usuário
   loga/cria conta direto pelo Google, sem email de verificação.
@@ -162,7 +162,7 @@ Variáveis do `.env` completas: veja [`.env.example`](.env.example)
 | Agent | Bash puro (sem dependências exóticas), funciona em qualquer distro Linux |
 | Deploy | Docker Compose (self-hosted: tudo em container; variante SaaS: Postgres/Redis no host) |
 | Auth | Cookies HttpOnly (access 15min + refresh 7d com rotação de jti) · blacklist/cutoff no Redis · "sair de todos os dispositivos" · auto-logout por inatividade · Google OAuth opcional |
-| Email | mail.baby (REST) com templates i18n — usado no cadastro de usuários e alertas |
+| Email | SMTP (qualquer servidor), mail.baby ou Amazon SES, com templates i18n — usado no cadastro de usuários e alertas |
 
 ## Estrutura do repo
 

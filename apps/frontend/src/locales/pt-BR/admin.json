@@ -210,5 +210,62 @@
     "stripe_webhook_secret_label": "Webhook signing secret (whsec_...)",
     "stripe_webhook_secret_hint": "Preenchido automaticamente ao registrar o webhook (botão abaixo).",
     "trial_section_title": "Trial Pro (pós-signup)"
+  },
+  "email": {
+    "title": "E-mail",
+    "subtitle": "Por onde o sCenter envia e-mails (alertas, convites e verificação de conta). Escolha um provedor: seu servidor SMTP, mail.baby ou Amazon SES.",
+    "provider": "Provedor",
+    "status": "Status",
+    "status_active": "Ativo · e-mails serão enviados",
+    "status_inactive": "Inativo · nenhum e-mail é enviado",
+    "providers": {
+      "smtp": "SMTP (qualquer servidor)",
+      "mailbaby": "mail.baby",
+      "ses": "Amazon SES"
+    },
+    "secret_set": "✓ configurada",
+    "secret_keep": "deixe em branco para não alterar",
+    "secret_note": "Senhas e chaves ficam guardadas no banco de dados do sCenter e nunca voltam para esta tela.",
+    "smtp": {
+      "host": "Servidor (host)",
+      "port": "Porta",
+      "security": "Segurança da conexão",
+      "security_starttls": "STARTTLS · porta 587 (recomendado)",
+      "security_tls": "TLS/SSL · porta 465",
+      "security_none": "Sem criptografia · porta 25",
+      "cert_note": "O certificado do servidor precisa ser válido. Certificados autoassinados são recusados.",
+      "none_note": "Sem criptografia, usuário, senha e mensagens trafegam em texto puro. Use só em rede interna.",
+      "user": "Usuário",
+      "user_hint": "Deixe vazio se o servidor não pede login (relay interno).",
+      "pass": "Senha"
+    },
+    "mailbaby": {
+      "api_key": "API key",
+      "api_key_placeholder": "cole sua API key do mail.baby",
+      "base_url": "URL base"
+    },
+    "ses": {
+      "region": "Região",
+      "access_key_id": "Access key ID",
+      "secret_access_key": "Secret access key",
+      "note": "O usuário IAM precisa da permissão ses:SendEmail, e o remetente precisa estar verificado no SES."
+    },
+    "from_email": "E-mail do remetente",
+    "from_name": "Nome do remetente",
+    "save": "Salvar",
+    "saving": "Salvando…",
+    "saved": "configuração salva",
+    "loading": "carregando…",
+    "test": {
+      "title": "Enviar teste",
+      "hint": "confirma que o provedor salvo e o remetente funcionam",
+      "placeholder": "voce@exemplo.com",
+      "send": "Enviar teste",
+      "sending": "Enviando…",
+      "needs_setup": "Preencha os dados do provedor, ative e salve antes de testar.",
+      "to_required": "preencha o e-mail de destino",
+      "ok": "enviado em {{ms}} ms",
+      "failed": "falhou: {{error}}"
+    }
   }
 }

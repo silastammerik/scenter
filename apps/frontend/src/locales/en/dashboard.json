@@ -73,7 +73,7 @@
     "admin_tickets": "Support",
     "admin_brand": "Appearance",
     "admin_landing": "Landing",
-    "admin_smtp": "SMTP",
+    "admin_smtp": "Email",
     "admin_proxy": "Proxy",
     "admin_object_storage": "Object Storage",
     "admin_email_logs": "Email Logs",

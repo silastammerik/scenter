@@ -210,5 +210,62 @@
     "stripe_webhook_secret_label": "Webhook signing secret (whsec_...)",
     "stripe_webhook_secret_hint": "Filled automatically when you register the webhook (button below).",
     "trial_section_title": "Pro trial (post-signup)"
+  },
+  "email": {
+    "title": "Email",
+    "subtitle": "How sCenter sends email (alerts, invites and account verification). Pick a provider: your own SMTP server, mail.baby or Amazon SES.",
+    "provider": "Provider",
+    "status": "Status",
+    "status_active": "Active · emails will be sent",
+    "status_inactive": "Inactive · no email is sent",
+    "providers": {
+      "smtp": "SMTP (any server)",
+      "mailbaby": "mail.baby",
+      "ses": "Amazon SES"
+    },
+    "secret_set": "✓ set",
+    "secret_keep": "leave blank to keep it",
+    "secret_note": "Passwords and keys are stored in the sCenter database and are never sent back to this screen.",
+    "smtp": {
+      "host": "Server (host)",
+      "port": "Port",
+      "security": "Connection security",
+      "security_starttls": "STARTTLS · port 587 (recommended)",
+      "security_tls": "TLS/SSL · port 465",
+      "security_none": "No encryption · port 25",
+      "cert_note": "The server certificate must be valid. Self-signed certificates are rejected.",
+      "none_note": "Without encryption, the username, password and messages travel in plain text. Use only on an internal network.",
+      "user": "Username",
+      "user_hint": "Leave empty if the server needs no login (internal relay).",
+      "pass": "Password"
+    },
+    "mailbaby": {
+      "api_key": "API key",
+      "api_key_placeholder": "paste your mail.baby API key",
+      "base_url": "Base URL"
+    },
+    "ses": {
+      "region": "Region",
+      "access_key_id": "Access key ID",
+      "secret_access_key": "Secret access key",
+      "note": "The IAM user needs the ses:SendEmail permission, and the sender must be verified in SES."
+    },
+    "from_email": "Sender email",
+    "from_name": "Sender name",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "settings saved",
+    "loading": "loading…",
+    "test": {
+      "title": "Send a test",
+      "hint": "confirms the saved provider and sender work",
+      "placeholder": "you@example.com",
+      "send": "Send test",
+      "sending": "Sending…",
+      "needs_setup": "Fill in the provider details, turn it on and save before testing.",
+      "to_required": "enter the recipient email",
+      "ok": "sent in {{ms}} ms",
+      "failed": "failed: {{error}}"
+    }
   }
 }
