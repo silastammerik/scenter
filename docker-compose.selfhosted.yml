@@ -93,6 +93,10 @@ services:
       REDIS_URL: redis://redis:6379
       # Vazio → o command abaixo gera e persiste um secret forte.
       JWT_SECRET: ${JWT_SECRET:-}
+      # Criptografia dos segredos no banco (chaves de IA dos workspaces).
+      # Vazio = essas chaves não podem ser salvas nem usadas.
+      SECRETS_ENCRYPTION_KEY: ${SECRETS_ENCRYPTION_KEY:-}
+      SECRETS_ENCRYPTION_KEY_PREVIOUS: ${SECRETS_ENCRYPTION_KEY_PREVIOUS:-}
       CORS_ORIGIN: https://${DOMAIN:?defina DOMAIN no .env}
       PUBLIC_APP_URL: https://${DOMAIN}
       PUBLIC_API_URL: https://${DOMAIN}
