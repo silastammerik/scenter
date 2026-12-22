@@ -1,0 +1,58 @@
+# Testes, tipos, traduções e build do frontend em todo PR.
+# As imagens Docker são construídas pelo workflow `security`.
+
+name: ci
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: Testes, tipos e traduções
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      # Corepack antes do setup-node: o cache precisa do pnpm no PATH.
+      - name: Ativa pnpm (corepack)
+        run: corepack enable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Gera o Prisma Client
+        run: pnpm --filter @scenter/backend db:generate
+      - name: Traduções
+        run: pnpm i18n:check
+      - name: Tipos
+        if: ${{ !cancelled() }}
+        run: pnpm type-check
+      - name: Testes
+        if: ${{ !cancelled() }}
+        run: pnpm test
+      - name: Build do frontend
+        if: ${{ !cancelled() }}
+        run: pnpm --filter @scenter/frontend build
+
+  windows-agent:
+    name: Agent Windows (Pester)
+    # Windows de verdade; os módulos Pester 5 e PSScriptAnalyzer já vêm no runner.
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Parser, PSScriptAnalyzer e Pester
+        shell: pwsh
+        run: ./apps/backend/src/assets/tests/Invoke-Checks.ps1
