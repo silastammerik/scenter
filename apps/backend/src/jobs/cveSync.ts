@@ -18,6 +18,7 @@
 
 import { syncCisaKev, syncCveNow, syncNvd } from '@/lib/cveFeeds';
 import { syncDebian, syncRedHat, syncUbuntu } from '@/lib/distroAdvisories';
+import { syncMsrc } from '@/lib/msrc';
 import { getCveSettings } from '@/lib/cveSettings';
 import { matchAllServers } from '@/lib/securityMatcher';
 
@@ -75,6 +76,12 @@ async function tick() {
       await syncDebian();
     } catch (err) {
       console.warn('[cveSync] Debian DSA falhou:', err instanceof Error ? err.message : err);
+    }
+    // MSRC (Windows) — só baixa quando existe servidor Windows.
+    try {
+      await syncMsrc();
+    } catch (err) {
+      console.warn('[cveSync] MSRC falhou:', err instanceof Error ? err.message : err);
     }
     // Catálogo atualizado → re-match findings em todos os servidores
     // (CVEs/advisories novos podem fechar achados existentes ou abrir

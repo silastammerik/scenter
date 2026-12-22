@@ -264,6 +264,7 @@ export async function runImmediateAutoApplyForServer(
       agentVersion: true,
       cveAutoApplyDryRunAt: true,
       cveAutoApplyMode: true,
+      osFamily: true,
       workspaceId: true,
       workspace: {
         select: {
@@ -276,6 +277,9 @@ export async function runImmediateAutoApplyForServer(
     },
   });
   if (!srv?.workspace || srv.workspace.deletedAt) return;
+  // Windows fica fora do auto-apply de CVE: o achado aponta para o sistema
+  // inteiro (build), não para um pacote que dê para atualizar sozinho.
+  if (srv.osFamily === 'windows') return;
   if (!srv.workspace.cveAutoApplyEnabled) return;
   // Timing efetivo: override do servidor tem precedência sobre o padrão do workspace.
   const effectiveMode = srv.cveAutoApplyMode ?? srv.workspace.cveAutoApplyMode;
@@ -321,7 +325,12 @@ export async function runCveAutoApplyOnce(
 
     const cutoff = new Date(now.getTime() - ONLINE_THRESHOLD_MS);
     const servers = await prisma.server.findMany({
-      where: { workspaceId: ws.id, agentLastSeen: { gte: cutoff } },
+      where: {
+        workspaceId: ws.id,
+        agentLastSeen: { gte: cutoff },
+        // Windows fica fora (ver runImmediateAutoApplyForServer).
+        OR: [{ osFamily: null }, { osFamily: { not: 'windows' } }],
+      },
       select: {
         id: true,
         label: true,

@@ -24,6 +24,7 @@
 
 import type { PackageUpdate, PackageUpdatesReport } from '@repo/types';
 import { prisma } from '@/lib/prisma';
+import { matchWindowsServer } from '@/lib/msrc';
 
 interface DistroInfo {
   family: 'ubuntu' | 'rhel' | 'debian' | null;
@@ -195,10 +196,28 @@ export interface MatchResult {
 export async function matchServer(serverId: number): Promise<MatchResult> {
   const server = await prisma.server.findUnique({
     where: { id: serverId },
-    select: { id: true, label: true, workspaceId: true },
+    select: { id: true, label: true, workspaceId: true, osFamily: true },
   });
   if (!server) {
     return makeSkipped(serverId, 'unknown', 'server não encontrado');
+  }
+
+  // Windows não tem "pacote com versão corrigida": o catálogo é o MSRC e
+  // a comparação é pelo build do sistema (ver lib/msrc.ts).
+  if (server.osFamily === 'windows') {
+    const w = await matchWindowsServer(server);
+    return {
+      serverId,
+      serverLabel: server.label,
+      distroFamily: 'windows',
+      distroRelease: w.releaseKey,
+      scannedAt: new Date(),
+      updatesScanned: w.advisoriesScanned,
+      findingsOpened: w.opened,
+      findingsUpdated: w.updated,
+      findingsResolved: w.resolved,
+      ...(w.skipped ? { skipped: w.skipped } : {}),
+    };
   }
 
   // Último snapshot com packageUpdates populado.
@@ -451,7 +470,10 @@ export async function matchAllServers(): Promise<{ scanned: number; results: Mat
   const servers = await prisma.server.findMany({
     select: { id: true },
     where: {
-      snapshots: { some: { packageUpdatesJson: { not: null } } },
+      OR: [
+        { snapshots: { some: { packageUpdatesJson: { not: null } } } },
+        { osFamily: 'windows' },
+      ],
     },
   });
   const results: MatchResult[] = [];
