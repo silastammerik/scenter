@@ -9,7 +9,7 @@
 # Debian, Ubuntu, Alma, Rocky, Arch, etc.
 set -uo pipefail
 
-AGENT_VERSION="0.12.1"
+AGENT_VERSION="0.13.0"
 TOKEN_FILE=/etc/scenter/agent.token
 BASE_FILE=/etc/scenter/base
 
@@ -1666,6 +1666,205 @@ post_heartbeat() {
     "$BASE/api/agent/heartbeat" >/dev/null
 }
 
+# Package inventory ───────────────────────────────────────────────────────
+#
+# Lista COMPLETA de pacotes instalados (nome, versão, arquitetura e pacote-
+# fonte), usada pelo backend pra cruzar com bases de vulnerabilidade. O
+# heartbeat só leva os updates pendentes; o inventário vai num POST à parte
+# (/api/agent/inventory) porque é grande demais pra um argumento do curl.
+#
+# Custo controlado:
+#   • só recalcula quando o banco de pacotes mudou (mtime) ou 1×/dia;
+#   • só envia quando o hash da lista difere do último que o backend aceitou
+#     (reenvio forçado a cada 7 dias, pra recuperar um backend restaurado);
+#   • corpo em arquivo temporário, gzip quando disponível;
+#   • envio que falhou é tentado de novo no máximo a cada 30 min.
+# Nenhum dado além da lista de pacotes e do ID/versão do sistema sai daqui.
+
+INV_STATE_DIR=/var/lib/scenter
+INV_TS_FILE="$INV_STATE_DIR/inv_ts"            # última coleta
+INV_HASH_FILE="$INV_STATE_DIR/inv_hash"        # hash aceito pelo backend
+INV_SENT_FILE="$INV_STATE_DIR/inv_sent_ts"     # quando foi aceito
+INV_PENDING_FILE="$INV_STATE_DIR/inv_pending"  # último envio falhou (epoch)
+INV_CHECK_INTERVAL=86400
+INV_RESEND_INTERVAL=604800
+INV_RETRY_INTERVAL=1800
+INV_MAX_BYTES=8388608
+
+inv_manager() {
+  if command -v dpkg-query >/dev/null 2>&1 && [ -r /var/lib/dpkg/status ]; then
+    printf 'dpkg'; return
+  fi
+  if command -v rpm >/dev/null 2>&1 && [ -d /var/lib/rpm ]; then
+    printf 'rpm'; return
+  fi
+  if [ -r /lib/apk/db/installed ]; then
+    printf 'apk'; return
+  fi
+  printf 'unknown'
+}
+
+# Lê um arquivo de estado com epoch; vazio/corrompido/no futuro → 0.
+inv_read_ts() {
+  local v=0 now="$2"
+  if [ -r "$1" ]; then v=$(cat "$1" 2>/dev/null || echo 0); fi
+  case "$v" in ''|*[!0-9]*) v=0 ;; esac
+  if [ "$v" -gt "$now" ]; then v=0; fi
+  printf '%s' "$v"
+}
+
+# Emite uma linha por pacote: nome<tab>versão<tab>arch<tab>fonte<tab>versãoFonte
+# (fonte/versãoFonte vazios quando iguais aos do binário). Ordenado, pra o
+# hash ser estável.
+inv_list() {
+  case "$1" in
+    dpkg)
+      # shellcheck disable=SC2016
+      dpkg-query -W -f='${db:Status-Abbrev}\t${Package}\t${Version}\t${Architecture}\t${source:Package}\t${source:Version}\n' 2>/dev/null \
+        | awk -F'\t' 'substr($1,1,2)=="ii" && $2!="" && $3!="" {
+            src=$5; sv=$6
+            if (src==$2) src=""
+            if (sv==$3) sv=""
+            print $2 "\t" $3 "\t" $4 "\t" src "\t" sv
+          }'
+      ;;
+    rpm)
+      rpm -qa --qf '%{NAME}\t%|EPOCH?{%{EPOCH}:}:{}|%{VERSION}-%{RELEASE}\t%{ARCH}\t%{SOURCERPM}\n' 2>/dev/null \
+        | awk -F'\t' '$1!="" && $1!="gpg-pubkey" && $2!="" {
+            src=$4
+            if (src=="(none)") src=""
+            sub(/\.(no)?src\.rpm$/, "", src)
+            # nome-versão-release → tira os dois últimos campos
+            n=split(src, parts, "-")
+            if (n>=3) { src=parts[1]; for (i=2; i<=n-2; i++) src=src "-" parts[i] } else src=""
+            if (src==$1) src=""
+            print $1 "\t" $2 "\t" $3 "\t" src "\t"
+          }'
+      ;;
+    apk)
+      awk '
+        function flush() { if (p!="" && v!="") print p "\t" v "\t" a "\t" (o==p ? "" : o) "\t"; p=""; v=""; a=""; o="" }
+        /^P:/ { p=substr($0,3) }
+        /^V:/ { v=substr($0,3) }
+        /^A:/ { a=substr($0,3) }
+        /^o:/ { o=substr($0,3) }
+        /^$/  { flush() }
+        END   { flush() }
+      ' /lib/apk/db/installed 2>/dev/null
+      ;;
+  esac | LC_ALL=C sort -u
+}
+
+inv_hash() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum | awk '{print $1}'
+  elif command -v md5sum >/dev/null 2>&1; then
+    md5sum | awk '{print $1}'
+  fi
+}
+
+inventory_tick() {
+  local now mgr db db_mtime=0 last pending need=0
+  now=$(date +%s)
+  mgr=$(inv_manager)
+  [ "$mgr" = "unknown" ] && return 0
+  mkdir -p "$INV_STATE_DIR" 2>/dev/null || return 0
+
+  for db in /var/lib/dpkg/status /var/lib/rpm/rpmdb.sqlite /var/lib/rpm/Packages /var/lib/rpm/Packages.db /lib/apk/db/installed; do
+    if [ -r "$db" ]; then
+      db_mtime=$(stat -c %Y "$db" 2>/dev/null || echo 0)
+      break
+    fi
+  done
+  case "$db_mtime" in ''|*[!0-9]*) db_mtime=0 ;; esac
+  last=$(inv_read_ts "$INV_TS_FILE" "$now")
+  if [ "$db_mtime" -gt "$last" ]; then need=1; fi
+  if [ "$((now - last))" -ge "$INV_CHECK_INTERVAL" ]; then need=1; fi
+  if [ -f "$INV_PENDING_FILE" ]; then
+    pending=$(inv_read_ts "$INV_PENDING_FILE" "$now")
+    if [ "$((now - pending))" -ge "$INV_RETRY_INTERVAL" ]; then need=1; fi
+  fi
+  [ "$need" -eq 0 ] && return 0
+
+  local tmp os_id os_ver hash sent_hash sent_ts
+  tmp=$(mktemp -d /tmp/.scenter-inv.XXXXXX 2>/dev/null) || return 0
+  inv_list "$mgr" > "$tmp/list" 2>/dev/null
+  if [ ! -s "$tmp/list" ]; then rm -rf "$tmp"; return 0; fi
+  os_id=$(awk -F= '$1=="ID"{gsub(/"/,"",$2); print $2; exit}' /etc/os-release 2>/dev/null || echo "")
+  os_ver=$(awk -F= '$1=="VERSION_ID"{gsub(/"/,"",$2); print $2; exit}' /etc/os-release 2>/dev/null || echo "")
+  hash=$( { printf '%s\n%s\n%s\n' "$mgr" "$os_id" "$os_ver"; cat "$tmp/list"; } | inv_hash )
+  if [ -z "$hash" ]; then rm -rf "$tmp"; return 0; fi
+  echo "$now" > "$INV_TS_FILE" 2>/dev/null || true
+
+  sent_hash=""
+  if [ -r "$INV_HASH_FILE" ]; then sent_hash=$(cat "$INV_HASH_FILE" 2>/dev/null || echo ""); fi
+  sent_ts=$(inv_read_ts "$INV_SENT_FILE" "$now")
+  if [ "$hash" = "$sent_hash" ] && [ "$((now - sent_ts))" -lt "$INV_RESEND_INTERVAL" ]; then
+    rm -f "$INV_PENDING_FILE" 2>/dev/null
+    rm -rf "$tmp"
+    return 0
+  fi
+
+  # JSON compacto: packages = [[nome,versão,arch,fonte?,versãoFonte?],…].
+  # Nomes e versões de pacote não levam aspas/barra invertida; por
+  # garantia, esses caracteres (e os de controle) são descartados.
+  {
+    printf '{"hash":%s,"manager":%s,"osId":%s,"osVersionId":%s,"osPrettyName":%s,"packages":[' \
+      "$(jstr "$hash")" "$(jstr "$mgr")" "$(jstr "$os_id")" "$(jstr "$os_ver")" "$(jstr "$(probe_os_release)")"
+    awk -F'\t' '
+      function esc(s) { gsub(/["\\]/, "", s); gsub(/[[:cntrl:]]/, "", s); return s }
+      $1!="" && $2!="" {
+        row="[\"" esc($1) "\",\"" esc($2) "\",\"" esc($3) "\""
+        if ($4!="" || $5!="") {
+          row=row ",\"" esc($4) "\""
+          if ($5!="") row=row ",\"" esc($5) "\""
+        }
+        printf "%s%s]", (n++ ? "," : ""), row
+      }' "$tmp/list"
+    printf ']}'
+  } > "$tmp/body.json" 2>/dev/null
+
+  local size code
+  size=$(wc -c < "$tmp/body.json" 2>/dev/null | tr -d ' ')
+  case "$size" in ''|*[!0-9]*) size=0 ;; esac
+  if [ "$size" -eq 0 ] || [ "$size" -gt "$INV_MAX_BYTES" ]; then
+    echo "$now" > "$INV_PENDING_FILE" 2>/dev/null || true
+    rm -rf "$tmp"
+    return 0
+  fi
+
+  if command -v gzip >/dev/null 2>&1 && gzip -c "$tmp/body.json" > "$tmp/body.json.gz" 2>/dev/null; then
+    code=$(curl -sS --max-time 60 -o /dev/null -w '%{http_code}' \
+      -X POST \
+      -H "Content-Type: application/json" \
+      -H "Content-Encoding: gzip" \
+      -H "X-Scenter-Agent: $TOKEN" \
+      --data-binary "@$tmp/body.json.gz" \
+      "$BASE/api/agent/inventory" 2>/dev/null || echo 000)
+  else
+    code=$(curl -sS --max-time 60 -o /dev/null -w '%{http_code}' \
+      -X POST \
+      -H "Content-Type: application/json" \
+      -H "X-Scenter-Agent: $TOKEN" \
+      --data-binary "@$tmp/body.json" \
+      "$BASE/api/agent/inventory" 2>/dev/null || echo 000)
+  fi
+  rm -rf "$tmp"
+
+  case "$code" in
+    2??)
+      echo "$hash" > "$INV_HASH_FILE" 2>/dev/null || true
+      echo "$now" > "$INV_SENT_FILE" 2>/dev/null || true
+      rm -f "$INV_PENDING_FILE" 2>/dev/null
+      ;;
+    *)
+      # Backend antigo (404), rede fora, etc: tenta de novo mais tarde.
+      echo "$now" > "$INV_PENDING_FILE" 2>/dev/null || true
+      ;;
+  esac
+  return 0
+}
+
 # Worker — long-poll for tasks and run tools ──────────────────────────────
 
 # Streaming helpers — usados por tasks que rodam comandos longos e querem
@@ -2551,6 +2750,11 @@ case "${1:-tick}" in
       fi
     fi
     post_heartbeat
+    hb_rc=$?
+    # Inventário completo de pacotes — só coleta/envia quando mudou. Nunca
+    # derruba o tick: o código de saída continua sendo o do heartbeat.
+    inventory_tick || true
+    exit "$hb_rc"
     ;;
   worker) worker_loop ;;
   *)      echo "uso: $0 {tick|worker|--uninstall}" >&2; exit 2 ;;
