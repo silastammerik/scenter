@@ -232,6 +232,7 @@
       "disabled_workspace": "La auto-aplicación de CVEs está desactivada en el workspace. Actívala en Configuración para definir el timing por servidor.",
       "window_at": "ventana {{hour}}:00 UTC",
       "local": "≈ {{time}} en tu hora",
+      "window_at_inherit": "",
       "immediate_warning": "⚠️ Inmediato aplica en producción segundos después de que un escaneo detecte un CVE en el alcance — sin esperar ventana. La 1ª vez aún simula (dry-run) por seguridad.",
       "opt": {
         "inherit": {

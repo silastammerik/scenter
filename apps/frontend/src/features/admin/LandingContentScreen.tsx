@@ -13,6 +13,7 @@ import i18n from '@/i18n';
 import { I } from '@/components/icons';
 import { Btn, Card } from '@/components/ui';
 import { api } from '@/lib/api';
+import { LOCALE_LABELS } from '@/lib/locale';
 import { useToast } from '@/components/Toast';
 
 type Locale = string;
@@ -29,11 +30,8 @@ interface KeyDef {
 
 type Overrides = Record<Locale, Record<string, string>>;
 
-const LOCALE_LABELS: Record<string, string> = {
-  'pt-BR': '🇧🇷 Português',
-  en: '🇺🇸 English',
-  es: '🇪🇸 Español',
-};
+const localeLabel = (loc: string) =>
+  LOCALE_LABELS[loc] ? `${LOCALE_LABELS[loc].flag} ${LOCALE_LABELS[loc].native}` : loc;
 
 function getDefaultFromI18n(locale: string, key: string): string {
   // i18n.getResource(locale, namespace, dotted.key) retorna string ou undefined
@@ -207,7 +205,7 @@ export function LandingContentScreen() {
                 : 'text-zinc-400 hover:text-zinc-100 hover:bg-white/[.04]')
             }
           >
-            {LOCALE_LABELS[loc] ?? loc}
+            {localeLabel(loc)}
           </button>
         ))}
       </div>

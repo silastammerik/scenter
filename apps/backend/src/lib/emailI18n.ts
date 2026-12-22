@@ -23,42 +23,18 @@
 
 import type { Request } from 'express';
 import type { UserPreferences } from '@repo/types';
+import { intlTag, isSupportedLocale, parseAcceptLanguage, SOURCE_LOCALE, tr } from '@/lib/i18n';
 
-export type EmailLocale = 'pt-BR' | 'en' | 'es';
-export const DEFAULT_EMAIL_LOCALE: EmailLocale = 'pt-BR';
-const SUPPORTED: readonly EmailLocale[] = ['pt-BR', 'en', 'es'] as const;
+/** Código de um idioma disponível (pasta em `apps/frontend/src/locales/`). */
+export type EmailLocale = string;
+export const DEFAULT_EMAIL_LOCALE: EmailLocale = SOURCE_LOCALE;
 
-/** BCP-47 expandido pra `Intl.DateTimeFormat` (es-419 = Latam). */
-export const BCP47_BY_LOCALE: Record<EmailLocale, string> = {
-  'pt-BR': 'pt-BR',
-  en: 'en-US',
-  es: 'es-419',
-};
-
-/** Sufixo timezone visual no footer dos emails (pequena licença). */
-export const TZ_LABEL_BY_LOCALE: Record<EmailLocale, string> = {
-  'pt-BR': 'BRT',
-  en: 'BRT',
-  es: 'BRT',
-};
-
-/**
- * Parser tolerante do header `Accept-Language`. Pega o primeiro token
- * cujo prefixo bate com um dos nossos locales. Ignora q-values — pra um
- * cliente que manda `en-GB, pt-BR;q=0.9` priorizamos `en` (o que o user
- * quer ler).
- */
-export function parseAcceptLanguage(header: string | undefined | null): EmailLocale | null {
-  if (!header) return null;
-  for (const part of header.split(',')) {
-    const tag = part.trim().split(';')[0]?.trim().toLowerCase();
-    if (!tag) continue;
-    if (tag.startsWith('pt')) return 'pt-BR';
-    if (tag.startsWith('en')) return 'en';
-    if (tag.startsWith('es')) return 'es';
-  }
-  return null;
+/** Tag BCP-47 pra `Intl.DateTimeFormat` do idioma (ex: `es` → `es-419`). */
+export function bcp47ForLocale(locale: EmailLocale): string {
+  return intlTag(locale);
 }
+
+export { parseAcceptLanguage };
 
 /**
  * Resolve o locale pro envio de um email. Prefere a pref persistida do
@@ -70,9 +46,7 @@ export function pickEmailLocale(opts: {
   acceptLanguageHeader?: string | null;
 }): EmailLocale {
   const fromPrefs = opts.preferences?.locale;
-  if (fromPrefs && (SUPPORTED as readonly string[]).includes(fromPrefs)) {
-    return fromPrefs as EmailLocale;
-  }
+  if (isSupportedLocale(fromPrefs)) return fromPrefs;
   const fromHeader = parseAcceptLanguage(opts.acceptLanguageHeader ?? null);
   if (fromHeader) return fromHeader;
   return DEFAULT_EMAIL_LOCALE;
@@ -85,10 +59,10 @@ export function pickEmailLocaleFromRequest(req: Request): EmailLocale {
   });
 }
 
-// ── Dicionários ──────────────────────────────────────────────────────
+// ── Textos ───────────────────────────────────────────────────────────
 //
-// Cada email transacional tem seu próprio bloco. As keys são livres
-// (só o TS guarda consistência entre locales via `EmailDict<...>`).
+// Os textos ficam em `apps/frontend/src/locales/<idioma>/backend-emails.json`, junto
+// das demais traduções. Aqui só montamos objetos tipados em cima deles.
 
 /** Strings da verificação de signup. */
 export interface VerificationEmailStrings {
@@ -107,74 +81,26 @@ export interface VerificationEmailStrings {
   textFooter: string;
 }
 
-const VERIFICATION: Record<EmailLocale, VerificationEmailStrings> = {
-  'pt-BR': {
-    subject: (c) => `Seu código sCenter: ${c}`,
-    greeting: (n) => `Olá, ${n} 👋`,
-    introHtml:
-      'Pra concluir o cadastro no <strong>sCenter</strong>, digite o código abaixo na tela de verificação:',
-    captionExpires: (m) => `expira em ${m} minutos`,
-    proPitchHtml:
-      'Após a confirmação, seu workspace ganha <strong>14 dias do plano Pro</strong> — até 20 servidores, alertas, segurança e backups inclusos. Sem cartão de crédito.',
-    notYou:
-      'Não foi você? Pode ignorar este email — nenhuma conta foi criada e o código expira sozinho.',
-    tag: 'verificação',
-    textIntro:
-      'Pra concluir o cadastro no sCenter, digite o código abaixo na tela de verificação:',
-    textExpires: (m) => `O código expira em ${m} minutos.`,
-    textProPitch:
-      'Após confirmar, seu workspace ganha 14 dias do plano Pro — até 20 servidores, alertas, segurança e backups. Sem cartão de crédito.',
-    textNotYou:
-      'Não foi você? Pode ignorar este email — nenhuma conta foi criada e o código expira sozinho.',
-    textFooter: 'sCenter · scenter.cloud',
-  },
-  en: {
-    subject: (c) => `Your sCenter code: ${c}`,
-    greeting: (n) => `Hi, ${n} 👋`,
-    introHtml:
-      'To finish signing up for <strong>sCenter</strong>, enter the code below on the verification screen:',
-    captionExpires: (m) => `expires in ${m} minutes`,
-    proPitchHtml:
-      'After confirmation, your workspace gets a <strong>14-day Pro trial</strong> — up to 20 servers, alerts, security and backups included. No credit card required.',
-    notYou:
-      "Didn't request this? You can ignore this email — no account was created and the code expires on its own.",
-    tag: 'verification',
-    textIntro:
-      'To finish signing up for sCenter, enter the code below on the verification screen:',
-    textExpires: (m) => `The code expires in ${m} minutes.`,
-    textProPitch:
-      'After confirmation, your workspace gets a 14-day Pro trial — up to 20 servers, alerts, security and backups. No credit card required.',
-    textNotYou:
-      "Didn't request this? You can ignore this email — no account was created and the code expires on its own.",
-    textFooter: 'sCenter · scenter.cloud',
-  },
-  es: {
-    subject: (c) => `Tu código sCenter: ${c}`,
-    greeting: (n) => `Hola, ${n} 👋`,
-    introHtml:
-      'Para finalizar tu registro en <strong>sCenter</strong>, ingresa el código de abajo en la pantalla de verificación:',
-    captionExpires: (m) => `expira en ${m} minutos`,
-    proPitchHtml:
-      'Después de confirmar, tu workspace gana <strong>14 días del plan Pro</strong> — hasta 20 servidores, alertas, seguridad y backups incluidos. Sin tarjeta de crédito.',
-    notYou:
-      '¿No fuiste vos? Podés ignorar este email — no se creó ninguna cuenta y el código expira solo.',
-    tag: 'verificación',
-    textIntro:
-      'Para finalizar tu registro en sCenter, ingresá el código de abajo en la pantalla de verificación:',
-    textExpires: (m) => `El código expira en ${m} minutos.`,
-    textProPitch:
-      'Después de confirmar, tu workspace gana 14 días del plan Pro — hasta 20 servidores, alertas, seguridad y backups. Sin tarjeta de crédito.',
-    textNotYou:
-      '¿No fuiste vos? Podés ignorar este email — no se creó ninguna cuenta y el código expira solo.',
-    textFooter: 'sCenter · scenter.cloud',
-  },
-};
-
 export function verificationStrings(locale: EmailLocale): VerificationEmailStrings {
-  return VERIFICATION[locale] ?? VERIFICATION[DEFAULT_EMAIL_LOCALE];
+  const e = (key: string, vars?: Record<string, string | number>) =>
+    tr(locale, `backend-emails:verification.${key}`, vars);
+  return {
+    subject: (code) => e('subject', { code }),
+    greeting: (name) => e('greeting', { name }),
+    introHtml: e('intro_html'),
+    captionExpires: (minutes) => e('caption_expires', { minutes }),
+    proPitchHtml: e('pro_pitch_html'),
+    notYou: e('not_you'),
+    tag: e('tag'),
+    textIntro: e('text_intro'),
+    textExpires: (minutes) => e('text_expires', { minutes }),
+    textProPitch: e('text_pro_pitch'),
+    textNotYou: e('text_not_you'),
+    textFooter: e('text_footer'),
+  };
 }
 
-/** Strings do email de teste SMTP (Administração → SMTP → Testar). */
+/** Strings do email de teste (Administração → E-mail → Enviar teste). */
 export interface SmtpTestEmailStrings {
   defaultSubject: string;
   heading: string;
@@ -186,50 +112,19 @@ export interface SmtpTestEmailStrings {
   tag: string;
 }
 
-const SMTP_TEST: Record<EmailLocale, SmtpTestEmailStrings> = {
-  'pt-BR': {
-    defaultSubject: 'Teste SMTP · sCenter',
-    heading: 'Tudo certo! ✓',
-    introHtml:
-      'Se você está lendo isso, o SMTP do <strong>sCenter</strong> está configurado corretamente e os emails transacionais já saem desta caixa.',
-    monoOk: 'SMTP OK',
-    captionSentAt: (s) => `enviado em ${s}`,
-    bodyLayout:
-      'Esse é o mesmo layout usado em emails de verificação de cadastro, alertas e notificações.',
-    bodyBrandAccentHint:
-      'Se você trocar o brand accent em Administração → Aparência, a cor de destaque acompanha automaticamente.',
-    tag: 'teste smtp',
-  },
-  en: {
-    defaultSubject: 'SMTP Test · sCenter',
-    heading: 'All good! ✓',
-    introHtml:
-      "If you're reading this, the <strong>sCenter</strong> SMTP is configured correctly and transactional emails are flowing from this mailbox.",
-    monoOk: 'SMTP OK',
-    captionSentAt: (s) => `sent at ${s}`,
-    bodyLayout:
-      'This is the same layout used for signup verification, alerts and notification emails.',
-    bodyBrandAccentHint:
-      'If you change the brand accent in Admin → Appearance, the highlight color follows automatically.',
-    tag: 'smtp test',
-  },
-  es: {
-    defaultSubject: 'Prueba SMTP · sCenter',
-    heading: '¡Todo bien! ✓',
-    introHtml:
-      'Si estás leyendo esto, el SMTP de <strong>sCenter</strong> está configurado correctamente y los emails transaccionales ya salen de esta casilla.',
-    monoOk: 'SMTP OK',
-    captionSentAt: (s) => `enviado el ${s}`,
-    bodyLayout:
-      'Este es el mismo layout usado en emails de verificación de registro, alertas y notificaciones.',
-    bodyBrandAccentHint:
-      'Si cambiás el brand accent en Administración → Apariencia, el color de destaque acompaña automáticamente.',
-    tag: 'prueba smtp',
-  },
-};
-
 export function smtpTestStrings(locale: EmailLocale): SmtpTestEmailStrings {
-  return SMTP_TEST[locale] ?? SMTP_TEST[DEFAULT_EMAIL_LOCALE];
+  const e = (key: string, vars?: Record<string, string | number>) =>
+    tr(locale, `backend-emails:smtp_test.${key}`, vars);
+  return {
+    defaultSubject: e('default_subject'),
+    heading: e('heading'),
+    introHtml: e('intro_html'),
+    monoOk: e('mono_ok'),
+    captionSentAt: (stamp) => e('caption_sent_at', { stamp }),
+    bodyLayout: e('body_layout'),
+    bodyBrandAccentHint: e('body_brand_accent_hint'),
+    tag: e('tag'),
+  };
 }
 
 /** Carrega `UserPreferences` parsing o JSON do banco — null-safe. */

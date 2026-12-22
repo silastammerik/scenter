@@ -1,3 +1,4 @@
+import { isSupportedLocale } from '@/lib/i18n';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
 import type { AuthResponse, UserDTO, UserPreferences, UserRole } from '@repo/types';
@@ -703,7 +704,8 @@ const prefsSchema = z.object({
     .array(z.enum(['critical', 'high', 'medium', 'low']))
     .max(4)
     .optional(),
-  locale: z.enum(['pt-BR', 'en', 'es']).optional(),
+  // Qualquer idioma que exista em locales/ (a lista cresce sem mexer aqui).
+  locale: z.string().max(35).refine(isSupportedLocale, 'idioma não disponível').optional(),
   // Auto-logout por inatividade (min). Range 5–480; teto duro do refresh (7d) vale por cima.
   sessionIdleTimeoutMin: z.number().int().min(5).max(480).optional(),
   changelogLastSeenVersion: z.string().max(40).optional(),

@@ -21,7 +21,7 @@ import {
   isKnownLandingKey,
   isLandingLocale,
   KNOWN_LANDING_KEYS,
-  LANDING_LOCALES,
+  landingLocales,
   setLandingOverride,
 } from '@/lib/landingContent';
 
@@ -35,7 +35,7 @@ publicLandingContentRouter.get(
     try {
       const locale = req.params.locale;
       if (!locale || !isLandingLocale(locale)) {
-        throw new HttpError(400, `locale inválido (use: ${LANDING_LOCALES.join(', ')})`);
+        throw new HttpError(400, `locale inválido (use: ${landingLocales().join(', ')})`);
       }
       const overrides = await getLandingOverridesForLocale(locale);
       // Cache curto na CDN — landing.json muda raramente; revalida em 60s
@@ -62,7 +62,7 @@ adminLandingContentRouter.get('/', async (_req: Request, res: Response, next: Ne
   try {
     const overrides = await getAllLandingOverrides();
     res.json({
-      locales: LANDING_LOCALES,
+      locales: landingLocales(),
       keys: KNOWN_LANDING_KEYS,
       overrides,
     });
@@ -91,7 +91,7 @@ adminLandingContentRouter.put(
       if (!parsed.success) throw new ValidationError('payload inválido', parsed.error.flatten());
       const { locale, key, value } = parsed.data;
       if (!isLandingLocale(locale)) {
-        throw new HttpError(400, `locale inválido (use: ${LANDING_LOCALES.join(', ')})`);
+        throw new HttpError(400, `locale inválido (use: ${landingLocales().join(', ')})`);
       }
       if (!isKnownLandingKey(key)) {
         throw new HttpError(400, `key desconhecida: ${key}`);

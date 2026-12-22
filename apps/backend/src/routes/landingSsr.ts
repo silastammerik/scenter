@@ -7,6 +7,7 @@
 // o asset hash → redeploy do front auto-invalida), serve com no-store (edição no
 // admin reflete na hora; o backend fica protegido pelo cache Redis).
 
+import { parseAcceptLanguage, SOURCE_LOCALE } from '@/lib/i18n';
 import { Router, type Request, type Response } from 'express';
 import { cached } from '@/lib/cache';
 import {
@@ -27,10 +28,7 @@ const TEMPLATE_TTL_SEC = 600;
 function detectLocale(req: Request): LandingLocale {
   const q = typeof req.query.lang === 'string' ? req.query.lang : '';
   if (isLandingLocale(q)) return q;
-  const al = (req.headers['accept-language'] ?? '').toString().toLowerCase();
-  if (al.startsWith('en')) return 'en';
-  if (al.startsWith('es')) return 'es';
-  return 'pt-BR';
+  return parseAcceptLanguage((req.headers['accept-language'] ?? '').toString()) ?? SOURCE_LOCALE;
 }
 
 /** Extrai o hash do bundle JS principal do template (pra cache key). */

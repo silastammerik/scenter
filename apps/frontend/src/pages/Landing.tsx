@@ -1209,7 +1209,7 @@ export function Landing({
   onSignup: () => void;
 }) {
   const { t, i18n } = useTranslation('landing');
-  const lang = (i18n.language || 'pt-BR') as 'pt-BR' | 'en' | 'es';
+  const lang = i18n.language || 'pt-BR';
 
   // Carrega overrides editados pelo admin e mescla no bundle landing
   // via addResourceBundle (deep=true, overwrite=true). Falha silenciosa
@@ -1241,7 +1241,7 @@ export function Landing({
     description: t('seo.description'),
     titleAsIs: true,
     canonicalUrl: `${origin}/`,
-    locale: lang === 'en' ? 'en' : lang === 'es' ? 'es' : 'pt-BR',
+    locale: lang,
     jsonLd: [
       jsonLd.organization({
         url: 'https://scenter.cloud',

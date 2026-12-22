@@ -6,6 +6,7 @@ import {
   applyHreflangTags,
   applyHtmlLang,
   buildLocalePath,
+  isLocale,
   localeFromPath,
   persistLocale,
   type Locale,
@@ -77,9 +78,9 @@ export interface UserPreferences {
   activityViewMaxDays?: number;
   /** Severidades de vuln. nas quais o usuário quer ser notificado por email. */
   vulnNotifySeverities?: VulnSeverity[];
-  /** Idioma — `pt-BR` (default) / `en` / `es`. Sincronizado com URL prefix
-   * e i18next.language. Ver `src/lib/locale.ts`. */
-  locale?: 'pt-BR' | 'en' | 'es';
+  /** Idioma (código de uma pasta em `src/locales/`). Sincronizado com
+   * i18next.language. Ver `src/lib/locale.ts`. */
+  locale?: string;
   /** Auto-logout por inatividade (min). undefined = default do sistema (30).
    *  Range 5–480. Teto duro continua sendo o refresh token (7 dias). */
   sessionIdleTimeoutMin?: number;
@@ -326,7 +327,9 @@ export function usePreferences(): UsePreferencesResult {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     if (!prefs.locale) return;
-    const next = prefs.locale as Locale;
+    // Idioma salvo que este build não tem (ex: removido): ignora.
+    if (!isLocale(prefs.locale)) return;
+    const next: Locale = prefs.locale;
     if (i18n.language === next) return;
     void i18n.changeLanguage(next);
     persistLocale(next);

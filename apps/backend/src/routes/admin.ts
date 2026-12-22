@@ -1,3 +1,4 @@
+import { isSupportedLocale } from '@/lib/i18n';
 import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import { z } from 'zod';
@@ -506,7 +507,7 @@ import {
   renderBrandedEmail,
 } from '@/lib/emailTemplate';
 import {
-  BCP47_BY_LOCALE,
+  bcp47ForLocale,
   parseUserPreferences,
   pickEmailLocale,
   smtpTestStrings,
@@ -608,7 +609,7 @@ router.post('/smtp/test', async (req: Request, res: Response, next: NextFunction
     const sentAt = new Date();
     // Stamp formatado no locale do user — o `toLocaleString` aceita
     // BCP-47 (pt-BR, en-US, es-419) e devolve a string apropriada.
-    const nowStamp = sentAt.toLocaleString(BCP47_BY_LOCALE[locale], {
+    const nowStamp = sentAt.toLocaleString(bcp47ForLocale(locale), {
       timeZone: 'America/Sao_Paulo',
     });
 
@@ -1236,7 +1237,7 @@ router.get('/users', async (req: Request, res: Response, next: NextFunction) => 
       if (u.preferencesJson) {
         try {
           const p = JSON.parse(u.preferencesJson) as { locale?: AdminUserDTO['locale'] };
-          if (p.locale === 'pt-BR' || p.locale === 'en' || p.locale === 'es') locale = p.locale;
+          if (isSupportedLocale(p.locale)) locale = p.locale;
         } catch {
           // ignore
         }

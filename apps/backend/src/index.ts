@@ -1,3 +1,4 @@
+import { localeMiddleware } from '@/lib/i18n';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import { createBullBoard } from '@bull-board/api';
@@ -121,6 +122,8 @@ app.use(express.json({ limit: '10mb' }));
 // Cookie parser pra Fase B (sct_access + sct_refresh em cookies HttpOnly).
 // Não precisa de secret pra cookies não-signed.
 app.use(cookieParser());
+// Idioma do request (Accept-Language) disponível pra `t()` em qualquer handler.
+app.use(localeMiddleware);
 
 app.get('/health', (_req, res) => {
   res.json({ status: 'ok' });

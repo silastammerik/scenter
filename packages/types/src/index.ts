@@ -333,6 +333,13 @@ export interface AIChatReply {
 
 export type UserRole = 'admin' | 'user';
 
+/**
+ * Código de idioma do sCenter (ex: `pt-BR`, `en`, `es`). É o nome de uma pasta
+ * em `apps/frontend/src/locales/`. É `string` de propósito: a comunidade
+ * adiciona idiomas criando uma pasta, sem alterar tipos (docs/TRANSLATING.md).
+ */
+export type Locale = string;
+
 export interface UserDTO {
   id: number;
   email: string;
@@ -366,7 +373,7 @@ export interface UserPreferences {
   vulnNotifySeverities?: VulnSeverity[];
   /** Idioma do usuário. Source-of-truth pra emails (que não têm UI). No
    *  frontend, persistência cross-device — URL prefix tem prioridade. */
-  locale?: 'pt-BR' | 'en' | 'es';
+  locale?: Locale;
   /**
    * Auto-logout por inatividade (em minutos). Quando undefined, usa o default
    * do sistema (30). Range 5–480. É só a camada de UX/segurança no cliente — o
@@ -1625,7 +1632,7 @@ export interface AdminUserDTO {
   } | null;
   /** Contagem de servidores no workspace — sinal de uso. */
   serverCount: number;
-  locale: 'pt-BR' | 'en' | 'es' | null;
+  locale: Locale | null;
 }
 
 export interface AdminUsersQuery {

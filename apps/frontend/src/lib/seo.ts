@@ -12,6 +12,7 @@
  * passe `titleAsIs: true`.
  */
 
+import { DEFAULT_LOCALE, ogLocale } from '@/lib/locale';
 import { useEffect } from 'react';
 
 interface SeoOptions {
@@ -24,7 +25,7 @@ interface SeoOptions {
   /** Imagem 1200×630 absoluta pra OG/Twitter. */
   imageUrl?: string;
   /** Locale BCP-47 — atualiza `<html lang>` e `og:locale`. */
-  locale?: 'pt-BR' | 'en' | 'es';
+  locale?: string;
   /** JSON-LD a injetar (objeto JS — serializado pelo hook). */
   jsonLd?: object | object[];
 }
@@ -75,14 +76,7 @@ function setJsonLd(payload: object | object[]) {
 }
 
 function localeToOg(locale: SeoOptions['locale']): string {
-  switch (locale) {
-    case 'en':
-      return 'en_US';
-    case 'es':
-      return 'es_419';
-    default:
-      return 'pt_BR';
-  }
+  return ogLocale(locale ?? DEFAULT_LOCALE);
 }
 
 export function useSeoHead(opts: SeoOptions): void {

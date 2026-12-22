@@ -232,6 +232,7 @@
       "disabled_workspace": "CVE auto-apply is off for the workspace. Turn it on in Settings to set per-server timing.",
       "window_at": "window {{hour}}:00 UTC",
       "local": "≈ {{time}} your time",
+      "window_at_inherit": "",
       "immediate_warning": "⚠️ Immediate applies in production seconds after a scan detects an in-scope CVE — no window wait. The first time still simulates (dry-run) for safety.",
       "opt": {
         "inherit": {

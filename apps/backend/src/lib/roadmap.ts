@@ -3,6 +3,7 @@
  * tradução por IA (título/descrição → pt-BR/en/es). Compartilhado pelos
  * handlers de usuário e admin em `routes/roadmap`.
  */
+import { isSupportedLocale, listLocales, localeMeta, SOURCE_LOCALE } from '@/lib/i18n';
 import { prisma } from '@/lib/prisma';
 import { HttpError } from '@/lib/errors';
 import { aiChatMessages, mergeConfig } from '@/lib/ai';
@@ -30,8 +31,16 @@ export const ALL_STATUSES: RoadmapStatus[] = [
   'declined',
 ];
 
-/** Idiomas-alvo da tradução automática. */
-export const TARGET_LOCALES = ['pt-BR', 'en', 'es'] as const;
+/** Idiomas-alvo da tradução automática: todos os disponíveis em locales/. */
+export function targetLocales(): string[] {
+  return listLocales();
+}
+
+/** Nome do idioma em inglês pra usar em prompts (ex: "Brazilian Portuguese"). */
+function promptLanguageName(locale: string): string {
+  const meta = localeMeta(locale);
+  return meta.englishName ?? meta.name;
+}
 
 /** Row mínima (com includes) que o serializador espera. */
 export interface RoadmapRow {
@@ -114,13 +123,16 @@ export class RoadmapTranslationUnavailable extends HttpError {
 type TranslationMap = Record<string, RoadmapTranslation>;
 
 function buildPrompt(title: string, description: string | null): string {
+  const locales = targetLocales();
+  const languages = locales.map((l) => `"${l}" (${promptLanguageName(l)})`).join(', ');
+  const shape = `{${locales.map((l) => `"${l}":{"title":"…","description":"…"}`).join(',')}}`;
   return [
-    'Traduza o título e a descrição de uma sugestão de feature de software para 3 idiomas:',
-    '"pt-BR" (português do Brasil), "en" (inglês) e "es" (espanhol).',
+    `Traduza o título e a descrição de uma sugestão de feature de software para ${locales.length} idiomas:`,
+    `${languages}.`,
     'Preserve termos técnicos, nomes de produtos e siglas. Não adicione comentários.',
     'Responda SOMENTE com um objeto JSON válido, sem markdown e sem cercas de código,',
     'exatamente neste formato:',
-    '{"pt-BR":{"title":"…","description":"…"},"en":{"title":"…","description":"…"},"es":{"title":"…","description":"…"}}',
+    shape,
     'Se a descrição estiver vazia, use "" no campo description.',
     '',
     `Título: «${title}»`,
@@ -143,7 +155,7 @@ function parseTranslationReply(reply: string): TranslationMap {
     throw new HttpError(502, 'tradução: JSON inválido da IA');
   }
   const map: TranslationMap = {};
-  for (const loc of TARGET_LOCALES) {
+  for (const loc of targetLocales()) {
     const entry = (obj as Record<string, unknown>)?.[loc] as
       | { title?: unknown; description?: unknown }
       | undefined;
@@ -171,12 +183,13 @@ export async function translateAndStore(
   const s = await prisma.aISettings.findUnique({ where: { id: 1 } });
   if (!s || !s.active) throw new RoadmapTranslationUnavailable();
   const cfg = mergeConfig(s, {});
-  // Saída = 3 idiomas × (título + descrição) + JSON. A descrição vai até 2000
+  // Saída = N idiomas × (título + descrição) + JSON. A descrição vai até 2000
   // chars; com acentuação (pt/es) isso passa fácil de 1000 tokens. Dimensiona
   // o cap pelo tamanho do input pra não truncar o JSON (e cair em 502).
+  const scale = Math.max(1, targetLocales().length / 3);
   const maxTokens = Math.min(
-    4000,
-    1200 + Math.ceil((title.length + (description?.length ?? 0)) * 2.5),
+    Math.round(4000 * scale),
+    Math.round((1200 + Math.ceil((title.length + (description?.length ?? 0)) * 2.5)) * scale),
   );
   const { reply } = await aiChatMessages(
     cfg,
@@ -199,14 +212,8 @@ export class RoadmapDescribeDisabled extends HttpError {
   }
 }
 
-const LOCALE_NAMES: Record<string, string> = {
-  'pt-BR': 'português do Brasil',
-  en: 'inglês',
-  es: 'espanhol',
-};
-
 function buildDescribePrompt(title: string, locale: string): string {
-  const lang = LOCALE_NAMES[locale] ?? LOCALE_NAMES['pt-BR'];
+  const lang = promptLanguageName(isSupportedLocale(locale) ? locale : SOURCE_LOCALE);
   return [
     'Um usuário está sugerindo uma feature de software para o sCenter, uma',
     'plataforma de monitoramento de servidores Linux (CVEs, hardening, backups,',

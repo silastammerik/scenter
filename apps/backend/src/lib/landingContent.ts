@@ -7,11 +7,16 @@
 // fonte de verdade do que o admin pode editar. Adicionar/remover chave =
 // editar essa constante.
 
+import { isSupportedLocale, listLocales } from '@/lib/i18n';
 import { prisma } from '@/lib/prisma';
 
-export type LandingLocale = 'pt-BR' | 'en' | 'es';
+/** Código de um idioma disponível (pasta em `apps/frontend/src/locales/`). */
+export type LandingLocale = string;
 
-export const LANDING_LOCALES: LandingLocale[] = ['pt-BR', 'en', 'es'];
+/** Idiomas em que a landing pode ser editada: todos os disponíveis. */
+export function landingLocales(): LandingLocale[] {
+  return listLocales();
+}
 
 export type LandingKeyGroup = 'hero' | 'seo';
 
@@ -154,7 +159,7 @@ export function isKnownLandingKey(key: string): boolean {
 }
 
 export function isLandingLocale(s: string): s is LandingLocale {
-  return (LANDING_LOCALES as readonly string[]).includes(s);
+  return isSupportedLocale(s);
 }
 
 // ── Persistência ────────────────────────────────────────────────────

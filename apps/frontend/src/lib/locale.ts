@@ -20,36 +20,89 @@
  * Detecção de locale inicial (ordem de prioridade):
  *   1. Prefixo legado da URL (compat — depois reescrita)
  *   2. localStorage `scenter:locale`
- *   3. `navigator.language` (best match — `pt-*` → pt-BR, `en-*` → en, `es-*` → es)
+ *   3. `navigator.language` (best match — ver `matchLocale`)
  *   4. DEFAULT_LOCALE (pt-BR)
  *
  * O locale interno (e o que vai pro i18next) é em BCP-47 case-sensitive
  * (`pt-BR`, `en`, `es`).
  */
 
-export const LOCALES = ['pt-BR', 'en', 'es'] as const;
-export type Locale = (typeof LOCALES)[number];
-export const DEFAULT_LOCALE: Locale = 'pt-BR';
+/**
+ * Metadados de um idioma: vêm de `src/locales/<código>/_meta.json`.
+ * Adicionar um idioma = criar a pasta com esse arquivo + os JSONs de
+ * tradução. Nada mais precisa ser registrado em código (ver
+ * docs/TRANSLATING.md).
+ */
+export interface LocaleMeta {
+  /** Nome do idioma escrito nele mesmo (aparece no seletor). */
+  name: string;
+  /** Nome em inglês (usado em prompts de IA e documentação). */
+  englishName?: string;
+  flag?: string;
+  /** Direção do texto. Default `ltr`. */
+  dir?: 'ltr' | 'rtl';
+  /** Tag BCP-47 completa pra formatar datas/números (ex: `en-US`). */
+  intl?: string;
+  /** Valor de `og:locale` (ex: `en_US`). */
+  og?: string;
+}
+
+const metaModules = import.meta.glob<LocaleMeta>('@/locales/*/_meta.json', {
+  eager: true,
+  import: 'default',
+});
+
+/** Idioma de origem: toda key nasce aqui. */
+export const DEFAULT_LOCALE = 'pt-BR';
+/** Idioma usado quando uma tradução ainda não tem a key. */
+export const FALLBACK_LOCALE = 'en';
+
+export const LOCALE_META: Record<string, LocaleMeta> = {};
+for (const [file, meta] of Object.entries(metaModules)) {
+  const code = /\/locales\/([^/]+)\/_meta\.json$/.exec(file)?.[1];
+  if (code) LOCALE_META[code] = meta;
+}
+
+/** Idiomas disponíveis: descobertos pelas pastas em `src/locales/`. */
+export const LOCALES: readonly string[] = Object.keys(LOCALE_META).sort((a, b) => {
+  // Origem primeiro, depois o fallback, depois ordem alfabética.
+  const rank = (c: string) => (c === DEFAULT_LOCALE ? 0 : c === FALLBACK_LOCALE ? 1 : 2);
+  return rank(a) - rank(b) || a.localeCompare(b);
+});
+export type Locale = string;
+
+export function isLocale(value: unknown): value is Locale {
+  return typeof value === 'string' && value in LOCALE_META;
+}
 
 const STORAGE_KEY = 'scenter:locale';
 
 /** Locales legíveis pra UI (LanguageSwitcher). */
-export const LOCALE_LABELS: Record<Locale, { native: string; flag: string }> = {
-  'pt-BR': { native: 'Português', flag: '🇧🇷' },
-  en: { native: 'English', flag: '🇺🇸' },
-  es: { native: 'Español', flag: '🇪🇸' },
-};
+export const LOCALE_LABELS: Record<Locale, { native: string; flag: string }> = Object.fromEntries(
+  LOCALES.map((code) => [
+    code,
+    { native: LOCALE_META[code]!.name, flag: LOCALE_META[code]!.flag ?? '🌐' },
+  ]),
+);
+
+/** Tag BCP-47 pra `Intl`/`toLocaleString` do idioma (ex: `en` → `en-US`). */
+export function intlTag(locale: Locale): string {
+  return LOCALE_META[locale]?.intl ?? locale;
+}
+
+/** Valor de `og:locale` do idioma (ex: `en` → `en_US`). */
+export function ogLocale(locale: Locale): string {
+  return LOCALE_META[locale]?.og ?? locale.replace('-', '_');
+}
 
 /**
  * Prefixos LEGADOS aceitos pra compat de links antigos (compartilhados,
  * indexados pelo Google na fase anterior, etc.). O `main.tsx` reescreve
  * pra URL canônica (sem prefixo) via replaceState — não quebra navegação.
  */
-const LEGACY_URL_TO_LOCALE: Record<string, Locale> = {
-  'pt-br': 'pt-BR',
-  en: 'en',
-  es: 'es',
-};
+const LEGACY_URL_TO_LOCALE: Record<string, Locale> = Object.fromEntries(
+  LOCALES.map((code) => [code.toLowerCase(), code]),
+);
 
 /**
  * Detecta prefixo de idioma LEGADO no início do pathname. Retorna o
@@ -81,19 +134,21 @@ export function buildLocalePath(_locale: Locale, rest: string): string {
 }
 
 /**
- * Best-effort match do navigator.language. Aceita variantes:
- *   pt → pt-BR
- *   pt-PT → pt-BR (próxima região, melhor que cair em en)
- *   pt-BR → pt-BR
- *   en, en-US, en-GB → en
- *   es, es-ES, es-419, es-AR → es
+ * Best-effort match de uma tag de idioma (navigator.language, preferência
+ * salva) com os idiomas disponíveis:
+ *   1. tag exata, sem diferenciar maiúsculas (`pt-br` → `pt-BR`)
+ *   2. mesmo idioma base (`pt-PT` → `pt-BR`, `en-GB` → `en`, `es-AR` → `es`)
  */
-function matchBrowserLocale(lang: string): Locale | null {
+export function matchLocale(lang: string): Locale | null {
   const lower = lang.toLowerCase();
-  if (lower.startsWith('pt')) return 'pt-BR';
-  if (lower.startsWith('en')) return 'en';
-  if (lower.startsWith('es')) return 'es';
-  return null;
+  const exact = LOCALES.find((code) => code.toLowerCase() === lower);
+  if (exact) return exact;
+  const base = lower.split('-')[0];
+  return (
+    LOCALES.find((code) => code.toLowerCase() === base) ??
+    LOCALES.find((code) => code.toLowerCase().split('-')[0] === base) ??
+    null
+  );
 }
 
 /**
@@ -110,9 +165,7 @@ export function detectInitialLocale(): Locale {
   if (typeof localStorage !== 'undefined') {
     try {
       const stored = localStorage.getItem(STORAGE_KEY);
-      if (stored && (LOCALES as readonly string[]).includes(stored)) {
-        return stored as Locale;
-      }
+      if (isLocale(stored)) return stored;
     } catch {
       // privacy mode / storage full — ignora
     }
@@ -124,7 +177,7 @@ export function detectInitialLocale(): Locale {
       navigator.language,
     ].filter(Boolean);
     for (const c of candidates) {
-      const m = matchBrowserLocale(c);
+      const m = matchLocale(c);
       if (m) return m;
     }
   }
@@ -142,13 +195,13 @@ export function persistLocale(locale: Locale): void {
 }
 
 /**
- * Atualiza `<html lang>` + `<html dir>` (ltr só por enquanto — todos os 3
- * locales são LTR; deixo o gancho pronto pra árabe/hebraico no futuro).
+ * Atualiza `<html lang>` + `<html dir>`. A direção vem do `_meta.json` do
+ * idioma (`"dir": "rtl"` pra árabe/hebraico).
  */
 export function applyHtmlLang(locale: Locale): void {
   if (typeof document === 'undefined') return;
   document.documentElement.lang = locale;
-  document.documentElement.dir = 'ltr';
+  document.documentElement.dir = LOCALE_META[locale]?.dir ?? 'ltr';
 }
 
 /**

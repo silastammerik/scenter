@@ -1,0 +1,26 @@
+{
+  "verification": {
+    "subject": "Seu código sCenter: {{code}}",
+    "greeting": "Olá, {{name}} 👋",
+    "intro_html": "Pra concluir o cadastro no <strong>sCenter</strong>, digite o código abaixo na tela de verificação:",
+    "caption_expires": "expira em {{minutes}} minutos",
+    "pro_pitch_html": "Após a confirmação, seu workspace ganha <strong>14 dias do plano Pro</strong> — até 20 servidores, alertas, segurança e backups inclusos. Sem cartão de crédito.",
+    "not_you": "Não foi você? Pode ignorar este email — nenhuma conta foi criada e o código expira sozinho.",
+    "tag": "verificação",
+    "text_intro": "Pra concluir o cadastro no sCenter, digite o código abaixo na tela de verificação:",
+    "text_expires": "O código expira em {{minutes}} minutos.",
+    "text_pro_pitch": "Após confirmar, seu workspace ganha 14 dias do plano Pro — até 20 servidores, alertas, segurança e backups. Sem cartão de crédito.",
+    "text_not_you": "Não foi você? Pode ignorar este email — nenhuma conta foi criada e o código expira sozinho.",
+    "text_footer": "sCenter · scenter.cloud"
+  },
+  "smtp_test": {
+    "default_subject": "Teste SMTP · sCenter",
+    "heading": "Tudo certo! ✓",
+    "intro_html": "Se você está lendo isso, o SMTP do <strong>sCenter</strong> está configurado corretamente e os emails transacionais já saem desta caixa.",
+    "mono_ok": "SMTP OK",
+    "caption_sent_at": "enviado em {{stamp}}",
+    "body_layout": "Esse é o mesmo layout usado em emails de verificação de cadastro, alertas e notificações.",
+    "body_brand_accent_hint": "Se você trocar o brand accent em Administração → Aparência, a cor de destaque acompanha automaticamente.",
+    "tag": "teste smtp"
+  }
+}
