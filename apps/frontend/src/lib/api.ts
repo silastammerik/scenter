@@ -8,6 +8,7 @@ import type {
   AlertRuleUpdateInput,
   ServerAlertRuleStateDTO,
   PackageUpdatesReport,
+  WindowsInventoryDTO,
   SecurityAuditReport,
   AIListModelsInput,
   AIListModelsResult,
@@ -146,6 +147,34 @@ export function agentInstallCommand(agentToken: string): string {
 /** Install command for the landing hero (no token — device-code flow). */
 export function heroInstallCommand(): string {
   return `curl -fsSL ${resolveAgentBase()}/agent/install.sh | sudo bash`;
+}
+
+/** Sistema do servidor que vai receber o agent — define qual comando mostrar. */
+export type InstallOs = 'linux' | 'windows';
+
+// O Windows PowerShell 5.1 pode negociar TLS antigo por padrão; o prefixo
+// força TLS 1.2 antes do download. No PowerShell 7 é inofensivo.
+const WINDOWS_TLS_PREFIX =
+  '[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; ';
+
+/** Windows: comando pra colar num PowerShell elevado (fluxo com token). */
+export function agentInstallCommandWindows(agentToken: string): string {
+  return `${WINDOWS_TLS_PREFIX}irm "${resolveAgentBase()}/agent/install.ps1?token=${agentToken}" | iex`;
+}
+
+/** Windows: comando da landing (sem token — fluxo device-code). */
+export function heroInstallCommandWindows(): string {
+  return `${WINDOWS_TLS_PREFIX}irm ${resolveAgentBase()}/agent/install.ps1 | iex`;
+}
+
+/** Comando de instalação com token pro sistema escolhido. */
+export function agentInstallCommandFor(os: InstallOs, agentToken: string): string {
+  return os === 'windows' ? agentInstallCommandWindows(agentToken) : agentInstallCommand(agentToken);
+}
+
+/** Comando da landing pro sistema escolhido. */
+export function heroInstallCommandFor(os: InstallOs): string {
+  return os === 'windows' ? heroInstallCommandWindows() : heroInstallCommand();
 }
 
 // Listeners get notified on 401 so the AuthProvider can react (clear state +
@@ -416,6 +445,8 @@ export const api = {
   },
   getPackageUpdates: (id: string) =>
     request<{ report: PackageUpdatesReport | null }>(`/api/servers/${id}/package-updates`),
+  getWindowsInventory: (id: string) =>
+    request<{ inventory: WindowsInventoryDTO | null }>(`/api/servers/${id}/windows-inventory`),
   deleteServer: (id: string) => request<void>(`/api/servers/${id}`, { method: 'DELETE' }),
   updateServer: (id: string, patch: UpdateServerInput) =>
     request<ServerDTO>(`/api/servers/${id}`, {

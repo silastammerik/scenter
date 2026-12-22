@@ -7,10 +7,11 @@
 
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { agentInstallCommand, api } from '@/lib/api';
+import { agentInstallCommandFor, api, type InstallOs } from '@/lib/api';
 import { Btn, Card } from '@/components/ui';
 import { I } from '@/components/icons';
 import { Field } from '@/components/Field';
+import { OsToggle } from '@/components/OsToggle';
 import { AgentHeartbeatStatus } from '@/features/server-detail/AgentHeartbeatStatus';
 
 export function AddServerScreen({ onDone }: { onDone: () => void }) {
@@ -26,6 +27,7 @@ export function AddServerScreen({ onDone }: { onDone: () => void }) {
     agentToken: string;
   } | null>(null);
   const [copied, setCopied] = useState(false);
+  const [os, setOs] = useState<InstallOs>('linux');
 
   // Copy robusto: tenta navigator.clipboard (precisa de contexto seguro);
   // se falhar (HTTP, iframe sem permissão, etc.) cai pro execCommand legacy
@@ -83,7 +85,8 @@ export function AddServerScreen({ onDone }: { onDone: () => void }) {
   };
 
   if (created) {
-    const installCmd = agentInstallCommand(created.agentToken);
+    const installCmd = agentInstallCommandFor(os, created.agentToken);
+    const isWindows = os === 'windows';
     return (
       <div className="p-5 max-w-3xl mx-auto w-full space-y-4">
         <div>
@@ -95,12 +98,19 @@ export function AddServerScreen({ onDone }: { onDone: () => void }) {
         </div>
         <Card className="p-5 space-y-4">
           <div>
-            <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-2">
-              {t('install_cmd_label', { hostname: created.hostname })}
+            <div className="flex items-center justify-between gap-3 flex-wrap mb-2">
+              <div className="text-[11px] uppercase tracking-wider text-zinc-500">
+                {t(isWindows ? 'install_cmd_label_windows' : 'install_cmd_label', {
+                  hostname: created.hostname,
+                })}
+              </div>
+              <OsToggle value={os} onChange={setOs} />
             </div>
             <div className="rounded-md border hairline bg-[#070709] overflow-hidden">
               <div className="flex items-center justify-between h-9 px-3 border-b hairline bg-white/[.02]">
-                <span className="font-mono text-[11px] text-zinc-500">root@{created.hostname}</span>
+                <span className="font-mono text-[11px] text-zinc-500">
+                  {isWindows ? t('windows_prompt_title') : `root@${created.hostname}`}
+                </span>
                 <button
                   type="button"
                   onClick={() => void copyCmd(installCmd)}
@@ -110,9 +120,12 @@ export function AddServerScreen({ onDone }: { onDone: () => void }) {
                 </button>
               </div>
               <pre className="px-4 py-4 font-mono text-[12px] text-zinc-200 overflow-x-auto whitespace-pre-wrap break-all">
-                <span className="text-[color:var(--accent)]">$</span> {installCmd}
+                <span className="text-[color:var(--accent)]">{isWindows ? 'PS>' : '$'}</span> {installCmd}
               </pre>
             </div>
+            {isWindows && (
+              <p className="text-[11.5px] text-zinc-500 mt-2 leading-relaxed">{t('windows_hint')}</p>
+            )}
             <p
               className="text-[11.5px] text-zinc-500 mt-2 leading-relaxed"
               dangerouslySetInnerHTML={{ __html: t('later_hint_html') }}
