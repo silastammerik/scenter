@@ -60,6 +60,19 @@ model Workspace {
    */
   cveAutoApplyMode         String    @default("window")
 
+  /**
+   * CRM — convite recorrente pra "ativar o deploy" (instalar o agente em
+   * pelo menos 1 servidor). O sweep (jobs/deployInviteSweep.ts) varre
+   * workspaces SEM nenhum servidor com agente que já conectou e convida
+   * o owner por e-mail, numa cadência escalonada→mensal.
+   *   - deployInviteCount: quantos convites já foram enviados.
+   *   - deployInviteLastSentAt: carimbo do último envio (controla o intervalo).
+   *   - deployInviteOptOut: owner clicou "não quero mais" no rodapé → silencia.
+   */
+  deployInviteCount      Int       @default(0)
+  deployInviteLastSentAt DateTime?
+  deployInviteOptOut     Boolean   @default(false)
+
   users                User[]
   servers              Server[]
   snapshots            Snapshot[]
@@ -549,6 +562,21 @@ model SystemSettings {
 
   /** Liga o botão "Gerar descrição com IA" no formulário de sugestão do roadmap. */
   roadmapAiDescribe Boolean @default(false)
+
+  /**
+   * CRM — convite de deploy (ver Workspace.deployInvite*). Controles globais:
+   *   - deployInviteEnabled: kill-switch da regra inteira (default ligado;
+   *     mesmo ligado só dispara se o SMTP estiver ativo).
+   *   - deployInviteScheduleDays: JSON de offsets em DIAS desde o signup pros
+   *     primeiros convites (ex.: [1,3,7] = D+1, D+3, D+7).
+   *   - deployInviteRepeatDays: depois da agenda inicial, repete a cada N dias
+   *     (0 = não repete, para após a agenda).
+   *   - deployInviteMaxCount: teto total de convites (0 = ilimitado).
+   */
+  deployInviteEnabled      Boolean @default(true)
+  deployInviteScheduleDays String  @default("[1,3,7]")
+  deployInviteRepeatDays   Int     @default(30)
+  deployInviteMaxCount     Int     @default(6)
 
   updatedAt DateTime @updatedAt
   updatedBy String?
