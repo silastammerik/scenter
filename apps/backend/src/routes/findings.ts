@@ -9,6 +9,7 @@
  */
 import { Router, type NextFunction, type Request, type Response } from 'express';
 import { prisma } from '@/lib/prisma';
+import { effectiveSources } from '@/lib/vuln/findingStore';
 import { requireAuth } from '@/middlewares/requireAuth';
 import { workspaceId } from '@/lib/tenant';
 
@@ -142,6 +143,7 @@ router.get('/', async (req: Request, res: Response, next: NextFunction) => {
         fixedVersion: r.fixedVersion,
         advisorySource: r.advisorySource,
         advisoryId: r.advisoryId,
+        sources: effectiveSources(r),
         status: r.status,
         firstSeenAt: r.firstSeenAt.toISOString(),
         lastSeenAt: r.lastSeenAt.toISOString(),
