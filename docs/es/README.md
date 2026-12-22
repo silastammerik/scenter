@@ -9,7 +9,7 @@
 > auditados y alertas que se disparan antes del incidente. Módulos
 > opcionales para cPanel, Plesk y DirectAdmin.
 
-[![version](https://img.shields.io/badge/version-1.3.0-blue)](https://github.com/silastammerik/scenter)
+[![version](https://img.shields.io/badge/version-2.0.0-blue)](https://github.com/silastammerik/scenter)
 [![node](https://img.shields.io/badge/node-22.x-success)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-10.x-orange)](https://pnpm.io)
 [![license](https://img.shields.io/badge/license-MIT-green)](#licencia)

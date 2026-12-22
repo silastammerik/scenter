@@ -9,7 +9,7 @@
 > backups and alerts that fire before the incident. Optional modules for
 > cPanel, Plesk and DirectAdmin.
 
-[![version](https://img.shields.io/badge/version-1.3.0-blue)](https://github.com/silastammerik/scenter)
+[![version](https://img.shields.io/badge/version-2.0.0-blue)](https://github.com/silastammerik/scenter)
 [![node](https://img.shields.io/badge/node-22.x-success)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-10.x-orange)](https://pnpm.io)
 [![license](https://img.shields.io/badge/license-MIT-green)](#license)
