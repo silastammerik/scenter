@@ -1,5 +1,14 @@
 # Changelog
 
+## [2.0.1](https://github.com/silastammerik/scenter/compare/v2.0.0...v2.0.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **crm:** convite por e-mail vem desligado por padrão. Quem já salvou as configurações do sistema na 2.0.0 deve conferir a opção no admin ([bdc2dee](https://github.com/silastammerik/scenter/commit/bdc2dee082cfafe3c9fdc304793a582bfca6fed8))
+* **crm:** links do convite por e-mail apontam sempre para a própria instalação ([bdc2dee](https://github.com/silastammerik/scenter/commit/bdc2dee082cfafe3c9fdc304793a582bfca6fed8))
+* **landing:** links para o GitHub, o guia de instalação e o suporte, no lugar dos que não levavam a lugar nenhum ([3ff04a6](https://github.com/silastammerik/scenter/commit/3ff04a6dcccf91178513d4eb18ef5eaee107f859))
+
 ## [2.0.0](https://github.com/silastammerik/scenter/compare/v1.3.0...v2.0.0) (2026-12-22)
 
 
