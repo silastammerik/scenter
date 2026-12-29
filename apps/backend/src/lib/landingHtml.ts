@@ -60,6 +60,7 @@ function heroBlock(get: (k: string) => string): string {
   const subline = escapeHtml(get('hero.subline'));
   const ctaCreate = escapeHtml(get('hero.cta_create'));
   const ctaSignin = escapeHtml(get('hero.cta_signin'));
+  const ctaGithub = escapeHtml(get('hero.cta_github'));
   const modulesLabel = escapeHtml(get('hero.modules_label'));
 
   // Classes espelham o Btn lg (primary/outline) e o markup do hero React, pra
@@ -82,6 +83,7 @@ function heroBlock(get: (k: string) => string): string {
     <div class="mt-6 flex flex-wrap justify-center items-center gap-3">
       <a href="${APP_SIGNUP}" class="ring-accent rounded-md inline-flex items-center justify-center gap-1.5 transition-colors h-10 text-[14px] px-4 text-zinc-950 font-medium border border-transparent shadow-sm" style="background:var(--accent)">${ctaCreate}</a>
       <a href="${APP_LOGIN}" class="ring-accent rounded-md inline-flex items-center justify-center gap-1.5 transition-colors h-10 text-[14px] px-4 border hairline bg-white/[.02]">${ctaSignin}</a>
+      <a href="https://github.com/silastammerik/scenter" class="ring-accent rounded-md inline-flex items-center justify-center gap-1.5 transition-colors h-10 text-[14px] px-4 border hairline bg-white/[.02]">${ctaGithub}</a>
     </div>
     <div class="mt-5 flex justify-center">
       <div class="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-md border hairline font-mono text-[12px] text-zinc-300 bg-white/[.03] max-w-full">

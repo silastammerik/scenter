@@ -13,7 +13,7 @@ const DEFAULTS = {
   brandThemeDefault: 'dark' as 'dark' | 'light',
   defaultPingCronExpr: '* * * * *',
   roadmapAiDescribe: false,
-  deployInviteEnabled: true,
+  deployInviteEnabled: false,
   deployInviteScheduleDays: '[1,3,7]',
   deployInviteRepeatDays: 30,
   deployInviteMaxCount: 6,
