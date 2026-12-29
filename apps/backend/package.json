@@ -25,7 +25,7 @@
     "@repo/types": "workspace:*",
     "@scalar/express-api-reference": "^0.10.51",
     "bcryptjs": "^2.4.3",
-    "bullmq": "^5.81.6",
+    "bullmq": "^6.9.2",
     "cookie-parser": "^1.4.7",
     "cron-parser": "^5.11.0",
     "express": "^4.22.3",
