@@ -17,6 +17,7 @@ import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { PanelBrandLogo } from '@/components/PanelBrandLogo';
 import { useSeoHead, jsonLd } from '@/lib/seo';
 import { api, heroInstallCommand, heroInstallCommandFor, type InstallOs } from '@/lib/api';
+import { installGuideUrl, PROJECT_LINKS } from '@/lib/projectLinks';
 import { OsToggle } from '@/components/OsToggle';
 
 /**
@@ -761,6 +762,7 @@ function CtaSection({ onEnter, onSignup }: { onEnter: () => void; onSignup: () =
             <Btn variant="outline" size="lg" onClick={onEnter}>
               <I.ArrowR size={14} /> {t('cta.signin')}
             </Btn>
+            <GithubLink label={t('hero.cta_github')} />
           </div>
           <div className="mt-8 flex justify-center">
             <OsToggle value={os} onChange={setOs} />
@@ -785,6 +787,21 @@ function CtaSection({ onEnter, onSignup }: { onEnter: () => void; onSignup: () =
   );
 }
 
+const EXTERNAL = { target: '_blank', rel: 'noopener noreferrer' } as const;
+
+/** Botão-link (mesma cara do Btn outline lg) pro repositório. */
+function GithubLink({ label }: { label: string }) {
+  return (
+    <a
+      href={PROJECT_LINKS.repo}
+      {...EXTERNAL}
+      className="ring-accent rounded-md inline-flex items-center justify-center gap-1.5 transition-colors h-10 text-[14px] px-4 border hairline bg-white/[.02] hover:bg-white/[.05]"
+    >
+      {label} <I.External size={13} />
+    </a>
+  );
+}
+
 /** Logo da landing → volta pro topo (home), sem reload e limpando o hash. */
 function goLandingHome(e: MouseEvent) {
   e.preventDefault();
@@ -795,8 +812,33 @@ function goLandingHome(e: MouseEvent) {
 }
 
 function Footer() {
-  const { t } = useTranslation('landing');
-  const cols = t('footer.cols', { returnObjects: true }) as Array<{ h: string; items: string[] }>;
+  const { t, i18n } = useTranslation('landing');
+  const cols: Array<{ h: string; items: Array<{ label: string; href: string }> }> = [
+    {
+      h: t('footer.product'),
+      items: [
+        { label: t('nav.features'), href: '#features' },
+        { label: t('nav.security'), href: '#security' },
+        { label: t('footer.install_guide'), href: installGuideUrl(i18n.language) },
+      ],
+    },
+    {
+      h: t('footer.project'),
+      items: [
+        { label: 'GitHub', href: PROJECT_LINKS.repo },
+        { label: t('footer.releases'), href: PROJECT_LINKS.releases },
+        { label: 'X', href: PROJECT_LINKS.x },
+      ],
+    },
+    {
+      h: t('footer.support'),
+      items: [
+        { label: t('footer.issues'), href: PROJECT_LINKS.issues },
+        { label: t('footer.report_vulnerability'), href: PROJECT_LINKS.security },
+        { label: t('footer.license'), href: PROJECT_LINKS.license },
+      ],
+    },
+  ];
   return (
     <footer className="border-t hairline">
       <div className="max-w-6xl mx-auto px-6 py-12 grid grid-cols-2 md:grid-cols-5 gap-8">
@@ -814,9 +856,13 @@ function Footer() {
             <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-3">{c.h}</div>
             <ul className="space-y-2 text-[13px] text-zinc-300">
               {c.items.map((i) => (
-                <li key={i}>
-                  <a className="hover:text-[color:var(--accent)]" href="#">
-                    {i}
+                <li key={i.label}>
+                  <a
+                    className="hover:text-[color:var(--accent)]"
+                    href={i.href}
+                    {...(i.href.startsWith('#') ? {} : EXTERNAL)}
+                  >
+                    {i.label}
                   </a>
                 </li>
               ))}
@@ -835,7 +881,7 @@ function Footer() {
 }
 
 function LandingNav({ theme, setTheme, onEnter, onSignup }: { theme: Theme; setTheme: (t: Theme) => void; onEnter: () => void; onSignup: () => void }) {
-  const { t } = useTranslation('landing');
+  const { t, i18n } = useTranslation('landing');
   return (
     <header className="sticky top-0 z-30 backdrop-blur-md bg-[#09090b]/70 border-b hairline">
       <div className="max-w-6xl mx-auto px-6 h-16 flex items-center gap-5">
@@ -846,8 +892,8 @@ function LandingNav({ theme, setTheme, onEnter, onSignup }: { theme: Theme; setT
           <a href="#features" className="hover:text-zinc-100">{t('nav.features')}</a>
           <a href="#como-funciona" className="hover:text-zinc-100">{t('nav.how')}</a>
           <a href="#security" className="hover:text-zinc-100">{t('nav.security')}</a>
-          {/* Self-hosted: sem seção de preços. */}
-          <a href="#" className="hover:text-zinc-100">{t('nav.docs')}</a>
+          <a href={installGuideUrl(i18n.language)} {...EXTERNAL} className="hover:text-zinc-100">{t('nav.docs')}</a>
+          <a href={PROJECT_LINKS.repo} {...EXTERNAL} className="hover:text-zinc-100">GitHub</a>
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <LanguageSwitcher />
@@ -930,6 +976,7 @@ function Hero({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void
           <Btn variant="outline" size="lg" onClick={onEnter}>
             {t('hero.cta_signin')}
           </Btn>
+          <GithubLink label={t('hero.cta_github')} />
         </div>
 
         {/* Curl install — compacto, single-line, logo abaixo dos CTAs pra
