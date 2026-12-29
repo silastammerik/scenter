@@ -19,7 +19,7 @@
     "@aws-sdk/client-s3": "^3.1195.0",
     "@aws-sdk/client-sesv2": "^3.1195.0",
     "@aws-sdk/s3-request-presigner": "^3.1195.0",
-    "@bull-board/api": "^6.21.3",
+    "@bull-board/api": "^9.15.1",
     "@bull-board/express": "^6.21.3",
     "@prisma/client": "^6.19.3",
     "@repo/types": "workspace:*",
