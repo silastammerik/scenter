@@ -8,7 +8,7 @@
     "features": "Recursos",
     "how": "Como funciona",
     "security": "Segurança",
-    "docs": "Ajuda",
+    "docs": "Instalação",
     "signin": "Entrar",
     "create_account": "Criar conta"
   },
@@ -19,9 +19,10 @@
     "headline_l2_prefix": "controle",
     "headline_l2_suffix": "de seus servidores.",
     "subline": "CVE crítica saiu há 4 horas. Disco bateu 95% às 3 da manhã. O backup nem rodou ontem. Ferramentas genéricas não cruzam vulnerabilidade com seu inventário, logs estão em 8 lugares, e quando o alerta chega o exploit já está rodando. sCenter inverte isso: monitora, cruza com NVD + CISA KEV e te avisa — antes do incidente virar problema.",
-    "modules_label": "módulos · em breve",
+    "modules_label": "módulos opcionais",
     "cta_create": "Criar conta",
     "cta_signin": "Entrar",
+    "cta_github": "Ver no GitHub",
     "shortcut_hint": "agent em 30 segundos via curl",
     "install_cmd_label": "instale o agent no seu servidor",
     "install_cmd_copy": "Copiar",
@@ -186,14 +187,13 @@
     "eyebrow": "tecnologia",
     "headline_l1": "Stack moderna,",
     "headline_l2": "sem mágica.",
-    "subline": "Construído pra ser auditável, portátil e rápido. Sem lock-in de gateway, sem lock-in de cloud, sem JavaScript inflado.",
+    "subline": "Construído pra ser auditável, portátil e rápido. Sem lock-in de cloud, sem JavaScript inflado.",
     "items": [
       { "k": "Agent", "v": "Bash puro · zero dependências exóticas · roda em qualquer Linux" },
       { "k": "Backend", "v": "Express + Prisma + Postgres · TypeScript estrito · workers BullMQ" },
       { "k": "Frontend", "v": "React 19 + Vite + Tailwind 4 · SSR off, app shell minimal" },
       { "k": "Real-time", "v": "Server-Sent Events · eventos chegam sem polling" },
-      { "k": "i18n", "v": "pt-BR · en · es-419 · detecção automática" },
-      { "k": "Gateway", "v": "Adapter pattern · troca em 1 PR" }
+      { "k": "i18n", "v": "pt-BR · en · es-419 · detecção automática" }
     ]
   },
   "cta": {
@@ -207,12 +207,15 @@
   "footer": {
     "tagline": "Monitoramento, segurança e backups pra servidores Linux. Módulos opcionais pra cPanel, Plesk e DirectAdmin. Feito no Brasil 🇧🇷.",
     "version_label": "v{{version}}",
-    "cols": [
-      { "h": "Produto", "items": ["Recursos", "Segurança", "Ajuda"] },
-      { "h": "Empresa", "items": ["Sobre", "Contato", "Status"] },
-      { "h": "Legal", "items": ["Termos", "Privacidade"] }
-    ],
-    "legal_company": "© 2026 sCenter Tecnologia LTDA",
+    "product": "Produto",
+    "project": "Projeto",
+    "support": "Suporte",
+    "install_guide": "Guia de instalação",
+    "releases": "Versões",
+    "issues": "Relatar um problema",
+    "report_vulnerability": "Relatar uma vulnerabilidade",
+    "license": "Licença MIT",
+    "legal_company": "© 2026 Silas Tammerik",
     "legal_hosted": "Open source · self-hosted"
   }
 }

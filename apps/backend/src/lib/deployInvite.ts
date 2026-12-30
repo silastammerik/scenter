@@ -24,6 +24,7 @@ import {
   renderBrandedEmail,
   type EmailTheme,
 } from '@/lib/emailTemplate';
+import { publicApiUrl, publicAppUrl } from '@/lib/publicUrl';
 import { deployInviteStrings, type EmailLocale } from '@/lib/emailI18n';
 
 const SECRET = process.env.JWT_SECRET ?? '';
@@ -32,12 +33,12 @@ const UNSUB_TTL_DAYS = 180;
 
 /** Base pública do backend (onde a rota de opt-out responde). */
 function apiBase(): string {
-  return (process.env.PUBLIC_API_URL?.replace(/\/$/, '') || 'https://api.scenter.cloud');
+  return publicApiUrl() || publicAppUrl();
 }
 
 /** Base pública do frontend (painel). */
 function appBase(): string {
-  return (process.env.PUBLIC_APP_URL?.replace(/\/$/, '') || 'https://app.scenter.cloud');
+  return publicAppUrl();
 }
 
 /** Comando de instalação do agente — mesmo da landing/hero. */

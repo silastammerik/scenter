@@ -25,6 +25,7 @@
     "session_revoked": "Session revoked",
     "user_missing": "User does not exist",
     "slug_generation_failed": "Could not generate a unique slug",
+    "signup_disabled": "Sign-up is closed on this installation. Ask the administrator for access.",
     "email_taken": "Email already registered",
     "verification_email_failed": "Could not send the verification email: {{reason}}",
     "resend_email_failed": "Failed to resend the email: {{reason}}",

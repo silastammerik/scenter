@@ -16,6 +16,7 @@
 import { prisma } from '@/lib/prisma';
 import { getSystemSettings } from '@/lib/systemSettings';
 import { getSmtpSettings } from '@/lib/smtp';
+import { publicAppUrl } from '@/lib/publicUrl';
 import { pickEmailLocale, parseUserPreferences } from '@/lib/emailI18n';
 import {
   nextInviteDueAt,
@@ -33,6 +34,9 @@ export async function runDeployInviteSweepOnce(): Promise<{ sent: number }> {
   // Trata o SMTP desligado como "feature pausada".
   const smtp = await getSmtpSettings();
   if (!smtp.active || !smtp.apiKey) return { sent: 0 };
+
+  // Sem a URL pública da instalação os links do e-mail sairiam quebrados.
+  if (!publicAppUrl()) return { sent: 0 };
 
   const scheduleDays = parseScheduleDays(sys.deployInviteScheduleDays);
   const repeatDays = sys.deployInviteRepeatDays;

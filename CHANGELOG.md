@@ -1,5 +1,21 @@
 # Changelog
 
+## [2.0.1](https://github.com/silastammerik/scenter/compare/v2.0.0...v2.0.1) (2026-12-29)
+
+
+### Features
+
+* **cadastro:** SIGNUP_ENABLED=false fecha a criação de contas, inclusive pelo Google. Quem já tem conta continua entrando ([547d6ac](https://github.com/silastammerik/scenter/commit/547d6ac08b8e895789d9b0beea9a2ea461080b5a))
+* **landing:** SHOWCASE_SITE=true deixa a página inicial só como apresentação do projeto, sem entrar nem criar conta ([547d6ac](https://github.com/silastammerik/scenter/commit/547d6ac08b8e895789d9b0beea9a2ea461080b5a))
+
+
+### Bug Fixes
+
+* **crm:** convite por e-mail vem desligado por padrão. Quem já salvou as configurações do sistema na 2.0.0 deve conferir a opção no admin ([bdc2dee](https://github.com/silastammerik/scenter/commit/bdc2dee082cfafe3c9fdc304793a582bfca6fed8))
+* **crm:** links do convite por e-mail apontam sempre para a própria instalação ([bdc2dee](https://github.com/silastammerik/scenter/commit/bdc2dee082cfafe3c9fdc304793a582bfca6fed8))
+* **landing:** links para o GitHub, o guia de instalação e o suporte, no lugar dos que não levavam a lugar nenhum ([3ff04a6](https://github.com/silastammerik/scenter/commit/3ff04a6dcccf91178513d4eb18ef5eaee107f859))
+* **landing:** rodapé e metadados sem nome de empresa ([547d6ac](https://github.com/silastammerik/scenter/commit/547d6ac08b8e895789d9b0beea9a2ea461080b5a))
+
 ## [2.0.0](https://github.com/silastammerik/scenter/compare/v1.3.0...v2.0.0) (2026-12-22)
 
 

@@ -12,6 +12,7 @@
 // front remove no mount — evita a fragilidade de hydration mismatch.
 
 import type { LandingLocale } from '@/lib/landingContent';
+import type { SiteMode } from '@/lib/siteMode';
 
 // URLs públicas da instalação. O compose define PUBLIC_API_URL/PUBLIC_APP_URL
 // com o domínio do usuário; sem env, vale a origem da própria requisição
@@ -31,6 +32,17 @@ const HERO_INSTALL_CMD = `curl -fsSL ${DOMAIN_PLACEHOLDER}/agent/install.sh | su
 const APP_SIGNUP = `${ENV_APP_URL}/signup`;
 const APP_LOGIN = `${ENV_APP_URL}/login`;
 
+// Modo apresentação: no lugar de conta e agent, o repositório do projeto.
+const REPO_URL = 'https://github.com/silastammerik/scenter';
+const CLONE_CMD = `git clone ${REPO_URL}.git`;
+
+/** Guia de instalação no idioma (espelha `installGuideUrl` do frontend). */
+function installGuideUrl(locale: string): string {
+  if (locale.startsWith('pt')) return `${REPO_URL}/blob/main/docs/pt-BR/README.md`;
+  if (locale.startsWith('es')) return `${REPO_URL}/blob/main/docs/es/README.md`;
+  return `${REPO_URL}#readme`;
+}
+
 export interface LandingRenderInput {
   /** index.html cru (com os asset tags hasheados do build atual). */
   template: string;
@@ -39,6 +51,8 @@ export interface LandingRenderInput {
   get: (key: string) => string;
   /** Só os overrides do banco (pro boot script — o front já tem os defaults). */
   overrides: Record<string, string>;
+  /** Cadastro aberto? Página só de apresentação? */
+  site: SiteMode;
 }
 
 function escapeHtml(s: string): string {
@@ -51,7 +65,7 @@ function escapeHtml(s: string): string {
 }
 
 /** Bloco visível do hero — replica o topo do hero React (Variant B). */
-function heroBlock(get: (k: string) => string): string {
+function heroBlock(get: (k: string) => string, locale: string, site: SiteMode): string {
   const badgeNew = escapeHtml(get('hero.badge_new'));
   const badgeText = escapeHtml(get('hero.badge_text'));
   const l1 = escapeHtml(get('hero.headline_l1'));
@@ -60,7 +74,20 @@ function heroBlock(get: (k: string) => string): string {
   const subline = escapeHtml(get('hero.subline'));
   const ctaCreate = escapeHtml(get('hero.cta_create'));
   const ctaSignin = escapeHtml(get('hero.cta_signin'));
+  const ctaGithub = escapeHtml(get('hero.cta_github'));
   const modulesLabel = escapeHtml(get('hero.modules_label'));
+
+  const primary = 'text-zinc-950 font-medium border border-transparent shadow-sm" style="background:var(--accent)';
+  const outline = 'border hairline bg-white/[.02]';
+  const link = (href: string, label: string, look: string): string =>
+    `<a href="${href}" class="ring-accent rounded-md inline-flex items-center justify-center gap-1.5 transition-colors h-10 text-[14px] px-4 ${look}">${label}</a>`;
+  const access = site.showcase
+    ? link(installGuideUrl(locale), escapeHtml(get('footer.install_guide')), primary)
+    : [
+        site.signupEnabled ? link(APP_SIGNUP, ctaCreate, primary) : '',
+        link(APP_LOGIN, ctaSignin, site.signupEnabled ? outline : primary),
+      ].join('');
+  const command = site.showcase ? CLONE_CMD : HERO_INSTALL_CMD;
 
   // Classes espelham o Btn lg (primary/outline) e o markup do hero React, pra
   // o #ssr-hero ficar visualmente idêntico até o React montar e removê-lo.
@@ -80,13 +107,13 @@ function heroBlock(get: (k: string) => string): string {
     </h1>
     <p class="mt-5 text-zinc-400 text-[16px] md:text-[17px] max-w-2xl mx-auto leading-relaxed">${subline}</p>
     <div class="mt-6 flex flex-wrap justify-center items-center gap-3">
-      <a href="${APP_SIGNUP}" class="ring-accent rounded-md inline-flex items-center justify-center gap-1.5 transition-colors h-10 text-[14px] px-4 text-zinc-950 font-medium border border-transparent shadow-sm" style="background:var(--accent)">${ctaCreate}</a>
-      <a href="${APP_LOGIN}" class="ring-accent rounded-md inline-flex items-center justify-center gap-1.5 transition-colors h-10 text-[14px] px-4 border hairline bg-white/[.02]">${ctaSignin}</a>
+      ${access}
+      ${link(REPO_URL, ctaGithub, outline)}
     </div>
     <div class="mt-5 flex justify-center">
       <div class="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-md border hairline font-mono text-[12px] text-zinc-300 bg-white/[.03] max-w-full">
         <span class="text-[color:var(--accent)] shrink-0 select-none">$</span>
-        <code class="truncate whitespace-nowrap overflow-x-auto">${escapeHtml(HERO_INSTALL_CMD)}</code>
+        <code class="truncate whitespace-nowrap overflow-x-auto">${escapeHtml(command)}</code>
       </div>
     </div>
     <div class="mt-10 text-[11px] font-mono uppercase tracking-[.2em] text-zinc-500">${modulesLabel}</div>
@@ -103,9 +130,28 @@ function replaceMeta(html: string, kind: 'name' | 'property', key: string, value
   return html.replace(re2, `$1${value}$2`);
 }
 
-export function renderLandingHtml(input: LandingRenderInput): string {
-  const { template, locale, get, overrides } = input;
+/**
+ * Tira do <noscript> o que não vale no modo atual: o link de criar conta e,
+ * no modo apresentação, também o de entrar e o comando do agent.
+ */
+export function applySiteMode(template: string, site: SiteMode): string {
   let html = template;
+  if (!site.signupEnabled) {
+    html = html
+      .replace(/<a href="\/signup">[^<]*<\/a>\s*·\s*/g, '')
+      .replace(/\s*·\s*<a href="\/signup">[^<]*<\/a>/g, '');
+  }
+  if (site.showcase) {
+    html = html.replace(/<a href="\/login">[^<]*<\/a>/g, `<a href="${REPO_URL}">GitHub</a>`);
+    html = html.replaceAll(HERO_INSTALL_CMD, CLONE_CMD);
+    html = html.replaceAll('Instale o agent no seu servidor:', 'Instale no seu servidor:');
+  }
+  return html;
+}
+
+export function renderLandingHtml(input: LandingRenderInput): string {
+  const { template, locale, get, overrides, site } = input;
+  let html = applySiteMode(template, site);
 
   const title = get('seo.title');
   const desc = get('seo.description');
@@ -145,10 +191,10 @@ export function renderLandingHtml(input: LandingRenderInput): string {
   }
 
   // 3. #ssr-hero antes do #root
-  html = html.replace('<div id="root"></div>', `${heroBlock(get)}\n    <div id="root"></div>`);
+  html = html.replace('<div id="root"></div>', `${heroBlock(get, locale, site)}\n    <div id="root"></div>`);
 
   // 4. boot script (overrides p/ o i18n mesclar sincronamente). Escapa </script>.
-  const bootJson = JSON.stringify({ locale, overrides }).replace(/<\//g, '<\\/');
+  const bootJson = JSON.stringify({ locale, overrides, site }).replace(/<\//g, '<\\/');
   const bootScript = `<script>window.__LANDING_BOOT__=${bootJson};</script>`;
   html = html.replace(/<script\s+type="module"/, `${bootScript}\n    <script type="module"`);
 

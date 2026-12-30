@@ -565,7 +565,7 @@ model SystemSettings {
 
   /**
    * CRM — convite de deploy (ver Workspace.deployInvite*). Controles globais:
-   *   - deployInviteEnabled: kill-switch da regra inteira (default ligado;
+   *   - deployInviteEnabled: liga a regra inteira (default desligado;
    *     mesmo ligado só dispara se o SMTP estiver ativo).
    *   - deployInviteScheduleDays: JSON de offsets em DIAS desde o signup pros
    *     primeiros convites (ex.: [1,3,7] = D+1, D+3, D+7).
@@ -573,7 +573,7 @@ model SystemSettings {
    *     (0 = não repete, para após a agenda).
    *   - deployInviteMaxCount: teto total de convites (0 = ilimitado).
    */
-  deployInviteEnabled      Boolean @default(true)
+  deployInviteEnabled      Boolean @default(false)
   deployInviteScheduleDays String  @default("[1,3,7]")
   deployInviteRepeatDays   Int     @default(30)
   deployInviteMaxCount     Int     @default(6)

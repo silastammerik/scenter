@@ -908,7 +908,13 @@ export const api = {
 
   // Brand público (não exige auth)
   getBrand: () =>
-    request<{ brandAccent: string; brandFont: string; brandThemeDefault: 'dark' | 'light' }>(
+    request<{
+      brandAccent: string;
+      brandFont: string;
+      brandThemeDefault: 'dark' | 'light';
+      signupEnabled?: boolean;
+      showcase?: boolean;
+    }>(
       '/api/brand',
     ),
 

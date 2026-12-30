@@ -13,6 +13,7 @@ import {
   localeFromPath,
 } from '@/lib/locale';
 import { applyTheme, applyAccent, applyDisplayFont } from '@/lib/preferences';
+import { setSiteMode, type SiteMode } from '@/lib/siteMode';
 
 // Boot SÍNCRONO do tema — antes do React montar. Sem isso o primeiro
 // paint usa CSS default (sem html.dark/html.light), e componentes como
@@ -80,11 +81,16 @@ if (typeof window !== 'undefined') {
 // via fetch depois (idempotente).
 declare global {
   interface Window {
-    __LANDING_BOOT__?: { locale: string; overrides: Record<string, string> };
+    __LANDING_BOOT__?: {
+      locale: string;
+      overrides: Record<string, string>;
+      site?: SiteMode;
+    };
   }
 }
 if (typeof window !== 'undefined' && window.__LANDING_BOOT__) {
   const boot = window.__LANDING_BOOT__;
+  setSiteMode(boot.site);
   try {
     if (boot.overrides && Object.keys(boot.overrides).length > 0) {
       // unflatten: {"hero.subline": "x"} → {hero: {subline: "x"}}

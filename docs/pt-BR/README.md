@@ -9,7 +9,7 @@
 > alertas que disparam antes do incidente. Módulos opcionais pra cPanel,
 > Plesk e DirectAdmin.
 
-[![version](https://img.shields.io/badge/version-2.0.0-blue)](https://github.com/silastammerik/scenter)
+[![version](https://img.shields.io/badge/version-2.0.1-blue)](https://github.com/silastammerik/scenter)
 [![node](https://img.shields.io/badge/node-22.x-success)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-10.x-orange)](https://pnpm.io)
 [![license](https://img.shields.io/badge/license-MIT-green)](#licença)
@@ -107,6 +107,8 @@ Depois é só apontar o domínio pra porta exposta (padrão `80`). Pronto:
   cadastro devolve 503.
 - Alternativa: **Google OAuth** (tela **Admin → Login Google**) — usuário
   loga/cria conta direto pelo Google, sem email de verificação.
+- Para fechar o cadastro, use `SIGNUP_ENABLED=false` no `.env` e rode
+  `up -d` de novo. Quem já tem conta continua entrando.
 
 Variáveis do `.env` completas: veja [`.env.example`](../../.env.example)
 (`NVD_API_KEY` e `CVE_NOW_API_KEY` opcionais aceleram/ampliam o sync de CVEs).

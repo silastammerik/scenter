@@ -26,6 +26,7 @@ import { ToastProvider } from '@/components/Toast';
 import { AuthProvider, useAuth } from '@/lib/AuthContext';
 import { usePreferences, applyBrand } from '@/lib/preferences';
 import { api } from '@/lib/api';
+import { setSiteMode, useSiteMode } from '@/lib/siteMode';
 import type { Theme } from '@/components/ui';
 
 type View = 'landing' | 'dashboard';
@@ -60,6 +61,7 @@ function defaultView(): View {
 function Shell() {
   const { prefs, setPref, reset } = usePreferences();
   const { user, loading } = useAuth();
+  const { signupEnabled } = useSiteMode();
   const [view, setView] = useState<View>(() => defaultView());
 
   // SSR: remove o #ssr-hero (hero pré-pintado pelo backend) assim que o React
@@ -72,9 +74,11 @@ function Shell() {
   // Modo "criar conta" no auth screen. Toggle local — não persiste em
   // URL pra evitar bookmark de signup que confunde. /signup vira
   // shortcut acessado via link do Login.
-  const [authMode, setAuthMode] = useState<'login' | 'signup'>(() =>
+  const [authModeRaw, setAuthMode] = useState<'login' | 'signup'>(() =>
     typeof location !== 'undefined' && location.pathname.startsWith('/signup') ? 'signup' : 'login',
   );
+  // Cadastro fechado: /signup mostra o login.
+  const authMode = signupEnabled ? authModeRaw : 'login';
   // Pós-logout: sempre cair na tela de login (mesmo que o user estava
   // no signup antes). Comparamos com o valor anterior pra disparar só
   // na transição user→null, não em mounts onde user já era null.
@@ -112,6 +116,7 @@ function Shell() {
       .getBrand()
       .then((b) => {
         applyBrand(b.brandAccent);
+        setSiteMode(b);
         try {
           localStorage.setItem(cacheKey, JSON.stringify({ accent: b.brandAccent, at: Date.now() }));
         } catch {
@@ -212,7 +217,7 @@ function Shell() {
         <InstallApprove
           code={code}
           onLogin={() => setAuthMode('login')}
-          onSignup={() => setAuthMode('signup')}
+          onSignup={signupEnabled ? () => setAuthMode('signup') : undefined}
           onHome={goLanding}
           theme={theme}
           setTheme={setTheme}
@@ -256,7 +261,7 @@ function Shell() {
     if (authMode === 'signup') {
       return <Signup onGoToLogin={() => setAuthMode('login')} onHome={goLanding} theme={theme} setTheme={setTheme} />;
     }
-    return <Login onGoToSignup={() => setAuthMode('signup')} onHome={goLanding} theme={theme} setTheme={setTheme} />;
+    return <Login onGoToSignup={signupEnabled ? () => setAuthMode('signup') : undefined} onHome={goLanding} theme={theme} setTheme={setTheme} />;
   }
 
   return (

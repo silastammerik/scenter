@@ -9,7 +9,7 @@
 > backups and alerts that fire before the incident. Optional modules for
 > cPanel, Plesk and DirectAdmin.
 
-[![version](https://img.shields.io/badge/version-2.0.0-blue)](https://github.com/silastammerik/scenter)
+[![version](https://img.shields.io/badge/version-2.0.1-blue)](https://github.com/silastammerik/scenter)
 [![node](https://img.shields.io/badge/node-22.x-success)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-10.x-orange)](https://pnpm.io)
 [![license](https://img.shields.io/badge/license-MIT-green)](#license)
@@ -111,6 +111,8 @@ Then just point the domain to the exposed port (default `80`). That's it:
 - Alternative: **Google OAuth** (**Admin → Login Google** screen). The user
   signs in or creates an account directly with Google, with no verification
   email.
+- To close sign-up, set `SIGNUP_ENABLED=false` in the `.env` and run
+  `up -d` again. Existing accounts keep signing in.
 
 Full list of `.env` variables: see [`.env.example`](.env.example)
 (the optional `NVD_API_KEY` and `CVE_NOW_API_KEY` speed up and broaden the

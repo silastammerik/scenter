@@ -9,7 +9,7 @@
 > auditados y alertas que se disparan antes del incidente. Módulos
 > opcionales para cPanel, Plesk y DirectAdmin.
 
-[![version](https://img.shields.io/badge/version-2.0.0-blue)](https://github.com/silastammerik/scenter)
+[![version](https://img.shields.io/badge/version-2.0.1-blue)](https://github.com/silastammerik/scenter)
 [![node](https://img.shields.io/badge/node-22.x-success)](https://nodejs.org)
 [![pnpm](https://img.shields.io/badge/pnpm-10.x-orange)](https://pnpm.io)
 [![license](https://img.shields.io/badge/license-MIT-green)](#licencia)
@@ -112,6 +112,8 @@ Después solo apunta el dominio al puerto expuesto (por defecto `80`). Listo:
 - Alternativa: **Google OAuth** (pantalla **Admin → Login Google**). El
   usuario inicia sesión o crea su cuenta directo con Google, sin email de
   verificación.
+- Para cerrar el registro, usa `SIGNUP_ENABLED=false` en el `.env` y ejecuta
+  `up -d` de nuevo. Quien ya tiene cuenta sigue entrando.
 
 Variables completas del `.env`: consulta [`.env.example`](../../.env.example)
 (`NVD_API_KEY` y `CVE_NOW_API_KEY`, opcionales, aceleran y amplían el sync de

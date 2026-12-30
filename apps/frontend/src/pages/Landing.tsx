@@ -17,6 +17,8 @@ import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { PanelBrandLogo } from '@/components/PanelBrandLogo';
 import { useSeoHead, jsonLd } from '@/lib/seo';
 import { api, heroInstallCommand, heroInstallCommandFor, type InstallOs } from '@/lib/api';
+import { useSiteMode } from '@/lib/siteMode';
+import { CLONE_COMMAND, installGuideUrl, PROJECT_LINKS } from '@/lib/projectLinks';
 import { OsToggle } from '@/components/OsToggle';
 
 /**
@@ -736,7 +738,8 @@ function CtaSection({ onEnter, onSignup }: { onEnter: () => void; onSignup: () =
   const { t } = useTranslation('landing');
   // Resolve pro domínio atual: a própria URL onde a landing está.
   const [os, setOs] = useState<InstallOs>('linux');
-  const installCmd = heroInstallCommandFor(os);
+  const { showcase } = useSiteMode();
+  const installCmd = showcase ? CLONE_COMMAND : heroInstallCommandFor(os);
   return (
     <section className="border-t hairline">
       <div className="max-w-6xl mx-auto px-6 py-28 relative overflow-hidden">
@@ -755,15 +758,16 @@ function CtaSection({ onEnter, onSignup }: { onEnter: () => void; onSignup: () =
           </h2>
           <p className="mt-6 text-zinc-400 text-[16px] max-w-xl mx-auto">{t('cta.subline')}</p>
           <div className="mt-10 flex flex-wrap justify-center gap-3">
-            <Btn variant="primary" size="lg" onClick={onSignup}>
-              {t('cta.create')} <I.ArrowR size={14} />
-            </Btn>
-            <Btn variant="outline" size="lg" onClick={onEnter}>
-              <I.ArrowR size={14} /> {t('cta.signin')}
-            </Btn>
+            <AccessButtons
+              create={t('cta.create')}
+              signin={t('cta.signin')}
+              onEnter={onEnter}
+              onSignup={onSignup}
+            />
+            <GithubLink label={t('hero.cta_github')} />
           </div>
           <div className="mt-8 flex justify-center">
-            <OsToggle value={os} onChange={setOs} />
+            {!showcase && <OsToggle value={os} onChange={setOs} />}
           </div>
           <div className="mt-2 inline-flex items-center gap-3 px-3 py-2 rounded-md border hairline font-mono text-[11.5px] text-zinc-400 bg-white/[.02] max-w-full overflow-x-auto">
             <span className="text-[color:var(--accent)] shrink-0">{os === 'windows' ? 'PS>' : '$'}</span>
@@ -785,6 +789,64 @@ function CtaSection({ onEnter, onSignup }: { onEnter: () => void; onSignup: () =
   );
 }
 
+const EXTERNAL = { target: '_blank', rel: 'noopener noreferrer' } as const;
+
+/** Botão-link (mesma cara do Btn outline lg) pro repositório. */
+function GithubLink({ label }: { label: string }) {
+  return (
+    <a
+      href={PROJECT_LINKS.repo}
+      {...EXTERNAL}
+      className="ring-accent rounded-md inline-flex items-center justify-center gap-1.5 transition-colors h-10 text-[14px] px-4 border hairline bg-white/[.02] hover:bg-white/[.05]"
+    >
+      {label} <I.External size={13} />
+    </a>
+  );
+}
+
+/**
+ * Botões principais: criar conta e entrar. Com o cadastro fechado fica só o
+ * entrar; no modo apresentação os dois dão lugar ao guia de instalação.
+ */
+function AccessButtons({
+  create,
+  signin,
+  onEnter,
+  onSignup,
+}: {
+  create: string;
+  signin: string;
+  onEnter: () => void;
+  onSignup: () => void;
+}) {
+  const { t, i18n } = useTranslation('landing');
+  const { signupEnabled, showcase } = useSiteMode();
+  if (showcase) {
+    return (
+      <a
+        href={installGuideUrl(i18n.language)}
+        {...EXTERNAL}
+        className="ring-accent rounded-md inline-flex items-center justify-center gap-1.5 transition-colors h-10 text-[14px] px-4 text-zinc-950 font-medium border border-transparent shadow-sm hover:opacity-90"
+        style={{ background: 'var(--accent)' }}
+      >
+        {t('footer.install_guide')} <I.ArrowR size={14} />
+      </a>
+    );
+  }
+  return (
+    <>
+      {signupEnabled && (
+        <Btn variant="primary" size="lg" onClick={onSignup}>
+          {create} <I.ArrowR size={14} />
+        </Btn>
+      )}
+      <Btn variant={signupEnabled ? 'outline' : 'primary'} size="lg" onClick={onEnter}>
+        {signin}
+      </Btn>
+    </>
+  );
+}
+
 /** Logo da landing → volta pro topo (home), sem reload e limpando o hash. */
 function goLandingHome(e: MouseEvent) {
   e.preventDefault();
@@ -795,8 +857,33 @@ function goLandingHome(e: MouseEvent) {
 }
 
 function Footer() {
-  const { t } = useTranslation('landing');
-  const cols = t('footer.cols', { returnObjects: true }) as Array<{ h: string; items: string[] }>;
+  const { t, i18n } = useTranslation('landing');
+  const cols: Array<{ h: string; items: Array<{ label: string; href: string }> }> = [
+    {
+      h: t('footer.product'),
+      items: [
+        { label: t('nav.features'), href: '#features' },
+        { label: t('nav.security'), href: '#security' },
+        { label: t('footer.install_guide'), href: installGuideUrl(i18n.language) },
+      ],
+    },
+    {
+      h: t('footer.project'),
+      items: [
+        { label: 'GitHub', href: PROJECT_LINKS.repo },
+        { label: t('footer.releases'), href: PROJECT_LINKS.releases },
+        { label: 'X', href: PROJECT_LINKS.x },
+      ],
+    },
+    {
+      h: t('footer.support'),
+      items: [
+        { label: t('footer.issues'), href: PROJECT_LINKS.issues },
+        { label: t('footer.report_vulnerability'), href: PROJECT_LINKS.security },
+        { label: t('footer.license'), href: PROJECT_LINKS.license },
+      ],
+    },
+  ];
   return (
     <footer className="border-t hairline">
       <div className="max-w-6xl mx-auto px-6 py-12 grid grid-cols-2 md:grid-cols-5 gap-8">
@@ -814,9 +901,13 @@ function Footer() {
             <div className="text-[11px] uppercase tracking-wider text-zinc-500 mb-3">{c.h}</div>
             <ul className="space-y-2 text-[13px] text-zinc-300">
               {c.items.map((i) => (
-                <li key={i}>
-                  <a className="hover:text-[color:var(--accent)]" href="#">
-                    {i}
+                <li key={i.label}>
+                  <a
+                    className="hover:text-[color:var(--accent)]"
+                    href={i.href}
+                    {...(i.href.startsWith('#') ? {} : EXTERNAL)}
+                  >
+                    {i.label}
                   </a>
                 </li>
               ))}
@@ -835,7 +926,8 @@ function Footer() {
 }
 
 function LandingNav({ theme, setTheme, onEnter, onSignup }: { theme: Theme; setTheme: (t: Theme) => void; onEnter: () => void; onSignup: () => void }) {
-  const { t } = useTranslation('landing');
+  const { t, i18n } = useTranslation('landing');
+  const { signupEnabled, showcase } = useSiteMode();
   return (
     <header className="sticky top-0 z-30 backdrop-blur-md bg-[#09090b]/70 border-b hairline">
       <div className="max-w-6xl mx-auto px-6 h-16 flex items-center gap-5">
@@ -846,18 +938,22 @@ function LandingNav({ theme, setTheme, onEnter, onSignup }: { theme: Theme; setT
           <a href="#features" className="hover:text-zinc-100">{t('nav.features')}</a>
           <a href="#como-funciona" className="hover:text-zinc-100">{t('nav.how')}</a>
           <a href="#security" className="hover:text-zinc-100">{t('nav.security')}</a>
-          {/* Self-hosted: sem seção de preços. */}
-          <a href="#" className="hover:text-zinc-100">{t('nav.docs')}</a>
+          <a href={installGuideUrl(i18n.language)} {...EXTERNAL} className="hover:text-zinc-100">{t('nav.docs')}</a>
+          <a href={PROJECT_LINKS.repo} {...EXTERNAL} className="hover:text-zinc-100">GitHub</a>
         </nav>
         <div className="ml-auto flex items-center gap-2">
           <LanguageSwitcher />
           <ThemeToggle theme={theme} setTheme={setTheme} />
-          <Btn variant="ghost" size="sm" onClick={onEnter}>
-            {t('nav.signin')}
-          </Btn>
-          <Btn variant="primary" size="sm" onClick={onSignup}>
-            {t('nav.create_account')} <I.ArrowR size={12} />
-          </Btn>
+          {!showcase && (
+            <Btn variant={signupEnabled ? 'ghost' : 'primary'} size="sm" onClick={onEnter}>
+              {t('nav.signin')}
+            </Btn>
+          )}
+          {signupEnabled && (
+            <Btn variant="primary" size="sm" onClick={onSignup}>
+              {t('nav.create_account')} <I.ArrowR size={12} />
+            </Btn>
+          )}
         </div>
       </div>
     </header>
@@ -881,7 +977,9 @@ function Hero({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void
   const { t } = useTranslation('landing');
   const [copied, setCopied] = useState(false);
   const [os, setOs] = useState<InstallOs>('linux');
-  const installCmd = os === 'windows' ? heroInstallCommandFor('windows') : HERO_INSTALL_CMD;
+  const { showcase } = useSiteMode();
+  const agentCmd = os === 'windows' ? heroInstallCommandFor('windows') : HERO_INSTALL_CMD;
+  const installCmd = showcase ? CLONE_COMMAND : agentCmd;
   const onCopy = () => {
     void navigator.clipboard.writeText(installCmd);
     setCopied(true);
@@ -924,18 +1022,19 @@ function Hero({ onEnter, onSignup }: { onEnter: () => void; onSignup: () => void
         </p>
 
         <div className="mt-6 flex flex-wrap justify-center items-center gap-3">
-          <Btn variant="primary" size="lg" onClick={onSignup}>
-            {t('hero.cta_create')} <I.ArrowR size={14} />
-          </Btn>
-          <Btn variant="outline" size="lg" onClick={onEnter}>
-            {t('hero.cta_signin')}
-          </Btn>
+          <AccessButtons
+            create={t('hero.cta_create')}
+            signin={t('hero.cta_signin')}
+            onEnter={onEnter}
+            onSignup={onSignup}
+          />
+          <GithubLink label={t('hero.cta_github')} />
         </div>
 
         {/* Curl install — compacto, single-line, logo abaixo dos CTAs pra
             ficar visível na 1ª dobra sem competir com o headline. */}
         <div className="mt-5 flex flex-col items-center gap-2">
-          <OsToggle value={os} onChange={setOs} />
+          {!showcase && <OsToggle value={os} onChange={setOs} />}
           <div className="inline-flex items-center gap-2.5 px-3 py-1.5 rounded-md border hairline font-mono text-[12px] text-zinc-300 bg-white/[.03] max-w-full">
             <span className="text-[color:var(--accent)] shrink-0 select-none">{os === 'windows' ? 'PS>' : '$'}</span>
             <code className="truncate whitespace-nowrap overflow-x-auto">

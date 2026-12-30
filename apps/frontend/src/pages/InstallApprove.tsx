@@ -48,7 +48,8 @@ export function InstallApprove({
   code: string;
   /** Chamado quando user precisa logar (já preserva o code pra voltar pra cá). */
   onLogin: () => void;
-  onSignup: () => void;
+  /** Ausente = cadastro fechado nesta instalação. */
+  onSignup?: () => void;
   onHome: () => void;
   theme: Theme;
   setTheme: (t: Theme) => void;
@@ -141,10 +142,12 @@ export function InstallApprove({
                 </p>
               </div>
               <div className="flex flex-col gap-2">
-                <Btn variant="primary" size="lg" onClick={onSignup}>
-                  {t('install.cta_signup')} <I.ArrowR size={13} />
-                </Btn>
-                <Btn variant="outline" size="lg" onClick={onLogin}>
+                {onSignup && (
+                  <Btn variant="primary" size="lg" onClick={onSignup}>
+                    {t('install.cta_signup')} <I.ArrowR size={13} />
+                  </Btn>
+                )}
+                <Btn variant={onSignup ? 'outline' : 'primary'} size="lg" onClick={onLogin}>
                   {t('install.cta_login')}
                 </Btn>
               </div>

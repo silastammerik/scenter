@@ -134,7 +134,6 @@ export const jsonLd = {
       '@context': 'https://schema.org',
       '@type': 'Organization',
       name: 'sCenter',
-      legalName: 'sCenter Tecnologia LTDA',
       url: opts.url,
       ...(opts.logoUrl ? { logo: opts.logoUrl } : {}),
       ...(opts.sameAs?.length ? { sameAs: opts.sameAs } : {}),
