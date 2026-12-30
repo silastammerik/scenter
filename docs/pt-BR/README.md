@@ -107,6 +107,8 @@ Depois é só apontar o domínio pra porta exposta (padrão `80`). Pronto:
   cadastro devolve 503.
 - Alternativa: **Google OAuth** (tela **Admin → Login Google**) — usuário
   loga/cria conta direto pelo Google, sem email de verificação.
+- Para fechar o cadastro, use `SIGNUP_ENABLED=false` no `.env` e rode
+  `up -d` de novo. Quem já tem conta continua entrando.
 
 Variáveis do `.env` completas: veja [`.env.example`](../../.env.example)
 (`NVD_API_KEY` e `CVE_NOW_API_KEY` opcionais aceleram/ampliam o sync de CVEs).

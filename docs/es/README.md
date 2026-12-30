@@ -112,6 +112,8 @@ Después solo apunta el dominio al puerto expuesto (por defecto `80`). Listo:
 - Alternativa: **Google OAuth** (pantalla **Admin → Login Google**). El
   usuario inicia sesión o crea su cuenta directo con Google, sin email de
   verificación.
+- Para cerrar el registro, usa `SIGNUP_ENABLED=false` en el `.env` y ejecuta
+  `up -d` de nuevo. Quien ya tiene cuenta sigue entrando.
 
 Variables completas del `.env`: consulta [`.env.example`](../../.env.example)
 (`NVD_API_KEY` y `CVE_NOW_API_KEY`, opcionales, aceleran y amplían el sync de

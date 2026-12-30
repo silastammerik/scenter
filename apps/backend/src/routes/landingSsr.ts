@@ -16,7 +16,8 @@ import {
   type LandingLocale,
 } from '@/lib/landingContent';
 import { getLandingDefault } from '@/lib/landingDefaults';
-import { applyPublicUrls, renderLandingHtml } from '@/lib/landingHtml';
+import { applyPublicUrls, applySiteMode, renderLandingHtml } from '@/lib/landingHtml';
+import { getSiteMode } from '@/lib/siteMode';
 
 export const landingSsrRouter = Router();
 
@@ -57,6 +58,7 @@ async function fetchTemplate(): Promise<string> {
 }
 
 landingSsrRouter.get('/', async (req: Request, res: Response) => {
+  const site = getSiteMode();
   let template: string;
   try {
     template = await fetchTemplate();
@@ -71,17 +73,19 @@ landingSsrRouter.get('/', async (req: Request, res: Response) => {
   const host = (req.headers['x-forwarded-host'] ?? req.headers.host ?? '').toString();
   const origin = publicOrigin(req, host);
   if (host.startsWith('app.')) {
-    res.set('Cache-Control', 'no-store').type('text/html').send(applyPublicUrls(template, origin));
+    res.set('Cache-Control', 'no-store').type('text/html').send(applyPublicUrls(applySiteMode(template, site), origin));
     return;
   }
 
   const locale = detectLocale(req);
   const assetHash = assetHashOf(template);
+  // O modo do site entra na chave: mudar o .env vale já no próximo boot.
+  const mode = site.showcase ? 'showcase' : site.signupEnabled ? 'open' : 'closed';
   try {
-    const html = await cached(`landing:html:${locale}:${assetHash}`, TEMPLATE_TTL_SEC, async () => {
+    const html = await cached(`landing:html:${locale}:${assetHash}:${mode}`, TEMPLATE_TTL_SEC, async () => {
       const overrides = await getLandingOverridesForLocale(locale);
       const get = (key: string): string => overrides[key] ?? getLandingDefault(locale, key);
-      return renderLandingHtml({ template, locale, get, overrides });
+      return renderLandingHtml({ template, locale, get, overrides, site });
     });
     // no-store: edição no admin (que invalida o Redis) aparece na hora; o
     // Cloudflare/edge não segura HTML estático.
@@ -89,6 +93,6 @@ landingSsrRouter.get('/', async (req: Request, res: Response) => {
     res.type('text/html').send(applyPublicUrls(html, origin));
   } catch (err) {
     console.error('[landingSsr] render falhou, servindo template cru:', (err as Error).message);
-    res.set('Cache-Control', 'no-store').type('text/html').send(applyPublicUrls(template, origin));
+    res.set('Cache-Control', 'no-store').type('text/html').send(applyPublicUrls(applySiteMode(template, site), origin));
   }
 });

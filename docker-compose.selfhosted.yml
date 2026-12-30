@@ -106,6 +106,8 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
       ADMIN_NAME: ${ADMIN_NAME:-Admin}
+      # false = ninguém cria conta sozinho (quem já tem conta entra normal).
+      SIGNUP_ENABLED: ${SIGNUP_ENABLED:-true}
       NVD_API_KEY: ${NVD_API_KEY:-}
       CVE_NOW_API_KEY: ${CVE_NOW_API_KEY:-}
     volumes:

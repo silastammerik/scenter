@@ -25,6 +25,7 @@
     "session_revoked": "sessão revogada",
     "user_missing": "usuário inexistente",
     "slug_generation_failed": "não foi possível gerar slug único",
+    "signup_disabled": "O cadastro está fechado nesta instalação. Peça acesso ao administrador.",
     "email_taken": "email já cadastrado",
     "verification_email_failed": "não foi possível enviar o email de verificação: {{reason}}",
     "resend_email_failed": "falha ao reenviar email: {{reason}}",

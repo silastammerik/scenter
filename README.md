@@ -111,6 +111,8 @@ Then just point the domain to the exposed port (default `80`). That's it:
 - Alternative: **Google OAuth** (**Admin → Login Google** screen). The user
   signs in or creates an account directly with Google, with no verification
   email.
+- To close sign-up, set `SIGNUP_ENABLED=false` in the `.env` and run
+  `up -d` again. Existing accounts keep signing in.
 
 Full list of `.env` variables: see [`.env.example`](.env.example)
 (the optional `NVD_API_KEY` and `CVE_NOW_API_KEY` speed up and broaden the

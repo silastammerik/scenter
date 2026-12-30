@@ -35,10 +35,16 @@ import {
   VERIFICATION_LIMITS,
   verifyAndConsume,
 } from '@/lib/signupVerification';
+import { getSiteMode } from '@/lib/siteMode';
 import { pickEmailLocaleFromRequest } from '@/lib/emailI18n';
 import { getGoogleSettings, isGoogleEnabled, verifyGoogleIdToken } from '@/lib/googleOAuth';
 
 const router = Router();
+
+/** Cadastro fechado nesta instalação (SIGNUP_ENABLED / SHOWCASE_SITE)? 403. */
+function assertSignupEnabled(): void {
+  if (!getSiteMode().signupEnabled) throw new HttpError(403, t('backend-api:auth.signup_disabled'));
+}
 
 class InvalidCredentialsError extends HttpError {
   constructor() {
@@ -220,6 +226,7 @@ router.post('/google', async (req: Request, res: Response, next: NextFunction) =
     // 3) Auto-signup — cria Workspace + User.
     let workspaceId: number;
     if (!user) {
+      assertSignupEnabled();
       if (!profile.emailVerified) {
         throw new HttpError(400, t('backend-api:auth.google_email_unverified'));
       }
@@ -451,6 +458,7 @@ async function uniqueSlug(base: string): Promise<string> {
 
 router.post('/signup', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    assertSignupEnabled();
     const parsed = signupSchema.safeParse(req.body);
     if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const { name, workspaceName, email, password } = parsed.data;
@@ -503,6 +511,7 @@ const verifySchema = z.object({
 
 router.post('/signup/verify', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    assertSignupEnabled();
     const parsed = verifySchema.safeParse(req.body);
     if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const { email, code } = parsed.data;
@@ -559,6 +568,7 @@ const resendSchema = z.object({ email: z.string().email().max(255) });
 
 router.post('/signup/resend', async (req: Request, res: Response, next: NextFunction) => {
   try {
+    assertSignupEnabled();
     const parsed = resendSchema.safeParse(req.body);
     if (!parsed.success) throw new ValidationError(t('backend-api:common.invalid_payload'), parsed.error.flatten());
     const emailLower = parsed.data.email.toLowerCase();

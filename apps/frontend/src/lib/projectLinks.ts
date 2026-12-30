@@ -10,6 +10,9 @@ export const PROJECT_LINKS = {
   x: 'https://x.com/silastisilva',
 } as const;
 
+/** Primeiro passo pra instalar o sCenter (modo apresentação da landing). */
+export const CLONE_COMMAND = `git clone ${REPO_URL}.git`;
+
 /** Guia de instalação (README) no idioma de quem lê; inglês nos demais. */
 export function installGuideUrl(lang: string): string {
   if (lang.startsWith('pt')) return `${REPO_URL}/blob/main/docs/pt-BR/README.md`;

@@ -125,12 +125,15 @@ app.get('/api/health', (_req, res) => {
 });
 
 // Brand público (não autenticado) — landing + login screen leem isso pra
-// aplicar accent/font configurados pelo admin. Não expõe nada sensível.
+// aplicar accent/font configurados pelo admin e saber se o cadastro está
+// aberto (siteMode). Não expõe nada sensível.
 app.get('/api/brand', async (_req, res, next) => {
   try {
     const { getSystemSettings } = await import('@/lib/systemSettings');
+    const { getSiteMode } = await import('@/lib/siteMode');
     const s = await getSystemSettings();
     res.json({
+      ...getSiteMode(),
       brandAccent: s.brandAccent,
       brandFont: s.brandFont,
       brandThemeDefault: s.brandThemeDefault,
